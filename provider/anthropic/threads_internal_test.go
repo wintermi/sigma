@@ -6,9 +6,11 @@
 package anthropic
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/jsonutil"
 )
 
 // A continue builds on the messages and settings the server already holds,
@@ -52,5 +54,51 @@ func TestPrepareThreadRequestContinuesOnlyAnUnchangedPrefix(t *testing.T) {
 				t.Fatalf("thread = %#v, want continue %v", next.body["thread"], tt.wantContinue)
 			}
 		})
+	}
+}
+
+// referenceStripCacheControl is how thread hashes removed cache markers before
+// they were removed ahead of a single encode: encode, decode, strip, encode.
+func referenceStripCacheControl(t *testing.T, value any) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded any
+	if err := jsonutil.Decode(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	stripped, err := json.Marshal(withoutCacheControl(decoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stripped
+}
+
+// Thread prefixes are hashed from normalized payloads, which are already
+// decoded JSON, so removing cache markers before one encode must produce the
+// bytes the encode-decode-encode path did, or continuations would stop
+// matching their stored hashes.
+func TestEncodeWithoutCacheControlMatchesRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	payload, err := normalizedPayload(map[string]any{
+		"model":  "claude-test",
+		"system": []any{map[string]any{"type": "text", "text": "sys <&>", "cache_control": map[string]any{"type": "ephemeral"}}},
+		"messages": []any{
+			map[string]any{"role": "user", "content": "plain string"},
+			map[string]any{"role": "assistant", "content": []any{
+				map[string]any{"type": "tool_use", "id": "t1", "name": "read", "input": map[string]any{"n": json.Number("9007199254740993")}, "cache_control": map[string]any{"type": "ephemeral"}},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []any{payload["messages"], payload["system"], []any{"https://endpoint", payload["model"], payload["system"], nil, "beta"}} {
+		if got, want := string(encodeWithoutCacheControl(value)), string(referenceStripCacheControl(t, value)); got != want {
+			t.Fatalf("encoded = %s, want %s", got, want)
+		}
 	}
 }

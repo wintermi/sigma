@@ -229,31 +229,26 @@ func turnThreadsOff(session string) {
 // threadSettings serializes what a continue builds on besides messages: the
 // endpoint, model, and the fields a continue omits or must keep unchanged.
 func threadSettings(endpoint string, beta string, full map[string]any) string {
-	settings, _ := json.Marshal([]any{
+	return string(encodeWithoutCacheControl([]any{
 		endpoint, full["model"], full["system"], full["tools"], full["thinking"],
 		full["output_config"], full["tool_choice"], beta,
-	})
-	return string(stripCacheControl(settings))
+	}))
 }
 
 // threadPrefixHash hashes settings and messages, ignoring cache markers,
 // which move between requests without changing what a message means.
 func threadPrefixHash(settings string, messages []any) string {
-	encoded, _ := json.Marshal(messages)
-	sum := sha256.Sum256(append([]byte(settings), stripCacheControl(encoded)...))
+	sum := sha256.Sum256(append([]byte(settings), encodeWithoutCacheControl(messages)...))
 	return hex.EncodeToString(sum[:])
 }
 
-func stripCacheControl(encoded []byte) []byte {
-	var value any
-	if err := jsonutil.Decode(encoded, &value); err != nil {
-		return encoded
-	}
-	stripped, err := json.Marshal(withoutCacheControl(value))
-	if err != nil {
-		return encoded
-	}
-	return stripped
+// encodeWithoutCacheControl encodes a value from a normalized payload without
+// its cache markers. The value is already decoded JSON, so the markers are
+// removed before a single encode; encoding, decoding, and encoding again
+// walked the whole history twice more on every turn.
+func encodeWithoutCacheControl(value any) []byte {
+	encoded, _ := json.Marshal(withoutCacheControl(value))
+	return encoded
 }
 
 func withoutCacheControl(value any) any {
