@@ -756,7 +756,10 @@ type radiusUsage struct {
 	Output     int `json:"output"`
 	CacheRead  int `json:"cacheRead"`
 	CacheWrite int `json:"cacheWrite"`
-	Total      int `json:"totalTokens"`
+	// CacheWrite1h and Reasoning are subsets of CacheWrite and Output.
+	CacheWrite1h int `json:"cacheWrite1h"`
+	Reasoning    int `json:"reasoning"`
+	Total        int `json:"totalTokens"`
 }
 
 type radiusStreamError struct {
@@ -986,6 +989,9 @@ func usage(value *radiusUsage, model sigma.Model) *sigma.Usage {
 		TotalTokens:           value.Total,
 		Provider:              model.Provider,
 		Model:                 model.ID,
+		// Both are subsets, as sigma.Usage counts them.
+		LongCacheWriteInputTokens: value.CacheWrite1h,
+		ThinkingTokens:            value.Reasoning,
 	}
 }
 

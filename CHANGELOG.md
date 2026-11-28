@@ -36,6 +36,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 - `ReasoningBudgetForContext` and `WithReasoningBudgetForContext` reserve the high thinking budget for the `max` level, as they do for `xhigh`, when the model maps it to a provider value rather than a token count. They reserved no thinking budget at `max` and did not raise the visible output cap, on about 200 catalog models.
 - Tool validation percent-decodes `$ref` fragments before resolving them, as URI fragments require, so a reference such as `#/$defs/My%20Type` resolves. It was reported as a malformed schema.
 - Tool validation treats a null sent for an optional property as omitted when the property schema only nests a `$ref`, such as an array whose `items` is a reference. Any nested `$ref` disabled this, so the call failed with a type error that the same schema without the reference did not produce. A property that is itself a `$ref` is still left to validation.
+- Radius usage keeps the gateway's `reasoning` and `cacheWrite1h` counts as `Usage.ThinkingTokens` and `Usage.LongCacheWriteInputTokens`. Both were dropped, so thinking tokens went unreported and 1-hour cache writes were priced at the 5-minute rate.
 - Google Generative AI and Vertex streams drop unsigned empty text parts instead of emitting them as empty text blocks, which persistence treats as invalid. Gemini 4 Neon on Vertex sends one after a function call with finish reason `STOP`, so its tool-call finals no longer end with an empty text block or emit `text_start` and `text_end` events for it.
 
 ## [1.0.0] - 2026-11-22
