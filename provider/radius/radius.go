@@ -8,6 +8,7 @@ package radius
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -783,12 +784,31 @@ func (err *radiusStreamError) Error() string {
 }
 
 type radiusAccumulator struct {
-	blocks   map[int]sigma.ContentBlock
-	toolArgs map[int]string
+	blocks map[int]sigma.ContentBlock
+	// deltas holds the streamed text, thinking, or tool arguments of each
+	// block, so a delta appends instead of copying everything streamed so far.
+	// Text and thinking blocks drop theirs when they end.
+	deltas map[int]*strings.Builder
 }
 
 func newAccumulator() *radiusAccumulator {
-	return &radiusAccumulator{blocks: make(map[int]sigma.ContentBlock), toolArgs: make(map[int]string)}
+	return &radiusAccumulator{blocks: make(map[int]sigma.ContentBlock), deltas: make(map[int]*strings.Builder)}
+}
+
+func (accumulator *radiusAccumulator) appendDelta(index int, delta string) {
+	builder := accumulator.deltas[index]
+	if builder == nil {
+		builder = &strings.Builder{}
+		accumulator.deltas[index] = builder
+	}
+	builder.WriteString(delta)
+}
+
+func (accumulator *radiusAccumulator) streamed(index int) string {
+	if builder := accumulator.deltas[index]; builder != nil {
+		return builder.String()
+	}
+	return ""
 }
 
 func parseStream(ctx context.Context, body io.Reader, writer sigma.StreamWriter, model sigma.Model) (sigma.AssistantMessage, error) {
@@ -842,42 +862,41 @@ func (accumulator *radiusAccumulator) apply(ctx context.Context, writer sigma.St
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindStart})
 	case "text_start":
 		accumulator.blocks[index] = sigma.ContentBlock{Type: sigma.ContentBlockText}
+		delete(accumulator.deltas, index)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindTextStart, ContentIndex: &index})
 	case "text_delta":
-		block := accumulator.text(index)
-		block.Text += event.Delta
-		accumulator.blocks[index] = block
+		accumulator.blocks[index] = accumulator.text(index)
+		accumulator.appendDelta(index, event.Delta)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindTextDelta, ContentIndex: &index, DeltaText: event.Delta})
 	case "text_end":
 		block := accumulator.text(index)
-		if event.Content != "" {
-			block.Text = event.Content
-		}
+		block.Text = cmp.Or(event.Content, accumulator.streamed(index))
+		delete(accumulator.deltas, index)
 		block.Signature = event.ContentSignature
 		accumulator.blocks[index] = block
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindTextEnd, ContentIndex: &index, Text: block.Text})
 	case "thinking_start":
 		accumulator.blocks[index] = sigma.ContentBlock{Type: sigma.ContentBlockThinking}
+		delete(accumulator.deltas, index)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindThinkingStart, ContentIndex: &index})
 	case "thinking_delta":
-		block := accumulator.thinking(index)
-		block.ThinkingText += event.Delta
-		accumulator.blocks[index] = block
+		accumulator.blocks[index] = accumulator.thinking(index)
+		accumulator.appendDelta(index, event.Delta)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindThinkingDelta, ContentIndex: &index, DeltaText: event.Delta})
 	case "thinking_end":
 		block := accumulator.thinking(index)
-		if event.Content != "" {
-			block.ThinkingText = event.Content
-		}
+		block.ThinkingText = cmp.Or(event.Content, accumulator.streamed(index))
+		delete(accumulator.deltas, index)
 		block.Signature = event.ContentSignature
 		block.Redacted = event.Redacted
 		accumulator.blocks[index] = block
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindThinkingEnd, ContentIndex: &index, Thinking: block.ThinkingText})
 	case "toolcall_start":
 		accumulator.blocks[index] = sigma.ContentBlock{Type: sigma.ContentBlockToolCall, ToolCallID: event.ID, ToolName: event.ToolName}
+		delete(accumulator.deltas, index)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindToolCallStart, ContentIndex: &index, PartialToolCall: &sigma.PartialToolCall{ID: event.ID, Name: event.ToolName}})
 	case "toolcall_delta":
-		accumulator.toolArgs[index] += event.Delta
+		accumulator.appendDelta(index, event.Delta)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindToolCallDelta, ContentIndex: &index, PartialToolCall: &sigma.PartialToolCall{ArgumentsDelta: event.Delta}})
 	case "toolcall_end":
 		block := accumulator.tool(index)
@@ -887,7 +906,7 @@ func (accumulator *radiusAccumulator) apply(ctx context.Context, writer sigma.St
 			block.ToolArguments = event.ToolCall.Arguments
 			block.ProviderSignature = event.ToolCall.ThoughtSignature
 		} else {
-			block.ToolArguments = decodeToolArguments(accumulator.toolArgs[index])
+			block.ToolArguments = decodeToolArguments(accumulator.streamed(index))
 		}
 		accumulator.blocks[index] = block
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindToolCallEnd, ContentIndex: &index, ToolCall: &sigma.ToolCall{ID: block.ToolCallID, Name: block.ToolName, Arguments: block.ToolArguments}})
@@ -928,8 +947,15 @@ func (accumulator *radiusAccumulator) final(model sigma.Model, event radiusEvent
 	content := make([]sigma.ContentBlock, 0, len(indexes))
 	for _, index := range indexes {
 		block := accumulator.blocks[index]
-		if block.Type == sigma.ContentBlockToolCall && block.ToolArguments == nil {
-			block.ToolArguments = decodeToolArguments(accumulator.toolArgs[index])
+		// A text or thinking block that has not ended still holds its deltas.
+		_, streaming := accumulator.deltas[index]
+		switch {
+		case block.Type == sigma.ContentBlockText && streaming:
+			block.Text = accumulator.streamed(index)
+		case block.Type == sigma.ContentBlockThinking && streaming:
+			block.ThinkingText = accumulator.streamed(index)
+		case block.Type == sigma.ContentBlockToolCall && block.ToolArguments == nil:
+			block.ToolArguments = decodeToolArguments(accumulator.streamed(index))
 		}
 		content = append(content, block)
 	}
