@@ -47,6 +47,12 @@ type messagesCompat struct {
 
 func anthropicMessagesCompat(model sigma.Model, baseURL string, override *MessagesCompat) messagesCompat {
 	compat := detectedMessagesCompat(model.Provider, baseURL)
+	// Claude behind Vercel AI Gateway signs its thinking, and Anthropic
+	// rejects thinking replayed with an empty signature, so its unsigned
+	// thinking is still replayed as text.
+	if model.Provider == sigma.ProviderVercelAIGateway && strings.HasPrefix(string(model.ID), "anthropic/") {
+		compat.emptyThinkingSignature = false
+	}
 	compat = applyModelMessagesCompat(compat, model.AnthropicMessagesCompat)
 	if override == nil {
 		return compat
@@ -112,7 +118,8 @@ func detectedMessagesCompat(provider sigma.ProviderID, baseURL string) messagesC
 		}
 	case provider == sigma.ProviderVercelAIGateway:
 		// Non-Anthropic models behind the gateway return unsigned thinking,
-		// which the gateway accepts back as thinking.
+		// which the gateway accepts back as thinking. Claude models are
+		// excluded in anthropicMessagesCompat.
 		return messagesCompat{
 			emptyThinkingSignature:   true,
 			supportsTemperature:      true,

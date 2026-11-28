@@ -39,3 +39,33 @@ func TestVercelGatewayReplaysUnsignedThinkingAsThinking(t *testing.T) {
 		t.Fatalf("first assistant block = %#v, want the unsigned thinking replayed as thinking", first)
 	}
 }
+
+// Claude behind the gateway signs its thinking, and Anthropic rejects thinking
+// with an empty signature. Its unsigned thinking, as from an interrupted
+// stream, must still be replayed as text rather than as unsigned thinking.
+func TestVercelGatewayReplaysUnsignedClaudeThinkingAsText(t *testing.T) {
+	t.Parallel()
+
+	model, ok := sigma.DefaultRegistry().Model(sigma.ProviderVercelAIGateway, "anthropic/claude-haiku-4.5")
+	if !ok {
+		t.Fatal("vercel-ai-gateway/anthropic/claude-haiku-4.5 is not in the catalog")
+	}
+	req := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("hi"),
+		{
+			Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID,
+			Content: []sigma.ContentBlock{sigma.Thinking("plan the answer", ""), sigma.Text("hello")},
+		},
+		sigma.UserText("again"),
+	}}
+	payload, err := messagesPayload(model, req, sigma.Options{}, anthropicMessagesCompat(model, "https://ai-gateway.vercel.sh/v1", nil))
+	if err != nil {
+		t.Fatalf("messagesPayload returned error: %v", err)
+	}
+	assistant := payload["messages"].([]map[string]any)[1]
+	for _, block := range assistant["content"].([]map[string]any) {
+		if block["type"] == "thinking" {
+			t.Fatalf("assistant block = %#v, want unsigned Claude thinking replayed as text", block)
+		}
+	}
+}
