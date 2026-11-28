@@ -1596,7 +1596,17 @@ func waitForTransientRetry(ctx context.Context, delay time.Duration) bool {
 
 func runCase(ctx context.Context, route routeSpec, client *sigma.Client, model sigma.Model, testCase probeCase, credential routeCredential, attempt string) probeResult {
 	options := append(authOptions(route, credential), testCase.Options...)
-	message, err := client.Complete(ctx, model, testCase.Request, options...)
+	stream := client.Stream(ctx, model, testCase.Request, options...)
+	events := drainStreamEvents(stream)
+	// The drained stream holds its terminal result, so Collect returns what
+	// Complete would. It gets a context without the deadline so an expired ctx
+	// cannot race it into aborting a finished stream.
+	message, err := sigma.Collect(context.WithoutCancel(ctx), stream)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Whether anything arrived tells a request that got no response apart
+		// from a stream that stalled partway through.
+		err = fmt.Errorf("%w after %d stream events", err, events)
+	}
 	if err == nil && testCase.Name == jsonTextCase {
 		err = validateJSONTextProbe(message)
 	}
@@ -1621,6 +1631,19 @@ func runCase(ctx context.Context, route routeSpec, client *sigma.Client, model s
 		Error:   err.Error(),
 		cause:   err,
 	}
+}
+
+// drainStreamEvents reads a stream to its end and returns the number of
+// non-terminal events. A stream ends with a terminal event of its own, also
+// when its context expires.
+func drainStreamEvents(stream *sigma.Stream) int {
+	events := 0
+	for event := range stream.Events() {
+		if !event.IsTerminal() {
+			events++
+		}
+	}
+	return events
 }
 
 func authOptions(route routeSpec, credential routeCredential) []sigma.Option {
