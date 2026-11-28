@@ -408,8 +408,12 @@ func RefreshGitHubCopilotToken(ctx context.Context, refreshToken string, opts Gi
 // NewGitHubCopilotOAuthTokenProvider adapts caller-managed GitHub Copilot
 // OAuth credentials to Sigma's OAuthTokenProvider and AuthResolver interfaces.
 // Refreshed credentials are kept in memory and passed to OnRefresh for caller
-// persistence.
+// persistence. A configured opts.EnterpriseDomain takes precedence over the
+// credentials' domain, as it does for ProviderAuth.
 func NewGitHubCopilotOAuthTokenProvider(credentials GitHubCopilotOAuthCredentials, opts GitHubCopilotOAuthTokenProviderOptions) *GitHubCopilotOAuthTokenProvider {
+	if opts.EnterpriseDomain != "" {
+		credentials.EnterpriseDomain = opts.EnterpriseDomain
+	}
 	now := opts.Now
 	if now == nil {
 		now = time.Now
