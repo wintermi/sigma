@@ -353,7 +353,7 @@ func bedrockEmbeddingRequest(ctx context.Context, config Config, modelID string,
 func bedrockInvokeModelURL(config Config, modelID string) string {
 	base := strings.TrimRight(config.Endpoint, "/")
 	if base == "" {
-		base = fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com", config.Region)
+		base = bedrockRuntimeEndpoint(config.Region)
 	}
 	return base + "/model/" + url.PathEscape(modelID) + "/invoke"
 }

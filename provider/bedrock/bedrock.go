@@ -319,6 +319,10 @@ func effectiveConfig(base Config, model sigma.Model, opts sigma.Options) Config 
 	if config.Region == "" {
 		config.Region = os.Getenv("AWS_DEFAULT_REGION")
 	}
+	if config.Region == "" && config.Endpoint != "" {
+		// An explicit endpoint names its region.
+		config.Region = bedrockEndpointRegion(config.Endpoint)
+	}
 	if config.Region == "" && config.Endpoint == "" {
 		applyModelEndpointFallback(&config, model)
 	}
@@ -333,7 +337,7 @@ func applyModelEndpointFallback(config *Config, model sigma.Model) {
 			config.Endpoint = strings.TrimRight(strings.ReplaceAll(baseURL, "{region}", region), "/")
 			return
 		}
-		config.Endpoint = "https://bedrock-runtime." + region + ".amazonaws.com"
+		config.Endpoint = bedrockRuntimeEndpoint(region)
 		return
 	}
 	if baseURL == "" || strings.Contains(baseURL, "{region}") {
@@ -372,10 +376,19 @@ func bedrockEndpointRegion(raw string) string {
 		return ""
 	}
 	parts := strings.Split(parsed.Hostname(), ".")
-	if len(parts) < 4 || parts[0] != "bedrock-runtime" || parts[2] != "amazonaws" {
+	if len(parts) < 4 || (parts[0] != "bedrock-runtime" && parts[0] != "bedrock-runtime-fips") || parts[2] != "amazonaws" {
 		return ""
 	}
 	return parts[1]
+}
+
+// bedrockRuntimeEndpoint returns the Bedrock Runtime endpoint for region;
+// China regions are served from amazonaws.com.cn.
+func bedrockRuntimeEndpoint(region string) string {
+	if strings.HasPrefix(region, "cn-") {
+		return "https://bedrock-runtime." + region + ".amazonaws.com.cn"
+	}
+	return "https://bedrock-runtime." + region + ".amazonaws.com"
 }
 
 func newHTTPConverseStreamClient(_ context.Context, bedrockConfig Config, opts sigma.Options, credentialsInfo CredentialInfo) (ConverseStreamClient, error) {
@@ -932,7 +945,7 @@ func usageFromPayload(payload map[string]any) *ConverseUsage {
 func bedrockConverseStreamURL(config Config, modelID string) string {
 	base := strings.TrimRight(config.Endpoint, "/")
 	if base == "" {
-		base = fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com", config.Region)
+		base = bedrockRuntimeEndpoint(config.Region)
 	}
 	escaped := url.PathEscape(modelID)
 	return base + "/model/" + escaped + "/converse-stream"
