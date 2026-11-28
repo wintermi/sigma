@@ -125,13 +125,15 @@ func renderTextModels(catalog modeldata.Catalog) []byte {
 	b.WriteString(generatedHeader)
 	writeSnapshotComment(&b, catalog)
 	b.WriteString("package sigma\n\n")
-	b.WriteString("var builtinTextModels = []Model{\n")
+	// A function rather than a package variable: the registry keeps its own
+	// copy of each model, so the generated slice is not held after init.
+	b.WriteString("func builtinTextModels() []Model {\n\treturn []Model{\n")
 	for _, model := range catalog.TextModels {
 		writeTextModel(&b, model, modelsByKey)
 	}
-	b.WriteString("}\n\n")
+	b.WriteString("\t}\n}\n\n")
 	b.WriteString("func registerBuiltinTextModels(registry *Registry) error {\n")
-	b.WriteString("\tfor _, model := range builtinTextModels {\n")
+	b.WriteString("\tfor _, model := range builtinTextModels() {\n")
 	b.WriteString("\t\tif err := registry.RegisterModel(model, WithMetadataOnly()); err != nil {\n")
 	b.WriteString("\t\t\treturn err\n")
 	b.WriteString("\t\t}\n")
@@ -149,13 +151,15 @@ func renderImageModels(catalog modeldata.Catalog) []byte {
 	b.WriteString(generatedHeader)
 	writeSnapshotComment(&b, catalog)
 	b.WriteString("package sigma\n\n")
-	b.WriteString("var builtinImageModels = []ImageModel{\n")
+	// A function rather than a package variable: the registry keeps its own
+	// copy of each model, so the generated slice is not held after init.
+	b.WriteString("func builtinImageModels() []ImageModel {\n\treturn []ImageModel{\n")
 	for _, model := range catalog.ImageModels {
 		writeImageModel(&b, model)
 	}
-	b.WriteString("}\n\n")
+	b.WriteString("\t}\n}\n\n")
 	b.WriteString("func registerBuiltinImageModels(registry *Registry) error {\n")
-	b.WriteString("\tfor _, model := range builtinImageModels {\n")
+	b.WriteString("\tfor _, model := range builtinImageModels() {\n")
 	b.WriteString("\t\tif err := registry.RegisterImageModel(model, WithMetadataOnly()); err != nil {\n")
 	b.WriteString("\t\t\treturn err\n")
 	b.WriteString("\t\t}\n")
@@ -170,13 +174,15 @@ func renderEmbeddingModels(catalog modeldata.Catalog) []byte {
 	b.WriteString(generatedHeader)
 	writeSnapshotComment(&b, catalog)
 	b.WriteString("package sigma\n\n")
-	b.WriteString("var builtinEmbeddingModels = []EmbeddingModel{\n")
+	// A function rather than a package variable: the registry keeps its own
+	// copy of each model, so the generated slice is not held after init.
+	b.WriteString("func builtinEmbeddingModels() []EmbeddingModel {\n\treturn []EmbeddingModel{\n")
 	for _, model := range catalog.EmbeddingModels {
 		writeEmbeddingModel(&b, model)
 	}
-	b.WriteString("}\n\n")
+	b.WriteString("\t}\n}\n\n")
 	b.WriteString("func registerBuiltinEmbeddingModels(registry *Registry) error {\n")
-	b.WriteString("\tfor _, model := range builtinEmbeddingModels {\n")
+	b.WriteString("\tfor _, model := range builtinEmbeddingModels() {\n")
 	b.WriteString("\t\tif err := registry.RegisterEmbeddingModel(model, WithMetadataOnly()); err != nil {\n")
 	b.WriteString("\t\t\treturn err\n")
 	b.WriteString("\t\t}\n")

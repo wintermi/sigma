@@ -2680,8 +2680,8 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 func TestGeneratedModelMetadataOrder(t *testing.T) {
 	t.Parallel()
 
-	assertSortedModelOrder(t, builtinTextModels)
-	assertSortedImageModelOrder(t, builtinImageModels)
+	assertSortedModelOrder(t, builtinTextModels())
+	assertSortedImageModelOrder(t, builtinImageModels())
 }
 
 func assertSortedModelOrder(t *testing.T, models []Model) {
