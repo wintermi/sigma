@@ -122,3 +122,24 @@ func TestCodexConfigurationUpdatesPinTheInitialEffort(t *testing.T) {
 		})
 	}
 }
+
+// Without a requested effort the request carries no configuration update, so
+// no earlier turn's effort may become its reasoning.effort.
+func TestCodexConfigurationUpdatesDoNotPinWithoutARequestedEffort(t *testing.T) {
+	t.Parallel()
+	model := sigma.Model{
+		ID: "gpt-6-sol", Provider: sigma.ProviderOpenAICodex, API: sigma.APIOpenAICodexResponses, SupportsThinking: true,
+		OpenAIResponsesCompat: &sigma.OpenAIResponsesCompat{SupportsMidConversationEffort: true},
+	}
+	earlier := sigma.Message{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, ProviderThinkingLevel: "high", Content: []sigma.ContentBlock{sigma.Text("reply")}}
+	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("one"), earlier, sigma.UserText("two")}}
+	payload, err := responsesPayload(model, req, sigma.Options{OpenAIOptions: &sigma.OpenAIOptions{ReasoningSummary: "detailed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reasoning, ok := payload["reasoning"].(map[string]any); ok {
+		if effort, set := reasoning["effort"]; set {
+			t.Fatalf("reasoning.effort = %v, want none without a requested effort", effort)
+		}
+	}
+}

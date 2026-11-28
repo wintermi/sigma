@@ -58,15 +58,16 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
-	if effort := responsesConfigurationUpdateEffort(model, opts); effort != "" {
-		input = append(input, configurationUpdateItem(effort))
-	}
 	// On the Codex backend, medium with a later higher update can reason less
 	// than the same effort sent as reasoning.effort, so the conversation's
-	// first effort is the request effort instead of the fixed medium.
+	// first effort is the request effort instead of the fixed medium. Only a
+	// request that carries an effort has one to pin.
 	var baselineEffort string
-	if model.API == sigma.APIOpenAICodexResponses {
-		input, baselineEffort = pinInitialConfigurationEffort(input)
+	if effort := responsesConfigurationUpdateEffort(model, opts); effort != "" {
+		input = append(input, configurationUpdateItem(effort))
+		if model.API == sigma.APIOpenAICodexResponses {
+			input, baselineEffort = pinInitialConfigurationEffort(input)
+		}
 	}
 
 	payload := openAIPayloadWithModelSamplingDefaults(model)
