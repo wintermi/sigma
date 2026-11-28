@@ -14,6 +14,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Added
 
+- `Usage.Clone` returns a copy of usage, including its `Raw` provider payload, that shares no mutable state with the original.
 - `openai.WithDefaultBaseURL`, `anthropic.WithDefaultBaseURL`, and `google.WithDefaultBaseURL` set a provider's base URL for models whose metadata names none, without replacing built-in models' endpoints. Provider packages use them for their default endpoints.
 
 ### Changed
@@ -38,6 +39,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 - OpenAI Chat Completions sends tools marked strict as strict to DeepSeek, Groq, Hugging Face, Z.ai and Z.ai Coding CN, Ant Ling, Cloudflare Workers AI, Xiaomi and its token plans, and the Qwen Token Plan providers, which accept strict function tools. A strict tool was sent to them without `strict` or a strict schema, so its arguments were not constrained and the caller was not told. Tools without the strict marker are unchanged.
 - Google Vertex image responses over 64 MiB fail with the typed "response exceeds 64 MiB limit" `*ProviderError`, as the Gemini API, OpenAI, and OpenRouter image paths do. The body was cut at the limit and failed with a misleading JSON decode error.
 - Amazon Bedrock errors raised mid-stream report the exception's message instead of its raw JSON payload, so `ProviderError.ProviderMessage` reads `Input is too long for requested model.` rather than `{"message":"Input is too long for requested model."}`.
+- `TransformRequestForModel` and `TransformMessagesForModel` copy each message's `Usage`, including its `Raw` map, so editing the result no longer changes the caller's request. The usage was shared despite the promise not to mutate the input.
 - `ValidateToolCallWithOptions` with `CoercePrimitives` no longer overflows the stack, crashing the process, when a single value is sent for an array whose items refer back to the same array schema. Each wrapped item was wrapped again against that schema without end; a value is now wrapped at most once per items schema, and the unwrappable value fails validation. Array-of-array schemas and values deeper in a recursive tree are still wrapped.
 - `NewGitHubCopilotOAuthTokenProvider` now uses `GitHubCopilotOAuthTokenProviderOptions.EnterpriseDomain`. It ignored the option, so credentials saved without a domain refreshed against public `api.github.com`, sending the GitHub Enterprise OAuth token there, and requests went to the public Copilot API. A configured domain now takes precedence over the credentials' domain for refresh and request routing, as it already did for `ProviderAuth`, and is normalized to its lowercase host as login stores it, so a URL such as `https://GHE.example.com/` also works.
 - GitHub Copilot `ProviderAuth` normalizes `GitHubCopilotOAuthTokenProviderOptions.EnterpriseDomain` to its lowercase host before using it for a stored credential that has no domain. The configured value was used as given, so a URL such as `https://GHE.example.com/` built a base URL like `https://copilot-api.https://GHE.example.com`, failed the trusted-host check, and was copied into the credential metadata.

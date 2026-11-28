@@ -390,6 +390,10 @@ func (policy Policy) withDefaults() Policy {
 func cloneMessage(message sigma.Message) sigma.Message {
 	message.Content = cloneContentBlocks(message.Content)
 	message.AddedToolNames = append([]string(nil), message.AddedToolNames...)
+	if message.Usage != nil {
+		usage := message.Usage.Clone()
+		message.Usage = &usage
+	}
 	return message
 }
 

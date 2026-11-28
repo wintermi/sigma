@@ -199,6 +199,13 @@ func usageRawMap(raw any) map[string]any {
 	}
 }
 
+// Clone returns a copy of usage that shares no mutable state with it,
+// including its Raw provider payload.
+func (usage Usage) Clone() Usage {
+	usage.Raw = cloneUsageRawMap(usage.Raw)
+	return usage
+}
+
 func cloneUsageRawMap(values map[string]any) map[string]any {
 	if len(values) == 0 {
 		return nil
