@@ -1868,12 +1868,12 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 		grok45.OpenAIResponsesCompat.SupportsLongCacheRetention != OpenAICompatUnsupported {
 		t.Fatalf("Grok 4.5 Responses compat = %#v / %#v, want long cache retention unsupported", grok45.OpenAICompletionsCompat, grok45.OpenAIResponsesCompat)
 	}
-	for _, level := range []ThinkingLevel{ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh} {
+	for _, level := range []ThinkingLevel{ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXHigh} {
 		if !grok45.SupportsThinkingLevel(level) {
 			t.Fatalf("Grok 4.5 does not support reasoning level %q", level)
 		}
 	}
-	for _, level := range []ThinkingLevel{ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelXHigh} {
+	for _, level := range []ThinkingLevel{ThinkingLevelOff, ThinkingLevelMinimal} {
 		if grok45.SupportsThinkingLevel(level) {
 			t.Fatalf("Grok 4.5 unexpectedly supports reasoning level %q", level)
 		}

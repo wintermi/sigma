@@ -15041,7 +15041,8 @@
       "thinkingLevels": [
         "low",
         "medium",
-        "high"
+        "high",
+        "xhigh"
       ],
       "unsupportedThinkingLevels": [
         "off"

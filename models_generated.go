@@ -19593,7 +19593,7 @@ var builtinTextModels = []Model{
 		SupportedInputs:              []ContentBlockType{ContentBlockType("text"), ContentBlockType("image")},
 		SupportsTools:                true,
 		SupportsThinking:             true,
-		ThinkingLevels:               []ThinkingLevel{ThinkingLevel("low"), ThinkingLevel("medium"), ThinkingLevel("high")},
+		ThinkingLevels:               []ThinkingLevel{ThinkingLevel("low"), ThinkingLevel("medium"), ThinkingLevel("high"), ThinkingLevel("xhigh")},
 		UnsupportedThinkingLevels:    []ThinkingLevel{ThinkingLevel("off")},
 		InputCostPerMillion:          2,
 		OutputCostPerMillion:         6,
