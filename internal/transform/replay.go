@@ -26,6 +26,12 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		failed := message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted
 		compatible := message.Provider == model.Provider && message.API == model.API && message.Model == model.ID &&
 			model.API == sigma.APIAnthropicMessages && hostedProvenanceMatches(model, message)
+		// Most turns replay unchanged; they are kept as they are rather than
+		// copied, as some providers prepare a request more than once.
+		if !failed && replayKeepsContent(message.Content, compatible) {
+			messages = append(messages, message)
+			continue
+		}
 		content := make([]sigma.ContentBlock, 0, len(message.Content))
 		for _, block := range message.Content {
 			hosted := block.Type == sigma.ContentBlockToolCall && !isClientToolCall(block)
@@ -38,7 +44,7 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 				}
 				continue
 			}
-			if !compatible && block.ProviderMetadata != nil {
+			if _, hosted := block.ProviderMetadata["anthropic_hosted_replay"]; hosted && !compatible {
 				block = block.Clone()
 				delete(block.ProviderMetadata, "anthropic_hosted_replay")
 			}
@@ -60,6 +66,24 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		}
 	}
 	return req
+}
+
+// replayKeepsContent reports whether a turn that did not fail replays all of
+// its content unchanged: nothing is dropped or stripped unless it is a hosted
+// tool call or carries a hosted-replay envelope for another target.
+func replayKeepsContent(content []sigma.ContentBlock, compatible bool) bool {
+	if compatible {
+		return true
+	}
+	for _, block := range content {
+		if block.Type == sigma.ContentBlockToolCall && !isClientToolCall(block) {
+			return false
+		}
+		if _, hosted := block.ProviderMetadata["anthropic_hosted_replay"]; hosted {
+			return false
+		}
+	}
+	return true
 }
 
 // Malformed envelopes with compatible containing-message provenance are left

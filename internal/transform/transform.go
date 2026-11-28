@@ -270,7 +270,11 @@ type messageContext struct {
 }
 
 func transformMessage(message sigma.Message, ctx messageContext) (sigma.Message, error) {
-	transformed := cloneMessage(message)
+	// The content is rebuilt below, cloning each block once, so only the
+	// message's other fields are cloned here.
+	transformed := message
+	transformed.Content = nil
+	transformed = cloneMessage(transformed)
 	if ctx.compat.ConvertDeveloperRole && transformed.Role == sigma.RoleDeveloper {
 		transformed.Role = sigma.RoleUser
 	}
