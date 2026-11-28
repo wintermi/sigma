@@ -447,8 +447,9 @@ type chatResponse struct {
 }
 
 type imageChoice struct {
-	FinishReason string       `json:"finish_reason"`
-	Message      imageMessage `json:"message"`
+	FinishReason string         `json:"finish_reason"`
+	Message      imageMessage   `json:"message"`
+	Error        *responseError `json:"error"`
 }
 
 type imageMessage struct {
@@ -490,18 +491,17 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
+	// OpenRouter reports some failed generations in a 200 response.
 	if decoded.Error != nil {
-		images := sigma.AssistantImages{
-			StopReason: sigma.StopReasonError,
-			Errors: []sigma.ImageError{{
-				Code:    redact.String(fmt.Sprint(decoded.Error.Code)),
-				Message: redact.String(decoded.Error.Message),
-				ProviderMetadata: map[string]any{
-					"type": redact.String(decoded.Error.Type),
-				},
-			}},
-		}
-		return images, sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenRouterImages), model.ID, http.StatusOK, "", 0, body, nil)
+		return failedGeneration(model, body, *decoded.Error)
+	}
+	if len(decoded.Choices) == 0 {
+		return failedGeneration(model, body, responseError{Message: "Provider returned no choices"})
+	}
+	if choice := decoded.Choices[0]; choice.Error != nil {
+		return failedGeneration(model, body, *choice.Error)
+	} else if choice.FinishReason == "error" {
+		return failedGeneration(model, body, responseError{Code: "error", Message: "Provider finish_reason: error"})
 	}
 
 	images := sigma.AssistantImages{
@@ -518,21 +518,19 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	if decoded.Model != "" {
 		images.ProviderMetadata["model"] = decoded.Model
 	}
-	if len(decoded.Choices) > 0 {
-		choice := decoded.Choices[0]
-		images.StopReason = stopReason(choice.FinishReason)
-		content, err := outputContent(choice.Message.Content)
+	choice := decoded.Choices[0]
+	images.StopReason = stopReason(choice.FinishReason)
+	content, err := outputContent(choice.Message.Content)
+	if err != nil {
+		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
+	}
+	images.Images = append(images.Images, content...)
+	for _, image := range choice.Message.Images {
+		output, err := outputImage(image)
 		if err != nil {
 			return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
 		}
-		images.Images = append(images.Images, content...)
-		for _, image := range choice.Message.Images {
-			output, err := outputImage(image)
-			if err != nil {
-				return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
-			}
-			images.Images = append(images.Images, output)
-		}
+		images.Images = append(images.Images, output)
 	}
 	if decoded.Usage != nil {
 		usage := decoded.Usage.sigmaUsage()
@@ -542,6 +540,35 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 		images.StopReason = sigma.StopReasonEndTurn
 	}
 	return images, nil
+}
+
+// failedGeneration reports a generation that failed inside a successful HTTP
+// response. Errors reported inside a choice, or synthesized for a missing
+// choice, are not in the top-level body fields NewProviderError reads, so
+// their code and message are set from failure.
+func failedGeneration(model sigma.ImageModel, body []byte, failure responseError) (sigma.AssistantImages, error) {
+	code := ""
+	if failure.Code != nil {
+		code = fmt.Sprint(failure.Code)
+	}
+	images := sigma.AssistantImages{
+		StopReason: sigma.StopReasonError,
+		Errors: []sigma.ImageError{{
+			Code:    redact.String(code),
+			Message: redact.String(failure.Message),
+			ProviderMetadata: map[string]any{
+				"type": redact.String(failure.Type),
+			},
+		}},
+	}
+	err := sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenRouterImages), model.ID, http.StatusOK, "", 0, body, nil)
+	if err.ProviderCode == "" {
+		err.ProviderCode = redact.String(code)
+	}
+	if err.ProviderMessage == "" {
+		err.ProviderMessage = redact.String(failure.Message)
+	}
+	return images, err
 }
 
 func providerModel(providerModel string, fallback sigma.ModelID) sigma.ModelID {
