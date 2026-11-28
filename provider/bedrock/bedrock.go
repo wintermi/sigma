@@ -854,6 +854,12 @@ func converseEventFromFrame(frame *eventStreamFrame) (ConverseEvent, bool) {
 	if frame.MessageType != "event" {
 		return ConverseEvent{}, false
 	}
+	// Deltas arrive once per token, so they skip the generic map decode.
+	if frame.EventType == "contentBlockDelta" {
+		if converted, ok := typedDeltaEvent(frame.Payload); ok {
+			return converted, true
+		}
+	}
 	var payload map[string]any
 	if len(frame.Payload) > 0 {
 		if err := json.Unmarshal(frame.Payload, &payload); err != nil {
@@ -916,6 +922,70 @@ func deltaEvent(payload map[string]any) ConverseEvent {
 		}
 	}
 	return converted
+}
+
+// converseDeltaPayload is a contentBlockDelta payload. Fields that deltaEvent
+// reads with type checks are any, so values of an unexpected type are ignored
+// as they are there.
+type converseDeltaPayload struct {
+	ContentBlockIndex any `json:"contentBlockIndex"`
+	Delta             *struct {
+		Text    any `json:"text"`
+		ToolUse *struct {
+			Input any `json:"input"`
+		} `json:"toolUse"`
+		ReasoningContent *struct {
+			Text          any `json:"text"`
+			Signature     any `json:"signature"`
+			ReasoningText *struct {
+				Text      any `json:"text"`
+				Signature any `json:"signature"`
+			} `json:"reasoningText"`
+			RedactedContent any `json:"redactedContent"`
+		} `json:"reasoningContent"`
+	} `json:"delta"`
+}
+
+// typedDeltaEvent converts a contentBlockDelta payload as deltaEvent does,
+// without decoding it into maps. It reports false for a payload whose shape
+// the struct cannot hold, which deltaEvent then handles.
+func typedDeltaEvent(data []byte) (ConverseEvent, bool) {
+	var payload converseDeltaPayload
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &payload); err != nil {
+			return ConverseEvent{}, false
+		}
+	}
+	converted := ConverseEvent{
+		Kind:              ConverseEventContentBlockDelta,
+		ContentBlockIndex: numberInt(payload.ContentBlockIndex),
+	}
+	delta := payload.Delta
+	if delta == nil {
+		return converted, true
+	}
+	if text, ok := delta.Text.(string); ok {
+		converted.TextDelta = text
+	}
+	if delta.ToolUse != nil {
+		converted.ToolInputDelta, _ = delta.ToolUse.Input.(string)
+	}
+	if reasoning := delta.ReasoningContent; reasoning != nil {
+		if text, ok := reasoning.Text.(string); ok {
+			converted.ThinkingDelta = text
+		}
+		if signature, ok := reasoning.Signature.(string); ok {
+			converted.ThinkingSignature = signature
+		}
+		if wrapped := reasoning.ReasoningText; wrapped != nil {
+			converted.ThinkingDelta, _ = wrapped.Text.(string)
+			converted.ThinkingSignature, _ = wrapped.Signature.(string)
+		}
+		if redacted, ok := reasoning.RedactedContent.(string); ok {
+			converted.RedactedThinking = redacted
+		}
+	}
+	return converted, true
 }
 
 func usageFromPayload(payload map[string]any) *ConverseUsage {
@@ -1054,7 +1124,11 @@ func stringValue(values map[string]any, key string) string {
 }
 
 func intValue(values map[string]any, key string) int {
-	switch value := values[key].(type) {
+	return numberInt(values[key])
+}
+
+func numberInt(value any) int {
+	switch value := value.(type) {
 	case int:
 		return value
 	case float64:
