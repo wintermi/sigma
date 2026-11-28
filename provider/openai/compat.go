@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/wintermi/sigma"
@@ -163,6 +162,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 	case provider == sigma.ProviderDeepSeek || strings.Contains(host, "deepseek.com"):
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningUnsupported
 		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
 	case provider == sigma.ProviderFireworks || strings.Contains(host, "fireworks.ai"):
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningFireworks
 		compat.supportsStreamingUsage = true
@@ -205,11 +205,31 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningAntLing
 		compat.supportsReasoningEffort = false
 		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
 		compat.maxTokensField = sigma.OpenAICompletionsMaxTokens
-	case providerText == "z.ai" || providerText == "zai" || hostWithinDomain(host, "z.ai"):
+	case providerText == "z.ai" || providerText == "zai" || provider == sigma.ProviderZAICodingCN ||
+		hostWithinDomain(host, "z.ai") || host == "open.bigmodel.cn":
 		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
+	case provider == sigma.ProviderCloudflareWorkersAI || host == "api.cloudflare.com":
+		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
 	case providerText == "cloudflare" || strings.Contains(host, "workers-ai") || strings.Contains(host, "cloudflare.com"):
 		compat.supportsStreamingUsage = true
+	case provider == sigma.ProviderGroq || host == "api.groq.com",
+		provider == sigma.ProviderHuggingFace || host == "router.huggingface.co":
+		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
+	case provider == sigma.ProviderXiaomi || provider == sigma.ProviderXiaomiTokenPlanCN ||
+		provider == sigma.ProviderXiaomiTokenPlanAMS || provider == sigma.ProviderXiaomiTokenPlanSGP ||
+		hostWithinDomain(host, "xiaomimimo.com"):
+		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
+	case provider == sigma.ProviderQwenTokenPlan || provider == sigma.ProviderQwenTokenPlanIndividual ||
+		provider == sigma.ProviderQwenTokenPlanCN || provider == sigma.ProviderQwenTokenPlanIndividualCN ||
+		hostWithinDomain(host, "qwencloudapi.com") || hostWithinDomain(host, "qianwenaiapi.com"):
+		compat.supportsStreamingUsage = true
+		compat.supportsStrictTools = true
 	case strings.Contains(host, "ai-gateway.vercel.sh") || strings.Contains(host, "gateway.ai.vercel.com"):
 		compat.supportsStreamingUsage = true
 		compat.vercelAIGatewayRouting = &sigma.VercelAIGatewayRoutingPreference{}
@@ -220,20 +240,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		// known providers keep their explicit per-branch settings.
 		compat.supportsStreamingUsage = true
 	}
-	if slices.Contains(strictToolProviders, provider) {
-		compat.supportsStrictTools = true
-	}
 	return compat
-}
-
-// strictToolProviders accept strict function tools, sent for tools marked
-// strict, on Chat Completions.
-var strictToolProviders = []sigma.ProviderID{
-	sigma.ProviderDeepSeek, sigma.ProviderGroq, sigma.ProviderHuggingFace,
-	sigma.ProviderZAI, sigma.ProviderZAICodingCN, sigma.ProviderAntLing,
-	sigma.ProviderCloudflareWorkersAI,
-	sigma.ProviderXiaomi, sigma.ProviderXiaomiTokenPlanCN, sigma.ProviderXiaomiTokenPlanAMS, sigma.ProviderXiaomiTokenPlanSGP,
-	sigma.ProviderQwenTokenPlan, sigma.ProviderQwenTokenPlanIndividual, sigma.ProviderQwenTokenPlanCN, sigma.ProviderQwenTokenPlanIndividualCN,
 }
 
 func conservativeCompletionsCompat() completionsCompat {

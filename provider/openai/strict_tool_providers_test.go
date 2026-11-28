@@ -33,7 +33,13 @@ func TestStrictToolsReachProvidersThatAcceptThem(t *testing.T) {
 	}
 
 	providers := map[sigma.ProviderID]bool{}
-	for _, provider := range strictToolProviders {
+	for _, provider := range []sigma.ProviderID{
+		sigma.ProviderDeepSeek, sigma.ProviderGroq, sigma.ProviderHuggingFace,
+		sigma.ProviderZAI, sigma.ProviderZAICodingCN, sigma.ProviderAntLing,
+		sigma.ProviderCloudflareWorkersAI,
+		sigma.ProviderXiaomi, sigma.ProviderXiaomiTokenPlanCN, sigma.ProviderXiaomiTokenPlanAMS, sigma.ProviderXiaomiTokenPlanSGP,
+		sigma.ProviderQwenTokenPlan, sigma.ProviderQwenTokenPlanIndividual, sigma.ProviderQwenTokenPlanCN, sigma.ProviderQwenTokenPlanIndividualCN,
+	} {
 		providers[provider] = false
 	}
 	for _, model := range sigma.DefaultRegistry().ListModels() {
@@ -51,9 +57,23 @@ func TestStrictToolsReachProvidersThatAcceptThem(t *testing.T) {
 		}
 	}
 
-	// Cloudflare AI Gateway shares Workers AI's host and is not on the list.
+	// Cloudflare AI Gateway shares Workers AI's detection branch and does not
+	// accept strict tools.
 	gateway := sigma.Model{ID: "openai/gpt-test", Provider: sigma.ProviderCloudflareAIGateway, API: sigma.APIOpenAICompletions}
 	if strictSent(t, gateway) {
 		t.Error("cloudflare-ai-gateway: strict sent, want unchanged")
+	}
+
+	// A custom provider on a strict-capable host is detected by its host.
+	custom := sigma.Model{
+		ID: "deepseek-test", Provider: "my-deepseek", API: sigma.APIOpenAICompletions,
+		ProviderMetadata: map[string]any{"baseURL": "https://api.deepseek.com"},
+	}
+	tools, err := chatTools(custom, []sigma.Tool{tool}, openAICompletionsCompat(custom, NewProvider().baseURLForModel(custom, sigma.Options{})), nil)
+	if err != nil {
+		t.Fatalf("chatTools returned error: %v", err)
+	}
+	if function, _ := tools[0]["function"].(map[string]any); function["strict"] != true {
+		t.Error("custom provider on api.deepseek.com: strict tool sent without strict")
 	}
 }
