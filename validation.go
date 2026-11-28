@@ -831,7 +831,7 @@ func (context *validationContext) validateConditional(schema map[string]any, val
 	if !ok {
 		return nil
 	}
-	ifSchema, ok := rawIf.(map[string]any)
+	ifSchema, ok := subschemaObject(rawIf)
 	if !ok {
 		return toolValidationError(toolName, path, "if schema object", rawIf, "schema is malformed", nil)
 	}
@@ -846,7 +846,7 @@ func (context *validationContext) validateConditional(schema map[string]any, val
 	if !ok {
 		return nil
 	}
-	selected, ok := rawSelected.(map[string]any)
+	selected, ok := subschemaObject(rawSelected)
 	if !ok {
 		return toolValidationError(toolName, path, branch+" schema object", rawSelected, "schema is malformed", nil)
 	}
@@ -890,7 +890,7 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 		}
 	}
 
-	target, ok := current.(map[string]any)
+	target, ok := subschemaObject(current)
 	if !ok {
 		return nil, fmt.Errorf("reference target must be a schema object")
 	}
@@ -1195,7 +1195,7 @@ func schemaPatternProperties(schema map[string]any) ([]schemaPatternProperty, er
 	}
 	patterns := make([]schemaPatternProperty, 0, len(rawPatterns))
 	for _, pattern := range sortedKeys(rawPatterns) {
-		patternSchema, ok := rawPatterns[pattern].(map[string]any)
+		patternSchema, ok := subschemaObject(rawPatterns[pattern])
 		if !ok {
 			return nil, fmt.Errorf("patternProperties %q schema must be an object", pattern)
 		}

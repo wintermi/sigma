@@ -64,6 +64,35 @@ func TestValidateToolCallAcceptsBooleanSubschemas(t *testing.T) {
 			args:   `{"x":"text"}`,
 		},
 		{
+			name: "reference to true",
+			schema: sigma.Schema{
+				"type": "object", "properties": map[string]any{"x": map[string]any{"$ref": "#/$defs/Any"}},
+				"$defs": map[string]any{"Any": true},
+			},
+			args: `{"x":[1,"two"]}`,
+		},
+		{
+			name: "reference to false",
+			schema: sigma.Schema{
+				"type": "object", "properties": map[string]any{"x": map[string]any{"$ref": "#/$defs/None"}},
+				"$defs": map[string]any{"None": false},
+			},
+			args:    `{"x":1}`,
+			wantErr: true,
+		},
+		{
+			name:    "false then branch",
+			schema:  sigma.Schema{"type": "object", "properties": map[string]any{"x": map[string]any{"if": true, "then": false}}},
+			args:    `{"x":1}`,
+			wantErr: true,
+		},
+		{
+			name:    "false pattern property",
+			schema:  sigma.Schema{"type": "object", "patternProperties": map[string]any{"^x": false}},
+			args:    `{"xy":1}`,
+			wantErr: true,
+		},
+		{
 			name:    "not true",
 			schema:  sigma.Schema{"type": "object", "properties": map[string]any{"x": map[string]any{"not": true}}},
 			args:    `{"x":1}`,
