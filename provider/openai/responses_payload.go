@@ -61,6 +61,13 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	if effort := responsesConfigurationUpdateEffort(model, opts); effort != "" {
 		input = append(input, configurationUpdateItem(effort))
 	}
+	// On the Codex backend, medium with a later higher update can reason less
+	// than the same effort sent as reasoning.effort, so the conversation's
+	// first effort is the request effort instead of the fixed medium.
+	var baselineEffort string
+	if model.API == sigma.APIOpenAICodexResponses {
+		input, baselineEffort = pinInitialConfigurationEffort(input)
+	}
 
 	payload := openAIPayloadWithModelSamplingDefaults(model)
 	payload["model"] = string(model.ID)
@@ -90,6 +97,9 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 		return nil, err
 	}
 	addResponsesReasoning(payload, model, opts)
+	if reasoning, ok := payload["reasoning"].(map[string]any); ok && baselineEffort != "" {
+		reasoning["effort"] = baselineEffort
+	}
 	addResponsesReasoningInclude(payload, model, opts)
 	if len(deferredTools.Immediate) > 0 {
 		tools, err := responsesTools(deferredTools.Immediate, false, grammarToolInputProperties)
@@ -811,6 +821,31 @@ func responsesConfigurationUpdateEffort(model sigma.Model, opts sigma.Options) s
 		return explicitOffEffort(model, opts, "none")
 	}
 	return reasoningEffort(model, opts)
+}
+
+// pinInitialConfigurationEffort removes the first configuration_update item,
+// returning its effort as the request effort, and every later item that
+// repeats the effort before it, so only effort changes remain as items.
+func pinInitialConfigurationEffort(input []map[string]any) ([]map[string]any, string) {
+	var baseline, previous string
+	pinned := input[:0:0]
+	for _, item := range input {
+		if item[providerToolOptionTypeKey] != "configuration_update" {
+			pinned = append(pinned, item)
+			continue
+		}
+		effort, _ := item["reasoning"].(map[string]any)["effort"].(string)
+		if effort == previous {
+			continue
+		}
+		previous = effort
+		if baseline == "" {
+			baseline = effort
+			continue
+		}
+		pinned = append(pinned, item)
+	}
+	return pinned, baseline
 }
 
 // configurationUpdateItem carries a reasoning effort as an input item.

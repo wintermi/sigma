@@ -52,3 +52,73 @@ func TestConfigurationUpdatesFollowRecordedEfforts(t *testing.T) {
 		t.Fatalf("recorded effort = %q, %v; want none", options.providerThinkingLevel, err)
 	}
 }
+
+// On the Codex backend, a medium request with a later high update can reason
+// less than a request sent at high. Before the fix Codex always started at
+// medium; the conversation's first effort is now the request effort, and only
+// changes from it are sent as configuration_update items.
+func TestCodexConfigurationUpdatesPinTheInitialEffort(t *testing.T) {
+	t.Parallel()
+	model := sigma.Model{
+		ID: "gpt-6-sol", Provider: sigma.ProviderOpenAICodex, API: sigma.APIOpenAICodexResponses, SupportsThinking: true,
+		OpenAIResponsesCompat: &sigma.OpenAIResponsesCompat{SupportsMidConversationEffort: true},
+	}
+	turn := func(effort string) sigma.Message {
+		return sigma.Message{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, ProviderThinkingLevel: effort, Content: []sigma.ContentBlock{sigma.Text("reply")}}
+	}
+	tests := []struct {
+		name       string
+		history    []sigma.Message
+		level      sigma.ThinkingLevel
+		wantEffort string
+		wantKinds  []string
+	}{
+		{
+			name:       "first turn",
+			level:      sigma.ThinkingLevelHigh,
+			wantEffort: "high",
+			wantKinds:  []string{"user"},
+		},
+		{
+			name:       "unchanged effort",
+			history:    []sigma.Message{turn("high"), sigma.UserText("two")},
+			level:      sigma.ThinkingLevelHigh,
+			wantEffort: "high",
+			wantKinds:  []string{"user", "assistant", "user"},
+		},
+		{
+			name:       "changed effort",
+			history:    []sigma.Message{turn("high"), sigma.UserText("two"), turn("low"), sigma.UserText("three")},
+			level:      sigma.ThinkingLevelHigh,
+			wantEffort: "high",
+			wantKinds:  []string{"user", "assistant", "user", "update:low", "assistant", "user", "update:high"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			req := sigma.Request{Messages: append([]sigma.Message{sigma.UserText("one")}, tt.history...)}
+			payload, err := responsesPayload(model, req, sigma.Options{ReasoningLevel: tt.level})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var kinds []string
+			for _, item := range payload["input"].([]map[string]any) {
+				switch {
+				case item["type"] == "configuration_update":
+					kinds = append(kinds, "update:"+item["reasoning"].(map[string]any)["effort"].(string))
+				case item["role"] != nil:
+					kinds = append(kinds, item["role"].(string))
+				default:
+					kinds = append(kinds, item["type"].(string))
+				}
+			}
+			if !reflect.DeepEqual(kinds, tt.wantKinds) {
+				t.Fatalf("input = %v, want %v", kinds, tt.wantKinds)
+			}
+			if effort := payload["reasoning"].(map[string]any)["effort"]; effort != tt.wantEffort {
+				t.Fatalf("reasoning.effort = %v, want %q", effort, tt.wantEffort)
+			}
+		})
+	}
+}

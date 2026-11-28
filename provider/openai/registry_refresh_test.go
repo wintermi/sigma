@@ -80,18 +80,16 @@ func TestRegistryRefreshCodexReasoning(t *testing.T) {
 					t.Fatalf("wrong Codex route: %s %v", request.Path, payload["model"])
 				}
 				// Codex applies its own default effort when reasoning is omitted, so
-				// Off must be sent explicitly. Models that take configuration_update
-				// items carry the effort there, with a fixed top-level effort.
-				wantTopLevel := tt.effort
-				if model.OpenAIResponsesCompat != nil && model.OpenAIResponsesCompat.SupportsMidConversationEffort {
-					wantTopLevel = "medium"
-					input := payload["input"].([]any)
-					if update := input[len(input)-1].(map[string]any); update["type"] != "configuration_update" || update["reasoning"].(map[string]any)["effort"] != tt.effort {
-						t.Fatalf("configuration update = %#v", update)
-					}
-				}
-				if reasoning, _ := payload["reasoning"].(map[string]any); reasoning["effort"] != wantTopLevel {
+				// Off must be sent explicitly. A conversation's first effort is sent
+				// at the top level, also on models that take configuration_update
+				// items for later changes.
+				if reasoning, _ := payload["reasoning"].(map[string]any); reasoning["effort"] != tt.effort {
 					t.Fatalf("reasoning=%v", payload["reasoning"])
+				}
+				for _, item := range payload["input"].([]any) {
+					if item.(map[string]any)["type"] == "configuration_update" {
+						t.Fatalf("unchanged effort sent as a configuration update: %#v", item)
+					}
 				}
 				assertAdditionalToolsPayload(t, request.Body)
 				assertHeader(t, request.Headers, "chatgpt-account-id", "acct_codex")

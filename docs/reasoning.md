@@ -98,7 +98,10 @@ level as a `configuration_update` input item instead of `reasoning.effort`,
 which stays fixed at `medium`. Each earlier turn of the same model is preceded by
 the effort it ran with, recorded as the assistant message's
 `ProviderThinkingLevel`, so changing the level mid-conversation keeps the prompt
-cache.
+cache. Codex sends the conversation's first effort as `reasoning.effort` instead
+of `medium`, and only later changes as `configuration_update` items, because the
+Codex backend can reason less at `medium` with a higher update than at that
+effort sent as `reasoning.effort`.
 
 OpenAI Responses, Azure, and Codex can withhold replayed reasoning from the
 model: from GPT-6.2 on, reasoning that follows an edit of earlier input, or that

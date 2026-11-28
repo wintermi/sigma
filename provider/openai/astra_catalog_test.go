@@ -72,15 +72,25 @@ func TestAstraCatalogReasoningAndToolReplay(t *testing.T) {
 					}
 					// GPT-6 sends the effort as a trailing configuration_update item
 					// with a fixed top-level effort, so level changes keep the cache.
-					if payload["reasoning"].(map[string]any)["effort"] != "medium" {
-						t.Fatalf("reasoning = %#v", payload["reasoning"])
-					}
+					// Codex sends a conversation's first effort at the top level
+					// instead, and only later changes as items.
 					input := payload["input"].([]any)
-					update := input[len(input)-1].(map[string]any)
-					if update["type"] != "configuration_update" || update["reasoning"].(map[string]any)["effort"] != string(level) {
-						t.Fatalf("configuration update = %#v", update)
+					userIndex := len(input) - 1
+					if provider == sigma.ProviderOpenAICodex {
+						if payload["reasoning"].(map[string]any)["effort"] != string(level) {
+							t.Fatalf("reasoning = %#v", payload["reasoning"])
+						}
+					} else {
+						if payload["reasoning"].(map[string]any)["effort"] != "medium" {
+							t.Fatalf("reasoning = %#v", payload["reasoning"])
+						}
+						update := input[userIndex].(map[string]any)
+						if update["type"] != "configuration_update" || update["reasoning"].(map[string]any)["effort"] != string(level) {
+							t.Fatalf("configuration update = %#v", update)
+						}
+						userIndex--
 					}
-					content := input[len(input)-2].(map[string]any)["content"].([]any)
+					content := input[userIndex].(map[string]any)["content"].([]any)
 					image := content[1].(map[string]any)
 					if image["type"] != "input_image" || image["image_url"] != "data:image/png;base64,aGk=" {
 						t.Fatalf("image input = %#v", image)
