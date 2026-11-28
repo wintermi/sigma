@@ -310,16 +310,20 @@ func (c Catalog) Validate() error {
 		return fmt.Errorf("embeddingModels must contain at least one model")
 	}
 
+	// The registry keys models by provider and ID, so a second row with the
+	// same pair under another API could not register.
 	seenText := map[string]struct{}{}
+	seenTextRefs := map[string]struct{}{}
 	for i, model := range c.TextModels {
 		if err := validateTextModel(model); err != nil {
 			return fmt.Errorf("textModels[%d] %q: %w", i, model.ID, err)
 		}
-		key := model.Provider + "\x00" + model.API + "\x00" + model.ID
-		if _, ok := seenText[key]; ok {
-			return fmt.Errorf("textModels[%d] %q: duplicate provider/api/id", i, model.ID)
+		ref := model.Provider + "\x00" + model.ID
+		if _, ok := seenTextRefs[ref]; ok {
+			return fmt.Errorf("textModels[%d] %q: duplicate provider/id", i, model.ID)
 		}
-		seenText[key] = struct{}{}
+		seenTextRefs[ref] = struct{}{}
+		seenText[model.Provider+"\x00"+model.API+"\x00"+model.ID] = struct{}{}
 	}
 	for i, model := range c.TextModels {
 		if model.AnthropicMessagesCompat == nil {
@@ -350,9 +354,9 @@ func (c Catalog) Validate() error {
 		if err := validateImageModel(model); err != nil {
 			return fmt.Errorf("imageModels[%d] %q: %w", i, model.ID, err)
 		}
-		key := model.Provider + "\x00" + model.API + "\x00" + model.ID
+		key := model.Provider + "\x00" + model.ID
 		if _, ok := seenImages[key]; ok {
-			return fmt.Errorf("imageModels[%d] %q: duplicate provider/api/id", i, model.ID)
+			return fmt.Errorf("imageModels[%d] %q: duplicate provider/id", i, model.ID)
 		}
 		seenImages[key] = struct{}{}
 	}
@@ -361,9 +365,9 @@ func (c Catalog) Validate() error {
 		if err := validateEmbeddingModel(model); err != nil {
 			return fmt.Errorf("embeddingModels[%d] %q: %w", i, model.ID, err)
 		}
-		key := model.Provider + "\x00" + model.API + "\x00" + model.ID
+		key := model.Provider + "\x00" + model.ID
 		if _, ok := seenEmbeddings[key]; ok {
-			return fmt.Errorf("embeddingModels[%d] %q: duplicate provider/api/id", i, model.ID)
+			return fmt.Errorf("embeddingModels[%d] %q: duplicate provider/id", i, model.ID)
 		}
 		seenEmbeddings[key] = struct{}{}
 	}
