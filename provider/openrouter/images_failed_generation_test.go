@@ -23,11 +23,9 @@ func TestGenerateImagesReportsFailedGenerationsAsErrors(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name        string
-		body        string
-		wantMessage string
-		// The finish-reason failure uses the message text streams report for
-		// it, so it is retried the same way.
+		name          string
+		body          string
+		wantMessage   string
 		wantRetryable bool
 	}{
 		{
@@ -36,11 +34,14 @@ func TestGenerateImagesReportsFailedGenerationsAsErrors(t *testing.T) {
 			wantMessage: "Provider returned no choices",
 		},
 		{
-			name:        "choice error",
-			body:        `{"id":"gen-1","choices":[{"finish_reason":"error","error":{"code":502,"message":"Upstream provider returned an error"},"message":{"content":null}}]}`,
-			wantMessage: "Upstream provider returned an error",
+			name:          "choice error",
+			body:          `{"id":"gen-1","choices":[{"finish_reason":"error","error":{"code":502,"message":"Upstream provider returned an error"},"message":{"content":null}}]}`,
+			wantMessage:   "Upstream provider returned an error",
+			wantRetryable: true,
 		},
 		{
+			// The message text streams report for this failure, so it is
+			// retried the same way.
 			name:          "error finish reason",
 			body:          `{"id":"gen-1","choices":[{"finish_reason":"error","message":{"content":null}}]}`,
 			wantMessage:   "Provider finish_reason: error",

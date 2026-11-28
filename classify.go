@@ -229,7 +229,8 @@ func classForProviderCode(code string) (ErrorClass, bool) {
 		return ErrorClassQuota, true
 	case "billing", "billing_error", "payment_required", "usage_not_included", "out_of_budget":
 		return ErrorClassBilling, true
-	case "rate_limit_error", "rate_limit_exceeded", "rate_limited", "too_many_requests", "throttlingexception":
+	// slow_down is OpenAI's 429 code when the request rate rises too fast (Codex).
+	case "rate_limit_error", "rate_limit_exceeded", "rate_limited", "too_many_requests", "throttlingexception", "slow_down":
 		return ErrorClassRateLimited, true
 	case "server_error", "server_busy", "internal_error", "api_error", "overloaded_error", "service_unavailable", "serviceunavailableexception", "internalserverexception", "modelstreamerrorexception", "network_error", "websocket_connection_limit_reached", "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
 		return ErrorClassTransient, true
@@ -437,7 +438,9 @@ func messageIndicatesRateLimit(message string) bool {
 		strings.Contains(message, "rate_limit") ||
 		strings.Contains(message, "ratelimit") ||
 		strings.Contains(message, "too many requests") ||
-		strings.Contains(message, "throttling")
+		strings.Contains(message, "throttling") ||
+		// OpenAI slow_down and Qwen throttling wording.
+		strings.Contains(message, "rate increased too quickly")
 }
 
 func messageIndicatesTransient(message string) bool {
@@ -448,6 +451,12 @@ func messageIndicatesTransient(message string) bool {
 		strings.Contains(message, "deadline exceeded") ||
 		strings.Contains(message, "internal error") ||
 		strings.Contains(message, "provider returned error") ||
+		strings.Contains(message, "provider returned an error") ||
+		// Anthropic's internal error embedded in relayed text; as a structured
+		// code it is matched by classForProviderCode.
+		strings.Contains(message, `"api_error"`) ||
+		strings.Contains(message, "gateway timeout") ||
+		strings.Contains(message, "upstream request timeout") ||
 		strings.Contains(message, "exceeded request buffer limit while retrying upstream") ||
 		strings.Contains(message, "upstream connect") ||
 		strings.Contains(message, "connection refused") ||
