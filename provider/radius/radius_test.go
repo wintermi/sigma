@@ -98,7 +98,7 @@ func TestRadiusCatalogStoreWritesAndRestoresOffline(t *testing.T) {
 	}
 
 	offlineRegistry := sigma.NewRegistry()
-	if err := radius.Register(offlineRegistry, radius.WithGatewayURL("https://offline.invalid"), radius.WithCatalogStore(store)); err != nil {
+	if err := radius.Register(offlineRegistry, radius.WithGatewayURL(server.URL), radius.WithCatalogStore(store)); err != nil {
 		t.Fatalf("Register(offline) returned error: %v", err)
 	}
 	offlineClient := sigma.NewClient(sigma.WithRegistry(offlineRegistry))

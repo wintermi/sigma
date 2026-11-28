@@ -243,6 +243,14 @@ func (source *ModelSource) CachedTextModels(ctx context.Context) ([]sigma.Model,
 	if !ok {
 		return nil, errors.New("radius: cached catalog is not available")
 	}
+	// Restored models carry the Radius credential to their base URL, so a
+	// snapshot from another gateway is rejected as a live catalog would be.
+	for _, model := range models {
+		baseURL, _ := model.ProviderMetadata[radiusModelBaseURL].(string)
+		if _, err := catalogBaseURL(source.config.gatewayURL, baseURL); err != nil {
+			return nil, fmt.Errorf("radius: invalid cached catalog: %w", err)
+		}
+	}
 	return models, nil
 }
 
