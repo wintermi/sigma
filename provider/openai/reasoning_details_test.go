@@ -31,7 +31,10 @@ func TestReasoningDetailIdentityBoundaries(t *testing.T) {
 					}
 					current := map[string]any{"type": kind, field: "a", key: left}
 					next := map[string]any{"type": kind, field: "b", key: right}
-					got := appendReasoningDetail([]any{current}, next)
+					var details reasoningDetails
+					details.add(current)
+					details.add(next)
+					got := details.all()
 					if len(got) != 2 || current[field] != "a" || current[key] != left {
 						t.Fatalf("conflicting identity merged: %#v", got)
 					}
@@ -39,8 +42,11 @@ func TestReasoningDetailIdentityBoundaries(t *testing.T) {
 			}
 			first := map[string]any{"type": kind, field: "a"}
 			second := map[string]any{"type": kind, field: "b", "id": "r1", "format": "v1", "index": float64(0), "signature": "s1"}
-			got := appendReasoningDetail([]any{first}, second)
-			got = appendReasoningDetail(got, map[string]any{"type": kind, field: "c", "id": "r1", "index": float64(0)})
+			var details reasoningDetails
+			details.add(first)
+			details.add(second)
+			details.add(map[string]any{"type": kind, field: "c", "id": "r1", "index": float64(0)})
+			got := details.all()
 			if len(got) != 1 || first[field] != "abc" || first["id"] != "r1" || first["index"] != float64(0) {
 				t.Fatalf("compatible fragments failed to merge: %#v", got)
 			}
@@ -48,9 +54,12 @@ func TestReasoningDetailIdentityBoundaries(t *testing.T) {
 	}
 	encrypted := map[string]any{"type": "reasoning.encrypted", "data": "opaque"}
 	first := map[string]any{"type": "reasoning.text", "text": "a"}
-	got := appendReasoningDetail([]any{first}, encrypted)
-	got = appendReasoningDetail(got, encrypted)
-	got = appendReasoningDetail(got, map[string]any{"type": "reasoning.text", "text": "b"})
+	var details reasoningDetails
+	details.add(first)
+	details.add(encrypted)
+	details.add(encrypted)
+	details.add(map[string]any{"type": "reasoning.text", "text": "b"})
+	got := details.all()
 	if len(got) != 4 || first["text"] != "a" {
 		t.Fatalf("encrypted or nonadjacent entries merged: %#v", got)
 	}

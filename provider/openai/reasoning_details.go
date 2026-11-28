@@ -8,6 +8,7 @@ package openai
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 const orderedReasoningDetailsMetadataKey = "openai_reasoning_details"
@@ -54,39 +55,79 @@ func filterReasoningDetails(details []any) []any {
 	return valid
 }
 
-func appendReasoningDetail(details []any, detail any) []any {
-	next, ok := detail.(map[string]any)
-	if !ok || len(details) == 0 {
-		return append(details, detail)
-	}
-	current, ok := details[len(details)-1].(map[string]any)
-	if !ok || current["type"] != next["type"] || reasoningIdentityConflicts(current, next) {
-		return append(details, detail)
-	}
+// reasoningDetails merges streamed reasoning details. While deltas extend the
+// last detail's text or summary, that string is kept in a builder rather than
+// the detail, so a long reasoning trace is not copied on every delta.
+type reasoningDetails struct {
+	items []any
+	// openItem, when set, is the last item, whose openKey field is held in
+	// open.
+	openItem map[string]any
+	openKey  string
+	open     strings.Builder
+}
 
+func (r *reasoningDetails) add(detail any) {
+	next, ok := detail.(map[string]any)
+	if !ok || len(r.items) == 0 {
+		r.push(detail)
+		return
+	}
+	current, ok := r.items[len(r.items)-1].(map[string]any)
+	if !ok || current["type"] != next["type"] || reasoningIdentityConflicts(current, next) {
+		r.push(detail)
+		return
+	}
+	var key string
 	switch next["type"] {
 	case "reasoning.text":
-		currentText, currentOK := current["text"].(string)
-		nextText, nextOK := next["text"].(string)
-		if !currentOK || !nextOK {
-			return append(details, detail)
-		}
-		current["text"] = currentText + nextText
+		key = "text"
 	case "reasoning.summary":
-		currentSummary, currentOK := current["summary"].(string)
-		nextSummary, nextOK := next["summary"].(string)
-		if !currentOK || !nextOK {
-			return append(details, detail)
-		}
-		current["summary"] = currentSummary + nextSummary
+		key = "summary"
 	default:
-		return append(details, detail)
+		r.push(detail)
+		return
 	}
+	nextText, ok := next[key].(string)
+	if !ok {
+		r.push(detail)
+		return
+	}
+	if r.openItem == nil {
+		currentText, ok := current[key].(string)
+		if !ok {
+			r.push(detail)
+			return
+		}
+		r.open.WriteString(currentText)
+		r.openItem, r.openKey = current, key
+	}
+	r.open.WriteString(nextText)
 	fillMissingReasoningDetailString(current, next, "signature")
 	fillMissingReasoningDetailString(current, next, "id")
 	fillMissingReasoningDetailString(current, next, "format")
 	fillMissingReasoningDetailValue(current, next, "index")
-	return details
+}
+
+func (r *reasoningDetails) push(detail any) {
+	r.close()
+	r.items = append(r.items, detail)
+}
+
+// close writes the open text or summary back to the last item.
+func (r *reasoningDetails) close() {
+	if r.openItem == nil {
+		return
+	}
+	r.openItem[r.openKey] = r.open.String()
+	r.openItem, r.openKey = nil, ""
+	r.open = strings.Builder{}
+}
+
+// all returns the merged details.
+func (r *reasoningDetails) all() []any {
+	r.close()
+	return r.items
 }
 
 // Inputs have been validated and normalized by parseReasoningDetails.

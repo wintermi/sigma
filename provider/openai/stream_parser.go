@@ -144,7 +144,7 @@ type completionStreamParser struct {
 	providerModel    string
 	metadata         map[string]any
 	sources          []map[string]any
-	reasoningDetails []any
+	reasoningDetails reasoningDetails
 	sawFinishReason  bool
 }
 
@@ -336,7 +336,7 @@ func (p *completionStreamParser) handleDelta(ctx context.Context, delta streamDe
 			return err
 		}
 		for _, detail := range details {
-			p.reasoningDetails = appendReasoningDetail(p.reasoningDetails, detail)
+			p.reasoningDetails.add(detail)
 		}
 	}
 	if len(delta.Content) > 0 {
@@ -614,7 +614,8 @@ func (p *completionStreamParser) finalize(ctx context.Context) sigma.AssistantMe
 			p.thinking.Closed = true
 		}
 	}
-	idlessDetails, detailsByID := partitionReasoningDetails(p.reasoningDetails)
+	reasoningDetails := p.reasoningDetails.all()
+	idlessDetails, detailsByID := partitionReasoningDetails(reasoningDetails)
 	for position, state := range p.sortedToolCalls() {
 		if custom := p.customToolCalls[state]; custom != nil && !custom.closed {
 			state.AppendArguments("\"}")
@@ -665,12 +666,12 @@ func (p *completionStreamParser) finalize(ctx context.Context) sigma.AssistantMe
 			p.final.Content = append(p.final.Content, contentByIndex[index])
 		}
 	}
-	if len(p.reasoningDetails) > 0 && len(p.final.Content) > 0 {
+	if len(reasoningDetails) > 0 && len(p.final.Content) > 0 {
 		first := p.final.Content[0].Clone()
 		if first.ProviderMetadata == nil {
 			first.ProviderMetadata = make(map[string]any)
 		}
-		first.ProviderMetadata[orderedReasoningDetailsMetadataKey] = validatedReasoningDetails(p.reasoningDetails)
+		first.ProviderMetadata[orderedReasoningDetailsMetadataKey] = validatedReasoningDetails(reasoningDetails)
 		p.final.Content[0] = first
 	}
 	if p.finishReason != "" {
