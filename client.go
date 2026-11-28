@@ -315,8 +315,10 @@ func CompleteText(ctx context.Context, model Model, prompt string, opts ...Optio
 	return defaultClient().CompleteText(ctx, model, prompt, opts...)
 }
 
+// mergeOptions copies override's values into base, which the caller owns and
+// which is updated in place: callers build it for the one request.
 func mergeOptions(base Options, override Options) Options {
-	merged := cloneOptions(base)
+	merged := base
 	if override.Temperature != nil {
 		merged.Temperature = cloneFloat64Ptr(override.Temperature)
 	}
@@ -471,15 +473,15 @@ func applyAutomaticMaxTokensForContext(model Model, req Request, options Options
 		return options
 	}
 
-	applied := cloneOptions(options)
+	// Only the MaxTokens pointer is replaced, so the options need no copy.
 	requestedMaxTokens := 0
-	if applied.MaxTokens != nil {
-		requestedMaxTokens = *applied.MaxTokens
+	if options.MaxTokens != nil {
+		requestedMaxTokens = *options.MaxTokens
 	}
 	if maxTokens := MaxTokensForContext(model, req, requestedMaxTokens); maxTokens > 0 {
-		applied.MaxTokens = intPtr(maxTokens)
+		options.MaxTokens = intPtr(maxTokens)
 	}
-	return applied
+	return options
 }
 
 func applyProviderNeutralControls(model Model, options Options) Options {

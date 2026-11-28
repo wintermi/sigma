@@ -556,14 +556,15 @@ func WithBedrockOptions(bedrockOptions BedrockOptions) Option {
 	}
 }
 
+// applyOptions applies opts to options, which the caller owns: a client's
+// defaults or options built for one request.
 func applyOptions(options Options, opts []Option) Options {
-	applied := cloneOptions(options)
 	for _, opt := range opts {
 		if opt != nil {
-			opt(&applied)
+			opt(&options)
 		}
 	}
-	return applied
+	return options
 }
 
 func cloneOptions(options Options) Options {
