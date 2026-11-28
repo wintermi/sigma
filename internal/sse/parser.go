@@ -212,12 +212,14 @@ func (b *eventBuilder) eventFrame() (Event, bool) {
 	}
 
 	data := strings.Join(b.data, "\n")
+	// reset replaces the builder rather than reusing its slices, so the event
+	// keeps the lines without a copy.
 	return Event{
 		Event: b.event,
 		Data:  data,
 		ID:    b.id,
 		Done:  strings.TrimSpace(data) == "[DONE]",
-		Lines: append([]Line(nil), b.lines...),
+		Lines: b.lines,
 	}, true
 }
 
