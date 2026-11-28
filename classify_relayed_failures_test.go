@@ -77,3 +77,21 @@ func TestClassifyErrorKeepsTimeoutValidationErrorsInvalid(t *testing.T) {
 		t.Fatalf("class = %q, want %q", got, want)
 	}
 }
+
+// A relay wrapper says who failed, not why, so the overflow it wraps still
+// decides the class. Wrapped overflow must go to compaction, not be retried
+// as a transient failure.
+func TestClassifyErrorKeepsOverflowInsideRelayWrappers(t *testing.T) {
+	t.Parallel()
+
+	for _, body := range []string{
+		`{"error":{"message":"The upstream provider returned an error: This model's maximum context length is 128000 tokens."}}`,
+		`{"error":{"message":"Provider returned error: prompt is too long: 210000 tokens > 200000 maximum"}}`,
+		`{"error":{"message":"{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"input token count exceeds the maximum\"}}"}}`,
+	} {
+		err := sigma.NewProviderError("custom", sigma.APIOpenAIResponses, "model", 0, "", 0, []byte(body), sigma.ErrProviderResponse)
+		if got, want := sigma.ClassifyError(err).Class, sigma.ErrorClassContextOverflow; got != want {
+			t.Fatalf("%s: class = %q, want %q", body, got, want)
+		}
+	}
+}

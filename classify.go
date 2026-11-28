@@ -285,6 +285,8 @@ func classForMessage(message string) (ErrorClass, bool) {
 		return ErrorClassTransient, true
 	case messageIndicatesContextOverflow(message):
 		return ErrorClassContextOverflow, true
+	case messageIndicatesRelayedFailure(message):
+		return ErrorClassTransient, true
 	// Status numbers in text are checked last: a number can also be a limit
 	// or count in an otherwise classifiable message.
 	case containsStandaloneToken(message, "429", isASCIIAlphanumeric):
@@ -450,11 +452,6 @@ func messageIndicatesTransient(message string) bool {
 		strings.Contains(message, "server error") ||
 		strings.Contains(message, "deadline exceeded") ||
 		strings.Contains(message, "internal error") ||
-		strings.Contains(message, "provider returned error") ||
-		strings.Contains(message, "provider returned an error") ||
-		// Anthropic's internal error embedded in relayed text; as a structured
-		// code it is matched by classForProviderCode.
-		strings.Contains(message, `"api_error"`) ||
 		strings.Contains(message, "gateway timeout") ||
 		strings.Contains(message, "upstream request timeout") ||
 		strings.Contains(message, "exceeded request buffer limit while retrying upstream") ||
@@ -514,6 +511,17 @@ func messageIndicatesTransient(message string) bool {
 		strings.Contains(message, "subscription_sharing_user_unavailable") ||
 		containsAnyStandaloneToken(message, socketErrorTokens, isIdentifierByte) ||
 		messageIndicatesPrematureProviderStreamTermination(message)
+}
+
+// messageIndicatesRelayedFailure reports a relay's wrapper for an upstream
+// failure. A wrapper says who failed, not why, so it is checked after
+// context overflow: wrapped overflow still goes to compaction.
+func messageIndicatesRelayedFailure(message string) bool {
+	return strings.Contains(message, "provider returned error") ||
+		strings.Contains(message, "provider returned an error") ||
+		// Anthropic's internal error embedded in relayed text; as a structured
+		// code it is matched by classForProviderCode.
+		strings.Contains(message, `"api_error"`)
 }
 
 // messageIndicatesCapacity reports temporary provider load that clears on retry.
