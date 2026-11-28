@@ -149,6 +149,17 @@ type EmbeddingBatchResult struct {
 type embeddingBatchJob struct {
 	text    string
 	indexes []int
+	// inputIndexes, set on the parts of a split input, names the caller's
+	// inputs in progress and trace events; indexes then orders the parts.
+	inputIndexes []int
+}
+
+// reportedIndexes returns the caller's input indexes the job covers.
+func (job embeddingBatchJob) reportedIndexes() []int {
+	if job.inputIndexes != nil {
+		return job.inputIndexes
+	}
+	return job.indexes
 }
 
 type embeddingBatchWork func() ([]Embedding, error)
@@ -782,19 +793,19 @@ func (b *embeddingBatcher) embedOversizedSingleton(job embeddingBatchJob, attemp
 			Phase:        EmbeddingBatchPhaseSplit,
 			Attempt:      attempt,
 			BatchSize:    1,
-			InputIndexes: append([]int(nil), job.indexes...),
+			InputIndexes: append([]int(nil), job.reportedIndexes()...),
 			SplitPart:    i + 1,
 			SplitTotal:   len(parts),
 		}); err != nil {
 			return nil, err
 		}
-		partJobs = append(partJobs, embeddingBatchJob{text: part, indexes: []int{i}})
+		partJobs = append(partJobs, embeddingBatchJob{text: part, indexes: []int{i}, inputIndexes: job.reportedIndexes()})
 		b.addTrace(EmbeddingBatchTraceEvent{
 			Phase:        EmbeddingBatchPhaseSplit,
 			Attempt:      attempt,
 			BatchSize:    1,
 			BatchBytes:   len(part),
-			InputIndexes: append([]int(nil), job.indexes...),
+			InputIndexes: append([]int(nil), job.reportedIndexes()...),
 			SplitPart:    i + 1,
 			SplitTotal:   len(parts),
 			SplitReason:  reason,
@@ -912,7 +923,7 @@ func (b *embeddingBatcher) rejectUnsplitOversizedJobs(jobs []embeddingBatchJob) 
 		if b.jobExceedsMaxBatchBytes(job) {
 			return invalidEmbeddingOptionsError(b.model, fmt.Sprintf(
 				"embedding input %d exceeds the %d-byte batch limit; enable SplitOversized to split and average it",
-				job.indexes[0], b.maxBatchBytes()))
+				job.reportedIndexes()[0], b.maxBatchBytes()))
 		}
 	}
 	return nil
@@ -1055,7 +1066,7 @@ func (b *embeddingBatcher) addCacheTrace(phase EmbeddingBatchPhase, job embeddin
 		Phase:        phase,
 		BatchSize:    1,
 		BatchBytes:   len(job.text),
-		InputIndexes: append([]int(nil), job.indexes...),
+		InputIndexes: append([]int(nil), job.reportedIndexes()...),
 		CacheKey:     key,
 		CacheHit:     hit,
 	})
@@ -1193,10 +1204,12 @@ func batchBytes(jobs []embeddingBatchJob) int {
 	return total
 }
 
+// indexesForJobs returns the caller's input indexes the jobs cover, for
+// progress and trace events.
 func indexesForJobs(jobs []embeddingBatchJob) []int {
 	var out []int
 	for _, job := range jobs {
-		out = append(out, job.indexes...)
+		out = append(out, job.reportedIndexes()...)
 	}
 	return out
 }
