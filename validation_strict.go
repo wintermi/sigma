@@ -46,7 +46,9 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 			continue
 		}
 		propertyPath := joinPath(path, name)
-		if propertyValue == nil && !required[name] && !containsReference(property) {
+		// A property that is itself a reference is left to validation.
+		_, isReference := property["$ref"]
+		if propertyValue == nil && !required[name] && !isReference {
 			err := context.validateValue(property, nil, propertyPath, toolName)
 			if isMalformedSchemaError(err) {
 				return err
@@ -61,25 +63,4 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 		}
 	}
 	return nil
-}
-
-func containsReference(value any) bool {
-	switch typed := value.(type) {
-	case map[string]any:
-		if _, exists := typed["$ref"]; exists {
-			return true
-		}
-		for _, nested := range typed {
-			if containsReference(nested) {
-				return true
-			}
-		}
-	case []any:
-		for _, nested := range typed {
-			if containsReference(nested) {
-				return true
-			}
-		}
-	}
-	return false
 }
