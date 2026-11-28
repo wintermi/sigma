@@ -204,6 +204,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 	case provider == sigma.ProviderAntLing || host == "api.ant-ling.com":
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningAntLing
 		compat.supportsReasoningEffort = false
+		compat.supportsStreamingUsage = true
 		compat.maxTokensField = sigma.OpenAICompletionsMaxTokens
 	case providerText == "z.ai" || providerText == "zai" || hostWithinDomain(host, "z.ai"):
 		compat.supportsStreamingUsage = true
