@@ -31,11 +31,14 @@ type streamChunk struct {
 }
 
 type streamChoice struct {
-	Index        int             `json:"index"`
-	Delta        streamDelta     `json:"delta"`
-	FinishReason *string         `json:"finish_reason"`
-	Logprobs     json.RawMessage `json:"logprobs"`
-	Usage        *openAIUsage    `json:"usage"`
+	Index        int         `json:"index"`
+	Delta        streamDelta `json:"delta"`
+	FinishReason *string     `json:"finish_reason"`
+	// NativeFinishReason is OpenRouter's upstream finish reason, which it
+	// normalizes into FinishReason.
+	NativeFinishReason any             `json:"native_finish_reason"`
+	Logprobs           json.RawMessage `json:"logprobs"`
+	Usage              *openAIUsage    `json:"usage"`
 }
 
 type streamDelta struct {
@@ -134,6 +137,7 @@ type completionStreamParser struct {
 	usage            *sigma.Usage
 	finishReason     sigma.StopReason
 	rawFinishReason  string
+	nativeReason     string
 	responseID       string
 	providerModel    string
 	metadata         map[string]any
@@ -175,9 +179,46 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		return parser.finalize(ctx), errors.New("openai completions: stream ended without finish_reason")
 	}
 	if parser.finishReason == sigma.StopReasonUnknown {
-		return parser.finalize(ctx), finishReasonError(model, parser.rawFinishReason)
+		return parser.finalize(ctx), nativeFinishReasonError(model, parser.rawFinishReason, parser.nativeReason)
 	}
-	return parser.finalize(ctx), nil
+	final := parser.finalize(ctx)
+	if emptyStopWithFailedNativeReason(final, parser.nativeReason) {
+		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
+			Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
+		})
+	}
+	return final, nil
+}
+
+// cleanStopNativeReasons are upstream finish reasons OpenRouter reports as a
+// clean stop. OpenRouter does not publish the list; it is an allowlist so a
+// missing clean reason costs a retry of an empty turn, while a missing failure
+// reason would end the turn silently. Gemini's OTHER and DeepSeek's
+// insufficient_system_resource are failures and stay out.
+var cleanStopNativeReasons = map[string]struct{}{
+	"stop": {}, "end_turn": {}, "stop_sequence": {}, "eos": {}, "complete": {},
+	"completed": {}, "pause_turn": {}, "compaction": {}, "end_of_stream": {},
+}
+
+// emptyStopWithFailedNativeReason reports an end-turn stop with no visible
+// output whose native finish reason is not a clean stop. OpenRouter reports
+// upstream failures it has no case for, such as Gemini's MALFORMED_RESPONSE
+// after streamed reasoning, as finish_reason "stop"; a legitimately empty
+// turn, such as Claude's empty end_turn after a tool result, has a clean
+// native reason.
+func emptyStopWithFailedNativeReason(final sigma.AssistantMessage, nativeReason string) bool {
+	if nativeReason == "" || final.StopReason != sigma.StopReasonEndTurn {
+		return false
+	}
+	if _, clean := cleanStopNativeReasons[strings.ToLower(nativeReason)]; clean {
+		return false
+	}
+	for _, block := range final.Content {
+		if block.Type == sigma.ContentBlockToolCall || block.Type == sigma.ContentBlockText && strings.TrimSpace(block.Text) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Event) error {
@@ -226,6 +267,9 @@ func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Even
 		}
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
 			p.rawFinishReason = *choice.FinishReason
+			if native, ok := choice.NativeFinishReason.(string); ok && native != "" {
+				p.nativeReason = native
+			}
 			if err := providerFinishReasonError(p.model, *choice.FinishReason); err != nil {
 				return err
 			}
@@ -757,6 +801,9 @@ func (p *completionStreamParser) responseMetadata() map[string]any {
 	if p.rawFinishReason != "" {
 		size++
 	}
+	if p.nativeReason != "" && p.nativeReason != p.rawFinishReason {
+		size++
+	}
 	if len(p.sources) > 0 {
 		size++
 	}
@@ -776,6 +823,9 @@ func (p *completionStreamParser) responseMetadata() map[string]any {
 	}
 	if p.rawFinishReason != "" {
 		metadata["finish_reason"] = p.rawFinishReason
+	}
+	if p.nativeReason != "" && p.nativeReason != p.rawFinishReason {
+		metadata["native_finish_reason"] = p.nativeReason
 	}
 	if len(p.sources) > 0 {
 		sources := make([]map[string]any, len(p.sources))
@@ -841,8 +891,18 @@ func providerFinishReasonError(model sigma.Model, reason string) error {
 }
 
 func finishReasonError(model sigma.Model, reason string) error {
+	return nativeFinishReasonError(model, reason, "")
+}
+
+// nativeFinishReasonError appends a differing native finish reason to the
+// message, keeping the "Provider finish_reason:" prefix classification matches.
+func nativeFinishReasonError(model sigma.Model, reason string, nativeReason string) error {
+	message := "Provider finish_reason: " + reason
+	if nativeReason != "" && nativeReason != reason {
+		message += " (native_finish_reason: " + nativeReason + ")"
+	}
 	return openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
-		Message: "Provider finish_reason: " + reason,
+		Message: message,
 		Type:    reason,
 		Code:    reason,
 	})
