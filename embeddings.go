@@ -8,6 +8,7 @@ package sigma
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,6 +153,21 @@ type embeddingBatchJob struct {
 	// inputIndexes, set on the parts of a split input, names the caller's
 	// inputs in progress and trace events; indexes then orders the parts.
 	inputIndexes []int
+	// key caches the job's cache key once hasKey is set, so each input is
+	// hashed once however many batch levels it passes through.
+	key    EmbeddingCacheKey
+	hasKey bool
+	// cacheChecked records that the external cache missed this job, so limit
+	// and retry splits of a batch do not ask it again.
+	cacheChecked bool
+}
+
+// cacheKey returns the job's cache key, computing it on first use.
+func (job *embeddingBatchJob) cacheKey(b *embeddingBatcher) EmbeddingCacheKey {
+	if !job.hasKey {
+		job.key, job.hasKey = b.cacheKey(job.text), true
+	}
+	return job.key
 }
 
 // reportedIndexes returns the caller's input indexes the job covers.
@@ -523,7 +539,8 @@ func (b *embeddingBatcher) jobs(inputs []string) ([]embeddingBatchJob, []bool, e
 	byKey := make(map[EmbeddingCacheKey]int)
 	jobs := make([]embeddingBatchJob, 0, len(inputs))
 	for index, input := range inputs {
-		key := b.cacheKey(input)
+		job := embeddingBatchJob{text: input, indexes: []int{index}}
+		key := job.cacheKey(b)
 		if existing, ok := byKey[key]; ok {
 			jobs[existing].indexes = append(jobs[existing].indexes, index)
 			reused[index] = true
@@ -536,7 +553,7 @@ func (b *embeddingBatcher) jobs(inputs []string) ([]embeddingBatchJob, []bool, e
 			continue
 		}
 		byKey[key] = len(jobs)
-		jobs = append(jobs, embeddingBatchJob{text: input, indexes: []int{index}})
+		jobs = append(jobs, job)
 	}
 	return jobs, reused, nil
 }
@@ -973,7 +990,7 @@ func (b *embeddingBatcher) resolveCachedJobs(jobs []embeddingBatchJob) ([]Embedd
 		if err := b.ctx.Err(); err != nil {
 			return nil, nil, embeddingAbortedError(err)
 		}
-		key := b.cacheKey(job.text)
+		key := job.cacheKey(b)
 		if embedding, ok := b.cacheLoad(key); ok {
 			if err := b.checkDimensions([]Embedding{embedding}); err != nil {
 				return nil, nil, err
@@ -982,7 +999,7 @@ func (b *embeddingBatcher) resolveCachedJobs(jobs []embeddingBatchJob) ([]Embedd
 			cached = append(cached, expandCachedEmbedding(job, embedding)...)
 			continue
 		}
-		if b.config.Cache == nil {
+		if b.config.Cache == nil || job.cacheChecked {
 			misses = append(misses, job)
 			continue
 		}
@@ -1000,6 +1017,7 @@ func (b *embeddingBatcher) resolveCachedJobs(jobs []embeddingBatchJob) ([]Embedd
 			cached = append(cached, expandCachedEmbedding(job, embedding)...)
 			continue
 		}
+		job.cacheChecked = true
 		misses = append(misses, job)
 	}
 	if err := b.ctx.Err(); err != nil {
@@ -1019,7 +1037,7 @@ func (b *embeddingBatcher) storeCache(jobs []embeddingBatchJob, embeddings []Emb
 		if err := b.ctx.Err(); err != nil {
 			return embeddingAbortedError(err)
 		}
-		key := b.cacheKey(job.text)
+		key := job.cacheKey(b)
 		embedding := Embedding{
 			Index:  0,
 			Vector: append([]float32(nil), embeddings[i].Vector...),
@@ -1068,7 +1086,7 @@ func (b *embeddingBatcher) cacheKey(text string) EmbeddingCacheKey {
 		Model:       b.model.ID,
 		Dimensions:  b.req.Dimensions,
 		InputType:   b.req.InputType,
-		InputSHA256: fmt.Sprintf("%x", sum),
+		InputSHA256: hex.EncodeToString(sum[:]),
 	}
 }
 

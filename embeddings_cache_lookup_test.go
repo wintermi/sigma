@@ -1,0 +1,82 @@
+// Copyright (c) 2026 Matthew Winter
+//
+// This source code is licensed under the MIT license found in the LICENSE file
+// in the root directory of this source tree.
+
+package sigma_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/sigmatest"
+)
+
+type countingEmbeddingCache struct {
+	mu     sync.Mutex
+	gets   map[sigma.EmbeddingCacheKey]int
+	values map[sigma.EmbeddingCacheKey]sigma.Embedding
+}
+
+func (c *countingEmbeddingCache) Get(key sigma.EmbeddingCacheKey) (sigma.Embedding, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gets[key]++
+	embedding, ok := c.values[key]
+	return embedding, ok, nil
+}
+
+func (c *countingEmbeddingCache) Set(key sigma.EmbeddingCacheKey, embedding sigma.Embedding) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.values[key] = embedding
+	return nil
+}
+
+// A batch over the input limit is split into groups, and each group resolved
+// the cache again. Before the fix every miss was looked up in the external
+// cache once per level, doubling cache round-trips for split batches.
+func TestEmbedBatchLooksUpEachInputInTheCacheOnce(t *testing.T) {
+	t.Parallel()
+
+	provider := sigmatest.NewFauxEmbeddingProvider(
+		sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: []sigma.Embedding{{Index: 0, Vector: []float32{1}}, {Index: 1, Vector: []float32{2}}}}},
+		sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: []sigma.Embedding{{Index: 0, Vector: []float32{3}}, {Index: 1, Vector: []float32{4}}}}},
+	)
+	registry, err := sigmatest.EmbeddingRegistry(provider)
+	if err != nil {
+		t.Fatalf("EmbeddingRegistry returned error: %v", err)
+	}
+	cache := &countingEmbeddingCache{gets: make(map[sigma.EmbeddingCacheKey]int), values: make(map[sigma.EmbeddingCacheKey]sigma.Embedding)}
+	result, err := sigma.NewClient(sigma.WithRegistry(registry)).EmbedBatch(
+		context.Background(),
+		sigmatest.EmbeddingModel(),
+		sigma.EmbeddingRequest{Inputs: []string{"a", "b", "c", "d"}},
+		sigma.EmbeddingBatchConfig{MaxBatchInputs: 2, Cache: cache, CacheNamespace: "test"},
+	)
+	if err != nil {
+		t.Fatalf("EmbedBatch returned error: %v", err)
+	}
+	if got := len(result.Embeddings.Vectors); got != 4 {
+		t.Fatalf("vectors = %d, want 4", got)
+	}
+	if len(cache.gets) != 4 || len(cache.values) != 4 {
+		t.Fatalf("cache saw %d keys and stored %d, want 4 each", len(cache.gets), len(cache.values))
+	}
+	for key, gets := range cache.gets {
+		if gets != 1 {
+			t.Fatalf("input %s looked up %d times, want once", key.InputSHA256[:8], gets)
+		}
+	}
+	lookups := 0
+	for _, event := range result.Summary.Trace {
+		if event.Phase == sigma.EmbeddingBatchPhaseCacheLookup {
+			lookups++
+		}
+	}
+	if lookups != 4 {
+		t.Fatalf("trace has %d cache lookups, want 4", lookups)
+	}
+}
