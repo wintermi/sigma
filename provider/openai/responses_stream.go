@@ -167,9 +167,11 @@ type responsesStreamOptions struct {
 
 type responsesCustomToolCall struct {
 	property string
-	input    string
-	started  bool
-	closed   bool
+	// input accumulates the streamed input; deltas are appended without
+	// rebuilding what came before.
+	input   strings.Builder
+	started bool
+	closed  bool
 }
 
 type responsesTextState struct {
@@ -424,7 +426,7 @@ func (p *responsesStreamParser) handleEventData(ctx context.Context, eventName s
 		input := parsed.Input
 		if input == "" {
 			if custom := p.customToolCalls[parsed.OutputIndex]; custom != nil {
-				input = custom.input
+				input = custom.input.String()
 			}
 		}
 		return false, p.emitCustomToolCallInput(ctx, parsed.OutputIndex, input, true, true)
@@ -670,7 +672,8 @@ func (p *responsesStreamParser) captureOutputItem(outputIndex int, item response
 		custom := p.customToolCalls[outputIndex]
 		state := p.toolCallState(outputIndex)
 		if item.Input != "" || state.ArgumentsText() == "" {
-			custom.input = item.Input
+			custom.input.Reset()
+			custom.input.WriteString(item.Input)
 			custom.started = true
 			state.SetArguments(responsesCustomToolArguments(custom.property, item.Input))
 		}
@@ -747,24 +750,28 @@ func (p *responsesStreamParser) configureCustomToolCall(outputIndex int, item re
 	return true
 }
 
+// emitCustomToolCallInput streams a custom tool call's input as the JSON
+// string of its object argument. input is a delta, or with inputIsFull the
+// whole input, which must extend what has streamed.
 func (p *responsesStreamParser) emitCustomToolCallInput(ctx context.Context, outputIndex int, input string, complete bool, inputIsFull bool) error {
 	custom := p.customToolCalls[outputIndex]
 	if custom == nil {
 		return nil
 	}
-	if !inputIsFull {
-		input = custom.input + input
-	}
 	if custom.closed {
-		if input != custom.input {
-			return fmt.Errorf("openai responses: custom tool input changed after completion")
+		if inputIsFull && input == custom.input.String() || !inputIsFull && input == "" {
+			return nil
 		}
-		return nil
+		return fmt.Errorf("openai responses: custom tool input changed after completion")
 	}
-	if !strings.HasPrefix(input, custom.input) {
-		return fmt.Errorf("openai responses: custom tool input is not monotonic")
+	delta := input
+	if inputIsFull {
+		streamed := custom.input.String()
+		if !strings.HasPrefix(input, streamed) {
+			return fmt.Errorf("openai responses: custom tool input is not monotonic")
+		}
+		delta = input[len(streamed):]
 	}
-	delta := input[len(custom.input):]
 	argumentsDelta := ""
 	if !custom.started {
 		property, err := json.Marshal(custom.property)
@@ -785,7 +792,7 @@ func (p *responsesStreamParser) emitCustomToolCallInput(ctx context.Context, out
 		argumentsDelta += "\"}"
 		custom.closed = true
 	}
-	custom.input = input
+	custom.input.WriteString(delta)
 	if argumentsDelta == "" {
 		return nil
 	}
@@ -799,7 +806,7 @@ func (p *responsesStreamParser) finishCustomToolCall(ctx context.Context, output
 		return p.emitEndEvents(ctx, &outputIndex)
 	}
 	custom := p.customToolCalls[outputIndex]
-	input := custom.input
+	input := custom.input.String()
 	if item.Input != "" || input == "" {
 		input = item.Input
 	}
