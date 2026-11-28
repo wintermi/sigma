@@ -781,7 +781,7 @@ func schemaBranches(schema map[string]any, keyword string) ([]map[string]any, bo
 	}
 	branches := make([]map[string]any, 0, len(values))
 	for index, value := range values {
-		branch, ok := value.(map[string]any)
+		branch, ok := subschemaObject(value)
 		if !ok {
 			return nil, true, fmt.Errorf("%s[%d] must be a schema object", keyword, index)
 		}
@@ -790,12 +790,29 @@ func schemaBranches(schema map[string]any, keyword string) ([]map[string]any, bo
 	return branches, true, nil
 }
 
+// subschemaObject returns a subschema as a schema object. JSON Schema also
+// allows the boolean schemas true, which every value matches, and false, which
+// no value matches; they become {} and {"not": {}}.
+func subschemaObject(value any) (map[string]any, bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		return typed, true
+	case bool:
+		if typed {
+			return map[string]any{}, true
+		}
+		return map[string]any{"not": map[string]any{}}, true
+	default:
+		return nil, false
+	}
+}
+
 func (context *validationContext) validateNot(schema map[string]any, value any, path string, toolName string) error {
 	raw, ok := schema["not"]
 	if !ok {
 		return nil
 	}
-	branch, ok := raw.(map[string]any)
+	branch, ok := subschemaObject(raw)
 	if !ok {
 		return toolValidationError(toolName, path, "not schema object", raw, "schema is malformed", nil)
 	}
@@ -1199,7 +1216,7 @@ func schemaProperties(schema map[string]any) (map[string]map[string]any, error) 
 	}
 	properties := make(map[string]map[string]any, len(rawProperties))
 	for _, name := range sortedKeys(rawProperties) {
-		propertySchema, ok := rawProperties[name].(map[string]any)
+		propertySchema, ok := subschemaObject(rawProperties[name])
 		if !ok {
 			return nil, fmt.Errorf("property %q schema must be an object", name)
 		}
@@ -1297,7 +1314,7 @@ func (context *validationContext) validateArray(schema map[string]any, array []a
 	if tuple, ok := raw.([]any); ok && len(tuple) > 0 {
 		return context.validateTuple(tuple, schema["additionalItems"], array, path, toolName)
 	}
-	itemSchema, ok := raw.(map[string]any)
+	itemSchema, ok := subschemaObject(raw)
 	if !ok {
 		return toolValidationError(toolName, path, "items schema object", raw, "schema is malformed", nil)
 	}
@@ -1316,7 +1333,7 @@ func (context *validationContext) validateTuple(tuple []any, additionalItems any
 	for i, item := range array {
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
 		if i < len(tuple) {
-			itemSchema, ok := tuple[i].(map[string]any)
+			itemSchema, ok := subschemaObject(tuple[i])
 			if !ok {
 				return toolValidationError(toolName, path, "items schema object", tuple[i], "schema is malformed", nil)
 			}
