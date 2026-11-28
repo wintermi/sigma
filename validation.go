@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -1129,11 +1130,44 @@ func validateStringPattern(schema map[string]any, text string, path string, tool
 	return nil
 }
 
+// maxCachedSchemaPatterns bounds schemaPatternCache in case tool schemas are
+// generated; patterns beyond it are compiled on each use.
+const maxCachedSchemaPatterns = 1024
+
+type compiledSchemaPattern struct {
+	re  *regexp.Regexp
+	err error
+}
+
+// schemaPatternCache holds compiled schema patterns by source. Validation
+// checks a pattern once per string value on every pass, so without it an
+// array of strings compiled the same pattern once per item.
+var schemaPatternCache = struct {
+	sync.RWMutex
+	patterns map[string]compiledSchemaPattern
+}{patterns: make(map[string]compiledSchemaPattern)}
+
 // compileSchemaPattern compiles an ECMAScript schema pattern with Go's RE2
 // engine, translating \uXXXX escapes. Constructs RE2 cannot express, such as
 // lookaround or backreferences, return a nil regexp so callers treat the
 // pattern as an annotation; other compile errors mean the pattern is malformed.
 func compileSchemaPattern(pattern string) (*regexp.Regexp, error) {
+	schemaPatternCache.RLock()
+	cached, ok := schemaPatternCache.patterns[pattern]
+	schemaPatternCache.RUnlock()
+	if ok {
+		return cached.re, cached.err
+	}
+	re, err := compileSchemaPatternSource(pattern)
+	schemaPatternCache.Lock()
+	if len(schemaPatternCache.patterns) < maxCachedSchemaPatterns {
+		schemaPatternCache.patterns[pattern] = compiledSchemaPattern{re: re, err: err}
+	}
+	schemaPatternCache.Unlock()
+	return re, err
+}
+
+func compileSchemaPatternSource(pattern string) (*regexp.Regexp, error) {
 	var translated strings.Builder
 	for i := 0; i < len(pattern); i++ {
 		if pattern[i] != '\\' || i+1 >= len(pattern) {
