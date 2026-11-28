@@ -326,6 +326,7 @@ type googleImagenPrediction struct {
 	BytesBase64Encoded string `json:"bytesBase64Encoded"`
 	MIMEType           string `json:"mimeType"`
 	Prompt             string `json:"prompt"`
+	RAIFilteredReason  string `json:"raiFilteredReason"`
 }
 
 func decodeGoogleImagenResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages, error) {
@@ -335,7 +336,11 @@ func decodeGoogleImagenResponse(body []byte, model sigma.ImageModel) (sigma.Assi
 	}
 	out := sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonEndTurn}
 	revisedPrompts := make([]string, 0, len(decoded.Predictions))
+	var filteredReasons []string
 	for _, item := range decoded.Predictions {
+		if item.RAIFilteredReason != "" {
+			filteredReasons = append(filteredReasons, item.RAIFilteredReason)
+		}
 		if item.BytesBase64Encoded == "" {
 			continue
 		}
@@ -346,6 +351,19 @@ func decodeGoogleImagenResponse(body []byte, model sigma.ImageModel) (sigma.Assi
 	}
 	if len(revisedPrompts) > 0 {
 		out.ProviderMetadata = map[string]any{"revisedPrompts": revisedPrompts}
+	}
+	// Imagen filters unsafe images out of the response. With every image
+	// filtered, it reports the reasons when asked to, and otherwise returns no
+	// predictions, which cannot be told apart from a failure.
+	if len(out.Images) == 0 {
+		if len(filteredReasons) > 0 {
+			out.StopReason = sigma.StopReasonContentFilter
+			out.ProviderMetadata = map[string]any{"raiFilteredReasons": filteredReasons}
+			return out, nil
+		}
+		out.StopReason = sigma.StopReasonError
+		err := fmt.Errorf("google images: response has no images, as when every image was filtered: %w", sigma.ErrProviderResponse)
+		return out, sigma.NewProviderError(model.Provider, sigma.API(model.API), model.ID, http.StatusOK, "", 0, body, err)
 	}
 	return out, nil
 }
