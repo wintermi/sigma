@@ -1,6 +1,6 @@
 # Provider parity matrix
 
-This matrix tracks source-package feature parity against the Go implementation.
+This matrix tracks feature support across sigma's provider adapters.
 It is a release-scope artifact, not a marketing claim. Later provider cards must
 update this file when a feature is added, deferred, or intentionally omitted.
 
@@ -11,7 +11,7 @@ Status values:
 - `live-tested`: covered by an opt-in live provider test that has been run.
 - `partial`: some behavior exists, but coverage or provider breadth is incomplete.
 - `not supported by provider`: the upstream API family does not expose this feature.
-- `not yet implemented`: source capability or model metadata exists, but no Go adapter support exists yet.
+- `not yet implemented`: the provider offers the capability, or model metadata exists, but no Go adapter support exists yet.
 - `intentionally omitted`: excluded from the current Go scope.
 
 Release scope values:

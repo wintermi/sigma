@@ -1,12 +1,12 @@
-# Source capability map
+# Capability map
 
-This map connects source-package provider/API concepts to the current Go
-packages and metadata fields. It should be read with
+This map connects each provider and API family to the Go packages and metadata
+fields that implement it. It should be read with
 [provider-parity.md](provider-parity.md), which records feature readiness.
 
 ## API family mapping
 
-| Source API or family | Go API constant | Go package or metadata owner | Current role |
+| API family | Go API constant | Go package or metadata owner | Current role |
 | --- | --- | --- | --- |
 | OpenAI Chat Completions and OpenAI-compatible providers | `openai-completions` | [provider/openai](../provider/openai), `Model.OpenAICompletionsCompat`, `OpenAIOptions` | Shared text adapter for OpenAI-compatible endpoints, OpenRouter text routing, custom/local endpoints, typed tool choice, and compatibility-specific cache/tool-stream payloads. |
 | Fireworks OpenAI-compatible Chat Completions | `openai-completions` | [provider/fireworks](../provider/fireworks), [provider/openai](../provider/openai) | Fireworks convenience wrapper over the shared Chat Completions adapter; generated metadata includes GLM, Nemotron, Kimi K2.6/K2.7, and Kimi K3 routes. |
@@ -39,7 +39,7 @@ packages and metadata fields. It should be read with
 
 ## Provider ID mapping
 
-| Source provider family | Go provider ID | API path today | Notes |
+| Provider family | Go provider ID | API path today | Notes |
 | --- | --- | --- | --- |
 | OpenAI | `openai` | `openai-responses`, `openai-completions`, `openai-images`, `openai-embeddings` | Text Responses, Chat Completions, Images generation, and embeddings adapters exist. |
 | Azure OpenAI | `azure-openai-responses` | `azure-openai-responses` | Use [provider/azure](../provider/azure). Generated text metadata is included; callers supply resource endpoint and deployment configuration. API-key and caller-supplied Microsoft Entra token auth are supported. |
@@ -93,7 +93,7 @@ packages and metadata fields. It should be read with
 | Image shape limits | `ImageModel.MaxWidth`, `MaxHeight`, `SupportedSizes`, `SupportedFormats` | Image model discovery and request validation docs. |
 | Embedding limits | `EmbeddingModel.DefaultDimensions`, `MinDimensions`, `MaxDimensions`, `MaxInputTokens`, `InputCostPerMillion`, `CostCurrency` | Embedding model discovery, routing metadata, and deterministic cost reporting. |
 
-## Source capabilities not yet represented as complete Go parity
+## Capabilities not yet fully supported
 
 - OpenAI Images supports generation, reference-image edits, DALL-E 2
   variations, streaming partial images, and Responses image-tool generation.
@@ -111,7 +111,7 @@ packages and metadata fields. It should be read with
 - `TransformRequestForModel` and `TransformMessagesForModel` provide opt-in
   cross-provider handoff with capability-loss reporting. Agent execution,
   retries, and session orchestration remain caller-owned.
-- Source-level provider breadth is larger than generated default models. Several
+- Provider breadth is larger than the generated default models. Several
   provider IDs still exist only for caller-registered compatible models today,
   and OpenCode coverage remains limited to curated routed models.
 - Codex WebSocket transport supports proxy-aware dialing and bounded in-process

@@ -20,11 +20,11 @@ func TestProviderParityDocsCoverBuiltInAPIs(t *testing.T) {
 	t.Parallel()
 
 	parity := readDoc(t, "docs/provider-parity.md")
-	sourceMap := readDoc(t, "docs/source-capability-map.md")
+	capabilityMap := readDoc(t, "docs/capability-map.md")
 
 	for _, api := range rootAPIConstants(t) {
 		assertDocMentions(t, parity, api, "docs/provider-parity.md")
-		assertDocMentions(t, sourceMap, api, "docs/source-capability-map.md")
+		assertDocMentions(t, capabilityMap, api, "docs/capability-map.md")
 	}
 }
 

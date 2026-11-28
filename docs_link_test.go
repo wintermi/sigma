@@ -19,9 +19,9 @@ import (
 
 var markdownLinkPattern = regexp.MustCompile(`!?\[[^\]]+\]\(([^)]+)\)`)
 
-func TestComparisonImageExampleResolves(t *testing.T) {
+func TestConceptsImageExampleResolves(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("docs/typescript-concepts.md")
+	data, err := os.ReadFile("docs/concepts.md")
 	if err != nil {
 		t.Fatal(err)
 	}

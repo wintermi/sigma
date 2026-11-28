@@ -205,10 +205,12 @@ images, `GenerateImages` dispatches to a registered image provider and returns
 - [Testing](docs/testing.md) covers `sigmatest`, `httptest`, and live-test
   boundaries.
 - [Request persistence](docs/persistence.md) covers JSON replay.
-- [TypeScript concepts](docs/typescript-concepts.md) maps familiar TypeScript
-  concepts to Go.
+- [Core concepts](docs/concepts.md) introduces models, providers, requests,
+  streaming, tools, and errors, and how they fit together.
 - [Provider parity](docs/provider-parity.md) distinguishes implemented, partial,
   planned, unsupported, and preview provider features.
+- [Capability map](docs/capability-map.md) maps each provider and API family to
+  its Go package and metadata fields.
 - [Security](docs/security.md) covers credential handling and diagnostic
   redaction.
 - [Generated model metadata](tools/modeldata/README.md) describes catalog
