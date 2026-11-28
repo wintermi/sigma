@@ -404,6 +404,9 @@ func chatMessage(model sigma.Model, message sigma.Message, retention sigma.Cache
 			if field, reasoning := sourceFieldReasoning(model, message.Content); field != "" {
 				converted[field] = reasoning
 			}
+			if opaque := latestReasoningOpaque(message.Content); opaque != "" {
+				converted["reasoning_opaque"] = opaque
+			}
 		}
 		if len(reasoningDetails) > 0 {
 			converted["reasoning_details"] = reasoningDetails
@@ -714,6 +717,17 @@ func sourceFieldReasoning(model sigma.Model, blocks []sigma.ContentBlock) (strin
 		field = reasoningFieldContent
 	}
 	return field, strings.Join(reasoning, "\n")
+}
+
+// latestReasoningOpaque returns the GitHub Copilot reasoning_opaque value
+// that streaming stored as the provider signature of a thinking block.
+func latestReasoningOpaque(blocks []sigma.ContentBlock) string {
+	for i := len(blocks) - 1; i >= 0; i-- {
+		if blocks[i].Type == sigma.ContentBlockThinking && blocks[i].ProviderSignature != "" {
+			return blocks[i].ProviderSignature
+		}
+	}
+	return ""
 }
 
 // differentOpenAICompletionsProvenance reports whether message records a

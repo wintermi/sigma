@@ -48,6 +48,7 @@ type streamDelta struct {
 	Reasoning        *string               `json:"reasoning"`
 	ReasoningText    *string               `json:"reasoning_text"`
 	ReasoningDetails json.RawMessage       `json:"reasoning_details"`
+	ReasoningOpaque  *string               `json:"reasoning_opaque"`
 	Thinking         *string               `json:"thinking"`
 	ToolCalls        []streamToolCallDelta `json:"tool_calls"`
 	Annotations      []streamAnnotation    `json:"annotations"`
@@ -127,6 +128,7 @@ type completionStreamParser struct {
 	text             *streamblocks.Text
 	thinking         *streamblocks.Thinking
 	reasoningField   string
+	reasoningOpaque  string
 	toolCalls        map[string]*streamblocks.ToolCall
 	toolCallAliases  map[string]string
 	providerIDKeys   map[string]struct{}
@@ -314,6 +316,18 @@ func (p *completionStreamParser) handleDelta(ctx context.Context, delta streamDe
 		}
 		if err := p.emitThinking(ctx, reasoning); err != nil {
 			return err
+		}
+	}
+	// GitHub Copilot's opaque reasoning state, one value per reasoning segment.
+	// Like Copilot's own client, the latest is replayed with the reasoning
+	// text; it can arrive without text, so it opens a thinking block to carry
+	// it.
+	if delta.ReasoningOpaque != nil && *delta.ReasoningOpaque != "" {
+		p.reasoningOpaque = *delta.ReasoningOpaque
+		if p.thinking == nil {
+			if err := p.emitThinking(ctx, ""); err != nil {
+				return err
+			}
 		}
 	}
 	if len(delta.ReasoningDetails) > 0 && !bytes.Equal(bytes.TrimSpace(delta.ReasoningDetails), []byte("null")) {
@@ -589,6 +603,7 @@ func (p *completionStreamParser) finalize(ctx context.Context) sigma.AssistantMe
 		if replayableReasoningField(p.reasoningField) {
 			thinking.ProviderMetadata = map[string]any{providerMetadataReasoningField: p.reasoningField}
 		}
+		thinking.ProviderSignature = p.reasoningOpaque
 		contentByIndex[p.thinking.ContentIndex] = thinking
 		if !p.thinking.Closed {
 			_ = p.writer.Emit(ctx, sigma.Event{
