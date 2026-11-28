@@ -222,7 +222,10 @@ func classForProviderCode(code string) (ErrorClass, bool) {
 		return ErrorClassAuth, true
 	// OpenCode sends FreeUsageLimitError and GoUsageLimitError as 429 error
 	// types. 1308 is Zhipu/Z.ai's plan usage cap, a 429 that resets after hours.
-	case "insufficient_quota", "quota_exceeded", "usage_limit_reached", "freeusagelimiterror", "gousagelimiterror", "1308":
+	// The subscription_sharing codes are ChatGPT plan limits: the shared limit
+	// resets after hours, and a workspace limit only when an admin raises it.
+	case "insufficient_quota", "quota_exceeded", "usage_limit_reached", "freeusagelimiterror", "gousagelimiterror", "1308",
+		"subscription_sharing_usage_limit_exceeded", "subscription_sharing_workplace_individual_usage_limit_exceeded":
 		return ErrorClassQuota, true
 	case "billing", "billing_error", "payment_required", "usage_not_included", "out_of_budget":
 		return ErrorClassBilling, true
@@ -423,7 +426,9 @@ func messageIndicatesQuota(message string) bool {
 		strings.Contains(message, "out of budget") ||
 		strings.Contains(message, "available balance") ||
 		strings.Contains(message, "monthly usage limit") ||
-		strings.Contains(message, "usage limit")
+		strings.Contains(message, "usage limit") ||
+		strings.Contains(message, "subscription_sharing_usage_limit_exceeded") ||
+		strings.Contains(message, "subscription_sharing_workplace_individual_usage_limit_exceeded")
 }
 
 func messageIndicatesRateLimit(message string) bool {
