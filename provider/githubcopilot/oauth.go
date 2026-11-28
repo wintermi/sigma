@@ -442,8 +442,13 @@ func storedGitHubCopilotOAuthCredential(credentials GitHubCopilotOAuthCredential
 	if credentials.BaseURL != "" {
 		metadata["baseURL"] = credentials.BaseURL
 	}
+	// A refresh against public GitHub, such as after reconfiguring away from
+	// an enterprise domain, must not keep the earlier domain in the stored
+	// credential.
 	if credentials.EnterpriseDomain != "" {
 		metadata["enterpriseDomain"] = credentials.EnterpriseDomain
+	} else {
+		delete(metadata, "enterpriseDomain")
 	}
 	return sigma.StoredCredential{
 		Type:         sigma.CredentialTypeOAuthToken,

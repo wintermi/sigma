@@ -1046,3 +1046,50 @@ func strconvQuote(value string) string {
 	}
 	return string(data)
 }
+
+// A credential stored for an enterprise domain and refreshed after the domain
+// is reconfigured to public GitHub must drop the old domain. It was kept, so
+// removing the setting later sent the github.com token to the old host.
+func TestProviderAuthRefreshToPublicGitHubDropsStoredEnterpriseDomain(t *testing.T) {
+	t.Parallel()
+
+	client := githubCopilotOAuthTestClient(func(*http.Request) *http.Response {
+		return githubCopilotJSONResponse(http.StatusOK, `{
+			"token":"tid=test;exp=9999999999;",
+			"expires_at":1893456000
+		}`)
+	})
+	store := sigma.NewInMemoryCredentialStore()
+	if _, _, err := store.ModifyCredential(context.Background(), sigma.ProviderGitHubCopilot, func(sigma.StoredCredential, bool) (sigma.StoredCredential, bool, error) {
+		return sigma.StoredCredential{
+			Type:         sigma.CredentialTypeOAuthToken,
+			Value:        "expired-token",
+			RefreshToken: "github-refresh",
+			Expiry:       time.Now().Add(-time.Minute),
+			Metadata:     map[string]any{"enterpriseDomain": "ghe.old.example"},
+		}, true, nil
+	}); err != nil {
+		t.Fatalf("ModifyCredential returned error: %v", err)
+	}
+	registry := sigma.NewRegistry()
+	if err := githubcopilot.RegisterAuth(registry, githubcopilot.GitHubCopilotOAuthTokenProviderOptions{
+		HTTPClient:       client,
+		EnterpriseDomain: "github.com",
+	}); err != nil {
+		t.Fatalf("RegisterAuth returned error: %v", err)
+	}
+	if _, err := (sigma.StoredCredentialAuthResolver{Store: store, Registry: registry}).Resolve(
+		context.Background(),
+		sigma.Model{Provider: sigma.ProviderGitHubCopilot, ID: "copilot-test"},
+		sigma.Options{},
+	); err != nil {
+		t.Fatalf("Resolve returned error: %v", err)
+	}
+	stored, ok, err := store.ReadCredential(context.Background(), sigma.ProviderGitHubCopilot)
+	if err != nil || !ok {
+		t.Fatalf("ReadCredential = %v, %v", ok, err)
+	}
+	if domain, ok := stored.Metadata["enterpriseDomain"]; ok {
+		t.Fatalf("stored enterpriseDomain = %v, want it removed after refreshing against github.com", domain)
+	}
+}
