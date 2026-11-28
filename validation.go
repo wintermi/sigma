@@ -860,9 +860,14 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 	if !strings.HasPrefix(ref, "#/") {
 		return nil, fmt.Errorf("only local JSON Pointer references are supported")
 	}
+	// A $ref is a URI fragment, so its JSON Pointer is percent-decoded first.
+	pointer, err := url.PathUnescape(strings.TrimPrefix(ref, "#/"))
+	if err != nil {
+		return nil, fmt.Errorf("reference is not a valid URI fragment: %w", err)
+	}
 
 	var current any = context.root
-	for _, token := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+	for _, token := range strings.Split(pointer, "/") {
 		decoded, err := unescapeJSONPointerToken(token)
 		if err != nil {
 			return nil, err

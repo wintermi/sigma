@@ -34,6 +34,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 - Radius device-code login polls at least one second apart, like the other device-code logins, and accepts an `interval` of 0. A tiny interval from the gateway made it poll in a tight loop, and 0 failed the login as an invalid interval.
 - GitHub Copilot device-code login stops enabling unconfigured catalog models after 15 seconds. That best-effort step ran without a deadline, so a stalled Copilot request kept `LoginGitHubCopilotDeviceCode` from returning credentials it had already obtained.
 - `ReasoningBudgetForContext` and `WithReasoningBudgetForContext` reserve the high thinking budget for the `max` level, as they do for `xhigh`, when the model maps it to a provider value rather than a token count. They reserved no thinking budget at `max` and did not raise the visible output cap, on about 200 catalog models.
+- Tool validation percent-decodes `$ref` fragments before resolving them, as URI fragments require, so a reference such as `#/$defs/My%20Type` resolves. It was reported as a malformed schema.
 - Google Generative AI and Vertex streams drop unsigned empty text parts instead of emitting them as empty text blocks, which persistence treats as invalid. Gemini 4 Neon on Vertex sends one after a function call with finish reason `STOP`, so its tool-call finals no longer end with an empty text block or emit `text_start` and `text_end` events for it.
 
 ## [1.0.0] - 2026-11-22
