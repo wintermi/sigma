@@ -53,6 +53,18 @@ func TestAnthropicToolInputSchemaIsRootObject(t *testing.T) {
 			},
 		},
 		{
+			// Other dialects are dropped as before, since Anthropic and
+			// compatible gateways may reject a dialect they do not support.
+			name:   "unsupported dialect is dropped",
+			schema: sigma.Schema{"$schema": "http://json-schema.org/draft-04/schema#", "properties": properties},
+			want:   map[string]any{"type": "object", "properties": properties},
+		},
+		{
+			name:   "2020-12 dialect is kept",
+			schema: sigma.Schema{"$schema": "https://json-schema.org/draft/2020-12/schema", "properties": properties},
+			want:   map[string]any{"type": "object", "$schema": "https://json-schema.org/draft/2020-12/schema", "properties": properties},
+		},
+		{
 			name: "nil schema",
 			want: map[string]any{"type": "object", "properties": map[string]any{}},
 		},

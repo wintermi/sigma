@@ -584,8 +584,8 @@ func anthropicToolInputSchema(tool sigma.Tool, strict bool) (any, error) {
 // anthropicObjectSchema rebuilds a tool input schema as a root object schema.
 // Anthropic rejects root anyOf, oneOf, and allOf with a 400, so other root
 // keywords are dropped; shared definitions stay so property $refs resolve, and
-// the declared dialect stays so nested keywords such as Draft 7 tuple items are
-// read correctly.
+// a Draft 7 or 2020-12 dialect stays so nested keywords such as Draft 7 tuple
+// items are read correctly.
 func anthropicObjectSchema(schema any) map[string]any {
 	root, _ := schema.(map[string]any)
 	properties, ok := root["properties"]
@@ -593,12 +593,23 @@ func anthropicObjectSchema(schema any) map[string]any {
 		properties = map[string]any{}
 	}
 	out := map[string]any{"type": "object", "properties": properties}
-	for _, key := range []string{"required", "additionalProperties", "$schema", "$defs", "definitions"} {
+	for _, key := range []string{"required", "additionalProperties", "$defs", "definitions"} {
 		if value, ok := root[key]; ok {
 			out[key] = value
 		}
 	}
+	if dialect, ok := root["$schema"].(string); ok && anthropicSupportedSchemaDialect(dialect) {
+		out["$schema"] = dialect
+	}
 	return out
+}
+
+// anthropicSupportedSchemaDialect reports a $schema dialect Anthropic reads.
+// Other dialects are dropped, as Anthropic-compatible gateways may reject a
+// dialect they do not support.
+func anthropicSupportedSchemaDialect(dialect string) bool {
+	dialect = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(dialect, "https://"), "http://"), "#")
+	return dialect == "json-schema.org/draft-07/schema" || dialect == "json-schema.org/draft/2020-12/schema"
 }
 
 // anthropicToolResultsMessage converts the run of tool results starting at
