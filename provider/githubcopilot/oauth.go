@@ -92,6 +92,7 @@ type GitHubCopilotOAuthTokenProviderOptions struct {
 
 // ProviderAuth returns GitHub Copilot API-key and OAuth auth descriptors.
 func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAuth {
+	configuredDomain := configuredGitHubCopilotDomain(opts.EnterpriseDomain)
 	return sigma.ProviderAuth{
 		APIKey: sigma.EnvironmentAPIKeyAuth("GitHub Copilot token", "COPILOT_GITHUB_TOKEN"),
 		OAuth: &sigma.OAuthAuth{
@@ -120,7 +121,7 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 				baseURL := stringMetadata(metadata, "baseURL")
 				enterpriseDomain := stringMetadata(metadata, "enterpriseDomain")
 				if enterpriseDomain == "" {
-					enterpriseDomain = opts.EnterpriseDomain
+					enterpriseDomain = configuredDomain
 				}
 				if !trustedGitHubCopilotBaseURL(baseURL, enterpriseDomain) {
 					baseURL = GitHubCopilotBaseURL(stored.Value, enterpriseDomain)
@@ -150,7 +151,7 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 			BaseURL: func(model sigma.Model, stored sigma.StoredCredential) string {
 				enterpriseDomain := stringMetadata(stored.Metadata, "enterpriseDomain")
 				if enterpriseDomain == "" {
-					enterpriseDomain = opts.EnterpriseDomain
+					enterpriseDomain = configuredDomain
 				}
 				return githubCopilotRequestBaseURL(model, stringMetadata(stored.Metadata, "baseURL"), stored.Value, enterpriseDomain)
 			},
@@ -419,17 +420,7 @@ func RefreshGitHubCopilotToken(ctx context.Context, refreshToken string, opts Gi
 // credentials' domain, as it does for ProviderAuth.
 func NewGitHubCopilotOAuthTokenProvider(credentials GitHubCopilotOAuthCredentials, opts GitHubCopilotOAuthTokenProviderOptions) *GitHubCopilotOAuthTokenProvider {
 	if opts.EnterpriseDomain != "" {
-		// Stored as login and refresh store it: the lowercase host, empty for
-		// public GitHub. An invalid domain is kept so refresh reports it
-		// instead of falling back to public GitHub.
-		domain, err := githubCopilotDomain(opts.EnterpriseDomain)
-		switch {
-		case err != nil:
-			domain = opts.EnterpriseDomain
-		case domain == githubCopilotOAuthDefaultDomain:
-			domain = ""
-		}
-		credentials.EnterpriseDomain = domain
+		credentials.EnterpriseDomain = configuredGitHubCopilotDomain(opts.EnterpriseDomain)
 	}
 	now := opts.Now
 	if now == nil {
@@ -1005,6 +996,22 @@ func githubCopilotOAuthURLs(domain string) githubCopilotOAuthURLSet {
 		deviceCode:   "https://" + domain + "/login/device/code",
 		accessToken:  "https://" + domain + "/login/oauth/access_token",
 		copilotToken: "https://api." + domain + "/copilot_internal/v2/token",
+	}
+}
+
+// configuredGitHubCopilotDomain normalizes a configured enterprise domain as
+// login and refresh store it: the lowercase host, empty for public GitHub. An
+// invalid domain is kept so refresh reports it instead of falling back to
+// public GitHub.
+func configuredGitHubCopilotDomain(value string) string {
+	domain, err := githubCopilotDomain(value)
+	switch {
+	case err != nil:
+		return value
+	case domain == githubCopilotOAuthDefaultDomain:
+		return ""
+	default:
+		return domain
 	}
 }
 
