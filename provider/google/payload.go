@@ -947,6 +947,10 @@ func jsonValue(value any) (any, error) {
 		}
 		return out, nil
 	default:
+		// Arguments decoded from a provider response only need a copy.
+		if cloned, ok := jsonutil.CloneDecoded(value); ok {
+			return cloned, nil
+		}
 		data, err := json.Marshal(value)
 		if err != nil {
 			return nil, err
