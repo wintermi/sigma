@@ -528,7 +528,8 @@ func messageIndicatesContextOverflow(message string) bool {
 	}
 	return strings.Contains(message, "context_length_exceeded") ||
 		strings.Contains(message, "model_context_window_exceeded") ||
-		strings.Contains(message, "request_too_large") ||
+		// Anthropic's size error code, not part of a longer identifier.
+		containsStandaloneToken(message, "request_too_large", isIdentifierByte) ||
 		strings.Contains(message, "request too large") ||
 		strings.Contains(message, "maximum prompt length") ||
 		strings.Contains(message, "maximum context length") ||
