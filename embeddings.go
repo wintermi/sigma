@@ -627,7 +627,7 @@ func (b *embeddingBatcher) callProvider(jobs []embeddingBatchJob, attempt int) (
 		case b.sem <- struct{}{}:
 			defer func() { <-b.sem }()
 		case <-b.ctx.Done():
-			return Embeddings{}, b.ctx.Err()
+			return Embeddings{}, embeddingAbortedError(b.ctx.Err())
 		}
 	}
 	req := b.req
