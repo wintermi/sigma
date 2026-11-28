@@ -6,7 +6,6 @@
 package openai
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -55,19 +54,13 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
-	requestedEffort := responsesConfigurationUpdateEffort(model, opts)
-	efforts := &effortSequence{pin: model.API == sigma.APIOpenAICodexResponses && requestedEffort != ""}
-	input, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, responsesStoresItems(model, opts), efforts)
+	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, responsesStoresItems(model, opts))
 	if err != nil {
 		return nil, err
 	}
-	var configurationEffort string
-	if requestedEffort != "" {
-		if item := efforts.item(requestedEffort); item != nil {
-			input = append(input, item)
-		}
-		configurationEffort = cmp.Or(efforts.first, configurationUpdateRequestEffort)
-	}
+	plan := planEffortUpdates(model.API, slotEfforts(slots), responsesConfigurationUpdateEffort(model, opts))
+	input := withEffortUpdates(items, slots, plan)
+	configurationEffort := plan.requestEffort
 
 	payload := openAIPayloadWithModelSamplingDefaults(model)
 	payload["model"] = string(model.ID)
@@ -324,26 +317,28 @@ func responsesStoresItems(model sigma.Model, opts sigma.Options) bool {
 	return ok && stored
 }
 
-func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storedItems bool, efforts *effortSequence) ([]map[string]any, error) {
+// responsesInput converts the request's messages into input items and returns
+// an effort slot before each earlier turn of this model that recorded its
+// effort, where planEffortUpdates may place a configuration_update item.
+func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storedItems bool) ([]map[string]any, []effortSlot, error) {
 	items := make([]map[string]any, 0, len(req.Messages)+1)
 	loadedToolNames := make(map[string]struct{})
 	ids := newResponsesIDs(req.Messages)
 	toolNamesByCallID := responsesToolNamesByCallID(req.Messages, ids)
 	effortUpdates := model.OpenAIResponsesCompat != nil && model.OpenAIResponsesCompat.SupportsMidConversationEffort
+	var slots []effortSlot
 	for index, message := range req.Messages {
 		converted, err := responsesMessage(model, message, index, ids, deferredToolsMode, deferredTools, loadedToolNames, toolNamesByCallID, grammarToolInputProperties, storedItems)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if effortUpdates && len(converted) > 0 && message.Role == sigma.RoleAssistant && message.ProviderThinkingLevel != "" &&
 			message.Provider == model.Provider && message.API == model.API && message.Model == model.ID {
-			if item := efforts.item(message.ProviderThinkingLevel); item != nil {
-				items = append(items, item)
-			}
+			slots = append(slots, effortSlot{at: len(items), effort: message.ProviderThinkingLevel})
 		}
 		items = append(items, converted...)
 	}
-	return items, nil
+	return items, slots, nil
 }
 
 func responsesToolNamesByCallID(messages []sigma.Message, ids *responsesIDs) map[string]string {
@@ -805,51 +800,6 @@ func addResponsesReasoning(payload map[string]any, model sigma.Model, opts sigma
 	if len(reasoning) > 0 {
 		payload["reasoning"] = reasoning
 	}
-}
-
-// configurationUpdateRequestEffort is the fixed reasoning.effort sent when
-// configuration_update items carry the requested effort.
-const configurationUpdateRequestEffort = "medium"
-
-// effortSequence emits configuration_update items in conversation order. On
-// the Codex backend, medium with a later higher update can reason less than
-// that effort sent as reasoning.effort, so with pin the first effort becomes
-// the top-level effort and only later changes become items.
-type effortSequence struct {
-	pin             bool
-	first, previous string
-}
-
-// item returns the item that carries the next effort, or nil when none is sent.
-func (s *effortSequence) item(effort string) map[string]any {
-	if s.pin {
-		if effort == s.previous {
-			return nil
-		}
-		s.previous = effort
-		if s.first == "" {
-			s.first = effort
-			return nil
-		}
-	}
-	return configurationUpdateItem(effort)
-}
-
-// responsesConfigurationUpdateEffort returns the effort to send as a
-// configuration_update item, or "" to send it as reasoning.effort.
-func responsesConfigurationUpdateEffort(model sigma.Model, opts sigma.Options) string {
-	if model.OpenAIResponsesCompat == nil || !model.OpenAIResponsesCompat.SupportsMidConversationEffort {
-		return ""
-	}
-	if requestedReasoningLevel(opts) == sigma.ThinkingLevelOff {
-		return explicitOffEffort(model, opts, "none")
-	}
-	return reasoningEffort(model, opts)
-}
-
-// configurationUpdateItem carries a reasoning effort as an input item.
-func configurationUpdateItem(effort string) map[string]any {
-	return map[string]any{providerToolOptionTypeKey: "configuration_update", "reasoning": map[string]any{"effort": effort}}
 }
 
 func addResponsesReasoningInclude(payload map[string]any, model sigma.Model, opts sigma.Options) {

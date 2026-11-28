@@ -143,3 +143,32 @@ func TestCodexConfigurationUpdatesDoNotPinWithoutARequestedEffort(t *testing.T) 
 		}
 	}
 }
+
+// planEffortUpdates is the whole configuration_update rule: given the efforts
+// of earlier turns and the requested effort, it returns the items to place
+// and the top-level effort, with no state carried between calls.
+func TestPlanEffortUpdates(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		api       sigma.API
+		history   []string
+		requested string
+		want      effortPlan
+	}{
+		{name: "no requested effort", api: sigma.APIOpenAICodexResponses, history: []string{"low", "high"}, want: effortPlan{history: []bool{true, true}}},
+		{name: "responses", api: sigma.APIOpenAIResponses, history: []string{"low", "low"}, requested: "high", want: effortPlan{history: []bool{true, true}, trailing: "high", requestEffort: "medium"}},
+		{name: "codex first turn", api: sigma.APIOpenAICodexResponses, requested: "high", want: effortPlan{history: []bool{}, requestEffort: "high"}},
+		{name: "codex unchanged", api: sigma.APIOpenAICodexResponses, history: []string{"high", "high"}, requested: "high", want: effortPlan{history: []bool{false, false}, requestEffort: "high"}},
+		{name: "codex changes", api: sigma.APIOpenAICodexResponses, history: []string{"high", "low"}, requested: "high", want: effortPlan{history: []bool{false, true}, trailing: "high", requestEffort: "high"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := planEffortUpdates(tt.api, tt.history, tt.requested); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("plan = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
