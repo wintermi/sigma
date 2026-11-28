@@ -685,15 +685,15 @@ func (b *embeddingBatcher) runEmbeddingWork(work []embeddingBatchWork) ([]Embedd
 		return nil, nil
 	}
 	if b.cancel == nil {
-		var out []Embedding
+		results := make([][]Embedding, 0, len(work))
 		for _, run := range work {
 			vectors, err := run()
 			if err != nil {
 				return nil, err
 			}
-			out = appendEmbeddingSlices(out, vectors)
+			results = append(results, vectors)
 		}
-		return out, nil
+		return concatEmbeddings(results), nil
 	}
 
 	results := make([][]Embedding, len(work))
@@ -750,11 +750,22 @@ spawnWorkers:
 	if err := b.ctx.Err(); err != nil {
 		return nil, b.recordedEmbeddingBatchError(embeddingAbortedError(err))
 	}
-	var out []Embedding
+	return concatEmbeddings(results), nil
+}
+
+// concatEmbeddings joins the results of work items in order. It sizes the
+// output once: appending each result to the last copy would make batches
+// split into one group per input quadratic.
+func concatEmbeddings(results [][]Embedding) []Embedding {
+	total := 0
 	for _, vectors := range results {
-		out = appendEmbeddingSlices(out, vectors)
+		total += len(vectors)
 	}
-	return out, nil
+	out := make([]Embedding, 0, total)
+	for _, vectors := range results {
+		out = append(out, vectors...)
+	}
+	return out
 }
 
 func (b *embeddingBatcher) cancelWithError(err error) {

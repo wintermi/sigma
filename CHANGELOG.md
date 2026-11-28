@@ -25,6 +25,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- `EmbedBatch` merges the results of split batches in one pass. Each group's results were appended to a fresh copy of everything gathered so far, so models that take one input per request, such as Amazon Titan Text Embeddings V2, Nova, and Vertex `gemini-embedding-001`, made work quadratic in the number of inputs.
 - OpenAI Chat Completions streams merge OpenRouter `reasoning_details` text and summary deltas in a builder. Each delta copied the whole reasoning text merged so far, so long reasoning traces cost memory and CPU quadratic in their length.
 - Radius streams append text, thinking, and tool-argument deltas instead of copying everything streamed so far on each delta, which made long replies cost memory and CPU quadratic in their length.
 - Streaming tool-call arguments no longer re-parse the whole argument text on every delta up to 16 KiB. Deltas are often a few bytes, so a single 16 KiB tool call, such as a file written through a tool, cost about 0.4 s of CPU and 450 MB of allocation. `PartialToolCall.ProviderMetadata["arguments"]` is now decoded on every delta up to 1 KiB and, beyond that, each time the text grows by an eighth; `argumentsText` and the final arguments are unchanged.
