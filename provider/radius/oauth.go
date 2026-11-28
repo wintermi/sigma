@@ -413,11 +413,12 @@ func requestRadiusDeviceCode(ctx context.Context, httpClient *http.Client, clien
 	}
 	interval := radiusOAuthDefaultPollInterval
 	if decoded.Interval != nil {
-		if value, valid := radiusOAuthDuration(*decoded.Interval); valid {
-			interval = value
-		} else {
+		// An interval of 0 is valid; polling still waits the minimum.
+		value, valid := radiusOAuthDuration(*decoded.Interval)
+		if !valid && *decoded.Interval != 0 {
 			return radiusOAuthDeviceCode{}, errors.New("radius oauth: device authorization response has invalid interval")
 		}
+		interval = value
 	}
 	return radiusOAuthDeviceCode{
 		deviceCode:      decoded.DeviceCode,
@@ -696,10 +697,7 @@ func radiusOAuthDuration(seconds float64) (time.Duration, bool) {
 }
 
 func radiusOAuthPollInterval(interval time.Duration) time.Duration {
-	if interval <= 0 {
-		return radiusOAuthDefaultPollInterval
-	}
-	return interval
+	return oauthvalidity.PollInterval(interval)
 }
 
 func radiusOAuthSleepContext(ctx context.Context, duration time.Duration) error {
