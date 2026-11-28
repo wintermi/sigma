@@ -209,8 +209,12 @@ func RetryableNetworkError(err error) bool {
 }
 
 // shouldRetryResponse applies a provider's x-should-retry directive before the
-// status-based policy, as the OpenAI and Anthropic SDKs do.
+// status-based policy, as the OpenAI and Anthropic SDKs do. Like those SDKs, it
+// never retries a successful response.
 func shouldRetryResponse(resp *http.Response) bool {
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return false
+	}
 	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("x-should-retry"))) {
 	case "true":
 		return true

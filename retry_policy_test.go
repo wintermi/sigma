@@ -29,6 +29,8 @@ func TestDoHTTPWithRetryHonorsShouldRetryHeader(t *testing.T) {
 	}{
 		{name: "retryable 4xx", first: retryResponse(http.StatusBadRequest, "retry me", shouldRetry("true")), attempts: 2},
 		{name: "non-retryable 5xx", first: retryResponse(http.StatusServiceUnavailable, "do not retry", shouldRetry("false")), attempts: 1},
+		// Retrying a success would discard a finished generation and bill it again.
+		{name: "successful response", first: retryResponse(http.StatusOK, "done", shouldRetry("true")), attempts: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
