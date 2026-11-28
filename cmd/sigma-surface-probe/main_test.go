@@ -2768,6 +2768,16 @@ func TestClassifyFailure(t *testing.T) {
 	if got := classifyFailure(route, model, errors.New("status=429 provider_rate_limit_exceeded: provider rate limit exceeded")); got != "upstream_availability" {
 		t.Fatalf("rate-limit classification = %q", got)
 	}
+	// OpenCode Go retires models with 410 ModelDeprecated; it says nothing
+	// about the request sigma sent.
+	retired := sigma.NewProviderError(sigma.ProviderOpenCodeGo, sigma.APIOpenAICompletions, "longcat-2.0", http.StatusGone, "", 0,
+		[]byte(`{"error":{"message":"Model longcat-2.0 has been deprecated. Use longcat-2.5 instead.","type":"ModelDeprecated"}}`), sigma.ErrProviderResponse)
+	if got := classifyFailure(routes["go"], model, retired); got != "upstream_availability" {
+		t.Fatalf("retired-model classification = %q", got)
+	}
+	if got := classifyFailure(routes["go"], model, errors.New("provider_code=ModelDeprecated provider_message=Model has been deprecated")); got != "upstream_availability" {
+		t.Fatalf("deprecated-model message classification = %q", got)
+	}
 	if got := classifyFailure(route, model, errors.New("status=503 body=upstream connect error: connection refused")); got != "upstream_availability" {
 		t.Fatalf("503 connection-refused classification = %q", got)
 	}

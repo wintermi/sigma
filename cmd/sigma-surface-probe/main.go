@@ -2410,6 +2410,9 @@ func classifyFailure(route routeSpec, model sigma.Model, err error) string {
 	case strings.Contains(message, "image") && strings.Contains(message, "support"):
 		return "provider_capability_limit"
 	case statusCode >= http.StatusInternalServerError && statusCode <= 599,
+		// A retired model is unavailable, not a fault in the request.
+		statusCode == http.StatusGone,
+		strings.Contains(message, "modeldeprecated"),
 		strings.Contains(message, "connection refused"),
 		strings.Contains(message, "connection reset"),
 		strings.Contains(message, "upstream connect error"),
