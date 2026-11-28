@@ -6730,7 +6730,8 @@ var builtinTextModels = []Model{
 		CostCurrency:         "USD",
 		DefaultTransport:     Transport("sse"),
 		OpenAICompletionsCompat: &OpenAICompletionsCompat{
-			SupportsSessionAffinity: OpenAICompatSupport("supported"),
+			SupportsSessionAffinity:  OpenAICompatSupport("supported"),
+			RequiresAssistantContent: OpenAICompatSupport("supported"),
 		},
 		ProviderMetadata: map[string]any{
 			MetadataAPIKeyEnvVars: []string{"CLOUDFLARE_API_KEY"},
@@ -6753,7 +6754,8 @@ var builtinTextModels = []Model{
 		CostCurrency:         "USD",
 		DefaultTransport:     Transport("sse"),
 		OpenAICompletionsCompat: &OpenAICompletionsCompat{
-			SupportsSessionAffinity: OpenAICompatSupport("supported"),
+			SupportsSessionAffinity:  OpenAICompatSupport("supported"),
+			RequiresAssistantContent: OpenAICompatSupport("supported"),
 		},
 		ProviderMetadata: map[string]any{
 			MetadataAPIKeyEnvVars: []string{"CLOUDFLARE_API_KEY"},
@@ -6823,8 +6825,9 @@ var builtinTextModels = []Model{
 		CostCurrency:         "USD",
 		DefaultTransport:     Transport("sse"),
 		OpenAICompletionsCompat: &OpenAICompletionsCompat{
-			ReasoningFormat:         OpenAICompletionsReasoningFormat("reasoning_effort"),
-			SupportsSessionAffinity: OpenAICompatSupport("supported"),
+			ReasoningFormat:          OpenAICompletionsReasoningFormat("reasoning_effort"),
+			SupportsSessionAffinity:  OpenAICompatSupport("supported"),
+			RequiresAssistantContent: OpenAICompatSupport("supported"),
 		},
 		ProviderMetadata: map[string]any{
 			MetadataAPIKeyEnvVars: []string{"CLOUDFLARE_API_KEY"},
@@ -6848,8 +6851,9 @@ var builtinTextModels = []Model{
 		CostCurrency:         "USD",
 		DefaultTransport:     Transport("sse"),
 		OpenAICompletionsCompat: &OpenAICompletionsCompat{
-			ReasoningFormat:         OpenAICompletionsReasoningFormat("reasoning_effort"),
-			SupportsSessionAffinity: OpenAICompatSupport("supported"),
+			ReasoningFormat:          OpenAICompletionsReasoningFormat("reasoning_effort"),
+			SupportsSessionAffinity:  OpenAICompatSupport("supported"),
+			RequiresAssistantContent: OpenAICompatSupport("supported"),
 		},
 		ProviderMetadata: map[string]any{
 			MetadataAPIKeyEnvVars: []string{"CLOUDFLARE_API_KEY"},

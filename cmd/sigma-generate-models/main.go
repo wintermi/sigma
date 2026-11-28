@@ -596,6 +596,7 @@ func writeOpenAICompatField(b *bytes.Buffer, compat *modeldata.OpenAICompletions
 	writeStringField(b, "RequiresAssistantAfterToolResult", "OpenAICompatSupport", compat.RequiresAssistantAfterToolResult)
 	writeStringField(b, "RequiresToolsForToolHistory", "OpenAICompatSupport", compat.RequiresToolsForToolHistory)
 	writeStringField(b, "RequiresReasoningContentOnAssistantMessages", "OpenAICompatSupport", compat.RequiresReasoningContentOnAssistantMessages)
+	writeStringField(b, "RequiresAssistantContent", "OpenAICompatSupport", compat.RequiresAssistantContent)
 	writeOpenRouterRoutingField(b, compat.OpenRouterRouting)
 	writeVercelRoutingField(b, compat.VercelAIGatewayRouting)
 	b.WriteString("\t\t},\n")

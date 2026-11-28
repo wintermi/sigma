@@ -146,6 +146,7 @@ type OpenAICompletionsCompat struct {
 	RequiresAssistantAfterToolResult            string                            `json:"requiresAssistantAfterToolResult,omitempty"`
 	RequiresToolsForToolHistory                 string                            `json:"requiresToolsForToolHistory,omitempty"`
 	RequiresReasoningContentOnAssistantMessages string                            `json:"requiresReasoningContentOnAssistantMessages,omitempty"`
+	RequiresAssistantContent                    string                            `json:"requiresAssistantContent,omitempty"`
 	OpenRouterRouting                           *OpenRouterRoutingPreference      `json:"openRouterRouting,omitempty"`
 	VercelAIGatewayRouting                      *VercelAIGatewayRoutingPreference `json:"vercelAIGatewayRouting,omitempty"`
 }

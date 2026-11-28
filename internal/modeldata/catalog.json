@@ -6231,6 +6231,7 @@
         "modelFamily": "cloudflare"
       },
       "openAICompletionsCompat": {
+        "requiresAssistantContent": "supported",
         "supportsSessionAffinity": "supported"
       }
     },
@@ -6261,6 +6262,7 @@
         "modelFamily": "llama"
       },
       "openAICompletionsCompat": {
+        "requiresAssistantContent": "supported",
         "supportsSessionAffinity": "supported"
       }
     },
@@ -6353,6 +6355,7 @@
       },
       "openAICompletionsCompat": {
         "reasoningFormat": "reasoning_effort",
+        "requiresAssistantContent": "supported",
         "supportsSessionAffinity": "supported"
       }
     },
@@ -6384,6 +6387,7 @@
       },
       "openAICompletionsCompat": {
         "reasoningFormat": "reasoning_effort",
+        "requiresAssistantContent": "supported",
         "supportsSessionAffinity": "supported"
       }
     },
