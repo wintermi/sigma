@@ -57,7 +57,7 @@ func TestResponsesExplicitOffSendsOffEffort(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			payload := map[string]any{}
-			addResponsesReasoning(payload, tt.model, sigma.Options{ReasoningLevel: tt.level})
+			addResponsesReasoning(payload, tt.model, sigma.Options{ReasoningLevel: tt.level}, "")
 			got, sent := payload["reasoning"]
 			if sent != tt.wantSent || (sent && !reflect.DeepEqual(got, tt.want)) {
 				t.Fatalf("reasoning = %#v (sent %v), want %#v (sent %v)", got, sent, tt.want, tt.wantSent)

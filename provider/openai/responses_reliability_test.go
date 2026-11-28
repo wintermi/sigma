@@ -159,7 +159,7 @@ func TestResponsesReplayIDsPreserveCallResultIdentity(t *testing.T) {
 	}
 	before, _ := json.Marshal(req)
 	run := func() []map[string]any {
-		items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+		items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false, &effortSequence{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestResponsesGeneratedItemIDsReserveNativeIDs(t *testing.T) {
 		return sigma.Message{Role: sigma.RoleAssistant, Content: content, Provider: model.Provider, API: model.API, Model: model.ID}
 	}
 	req := sigma.Request{Messages: []sigma.Message{assistant(blocks), assistant(native)}}
-	items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+	items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false, &effortSequence{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestResponsesSignatureReplayRequiresExactProvenance(t *testing.T) {
 			}
 			req := sigma.Request{Messages: []sigma.Message{message}}
 			before, _ := json.Marshal(req)
-			items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+			items, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false, &effortSequence{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -299,7 +299,7 @@ func TestResponsesDeferredIDsAvoidHistoryCollisions(t *testing.T) {
 	result.AddedToolNames = []string{"late"}
 	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock(raw, "lookup", nil), sigma.ToolCallBlock(reserved, "other", nil)}}, result, sigma.ToolResult(reserved, "ok")}}
 	tools := map[string]sigma.Tool{"late": {Name: "late", InputSchema: sigma.Schema{"type": "object"}}}
-	items, err := responsesInput(model, req, responsesDeferredToolsSearch, tools, nil, false)
+	items, err := responsesInput(model, req, responsesDeferredToolsSearch, tools, nil, false, &effortSequence{})
 	if err != nil {
 		t.Fatal(err)
 	}

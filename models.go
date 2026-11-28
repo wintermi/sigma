@@ -247,8 +247,10 @@ type OpenAIResponsesCompat struct {
 	// proxies that reject it. Unspecified sends it when a session is set.
 	SupportsPromptCacheKey OpenAICompatSupport `json:"supportsPromptCacheKey,omitempty"`
 	// SupportsMidConversationEffort sends the requested reasoning effort as a
-	// configuration_update input item, with a fixed reasoning.effort, so a
-	// change of thinking level keeps the prompt cache.
+	// configuration_update input item, with a fixed reasoning.effort of
+	// medium, so a change of thinking level keeps the prompt cache. OpenAI
+	// Codex sends the conversation's first effort as reasoning.effort instead,
+	// and only later changes as items.
 	SupportsMidConversationEffort bool `json:"supportsMidConversationEffort,omitempty"`
 }
 
