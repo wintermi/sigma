@@ -92,14 +92,8 @@ type GitHubCopilotOAuthTokenProviderOptions struct {
 
 // ProviderAuth returns GitHub Copilot API-key and OAuth auth descriptors.
 func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAuth {
-	configuredDomain := configuredGitHubCopilotDomain(opts.EnterpriseDomain)
-	// A configured domain wins over a stored credential's, as in Refresh, so
-	// a reconfigured deployment routes to its new domain before refreshing.
 	enterpriseDomainFor := func(stored map[string]any) string {
-		if opts.EnterpriseDomain != "" {
-			return configuredDomain
-		}
-		return stringMetadata(stored, "enterpriseDomain")
+		return githubCopilotEnterpriseDomain(opts.EnterpriseDomain, stringMetadata(stored, "enterpriseDomain"))
 	}
 	return sigma.ProviderAuth{
 		APIKey: sigma.EnvironmentAPIKeyAuth("GitHub Copilot token", "COPILOT_GITHUB_TOKEN"),
@@ -109,12 +103,7 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 			RefreshBefore:  opts.RefreshBefore,
 			Refresh: func(ctx context.Context, stored sigma.StoredCredential) (sigma.StoredCredential, error) {
 				refreshOpts := opts
-				// The stored credential's domain is a fallback only: an
-				// explicitly configured EnterpriseDomain must keep winning so
-				// a reconfigured deployment converges to the new domain.
-				if refreshOpts.EnterpriseDomain == "" {
-					refreshOpts.EnterpriseDomain = stringMetadata(stored.Metadata, "enterpriseDomain")
-				}
+				refreshOpts.EnterpriseDomain = enterpriseDomainFor(stored.Metadata)
 				refreshed, err := RefreshGitHubCopilotToken(ctx, stored.RefreshToken, refreshOpts)
 				if err != nil {
 					return sigma.StoredCredential{}, err
@@ -423,9 +412,7 @@ func RefreshGitHubCopilotToken(ctx context.Context, refreshToken string, opts Gi
 // persistence. A configured opts.EnterpriseDomain takes precedence over the
 // credentials' domain, as it does for ProviderAuth.
 func NewGitHubCopilotOAuthTokenProvider(credentials GitHubCopilotOAuthCredentials, opts GitHubCopilotOAuthTokenProviderOptions) *GitHubCopilotOAuthTokenProvider {
-	if opts.EnterpriseDomain != "" {
-		credentials.EnterpriseDomain = configuredGitHubCopilotDomain(opts.EnterpriseDomain)
-	}
+	credentials.EnterpriseDomain = githubCopilotEnterpriseDomain(opts.EnterpriseDomain, credentials.EnterpriseDomain)
 	now := opts.Now
 	if now == nil {
 		now = time.Now
@@ -1001,6 +988,16 @@ func githubCopilotOAuthURLs(domain string) githubCopilotOAuthURLSet {
 		accessToken:  "https://" + domain + "/login/oauth/access_token",
 		copilotToken: "https://api." + domain + "/copilot_internal/v2/token",
 	}
+}
+
+// githubCopilotEnterpriseDomain returns the enterprise domain a stored
+// credential uses. A configured domain, normalized, wins over the stored one,
+// so a reconfigured deployment routes and refreshes against its new domain.
+func githubCopilotEnterpriseDomain(configured, stored string) string {
+	if configured != "" {
+		return configuredGitHubCopilotDomain(configured)
+	}
+	return stored
 }
 
 // configuredGitHubCopilotDomain normalizes a configured enterprise domain as
