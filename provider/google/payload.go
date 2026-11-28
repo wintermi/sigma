@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/transform"
@@ -328,7 +329,7 @@ func googleImage(block sigma.ContentBlock) (map[string]any, error) {
 		if block.Data == "" {
 			return nil, fmt.Errorf("google generative ai: image data is required")
 		}
-		if _, err := base64.StdEncoding.DecodeString(block.Data); err != nil {
+		if err := base64data.Validate(block.Data); err != nil {
 			return nil, fmt.Errorf("google generative ai: image data must be base64: %w", err)
 		}
 		mimeType := block.MIMEType

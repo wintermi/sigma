@@ -6,13 +6,13 @@
 package anthropic
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/toolschema"
@@ -412,7 +412,7 @@ func anthropicImage(block sigma.ContentBlock) (map[string]any, error) {
 		if block.Data == "" {
 			return nil, fmt.Errorf("anthropic messages: image data is required")
 		}
-		if _, err := base64.StdEncoding.DecodeString(block.Data); err != nil {
+		if err := base64data.Validate(block.Data); err != nil {
 			return nil, fmt.Errorf("anthropic messages: image data must be base64: %w", err)
 		}
 		mimeType := block.MIMEType
@@ -453,7 +453,7 @@ func anthropicDocument(block sigma.ContentBlock) (map[string]any, error) {
 		if block.Data == "" {
 			return nil, fmt.Errorf("anthropic messages: document data is required")
 		}
-		if _, err := base64.StdEncoding.DecodeString(block.Data); err != nil {
+		if err := base64data.Validate(block.Data); err != nil {
 			return nil, fmt.Errorf("anthropic messages: document data must be base64: %w", err)
 		}
 		mimeType := block.MIMEType

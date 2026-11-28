@@ -8,7 +8,6 @@ package openrouter
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/headerutil"
 	"github.com/wintermi/sigma/internal/redact"
 )
@@ -295,7 +295,7 @@ func inputImageURL(input sigma.ImageInput) (string, error) {
 		if input.Data == "" {
 			return "", fmt.Errorf("openrouter images: image data is required")
 		}
-		if _, err := base64.StdEncoding.DecodeString(input.Data); err != nil {
+		if err := base64data.Validate(input.Data); err != nil {
 			return "", fmt.Errorf("openrouter images: image data must be base64: %w", err)
 		}
 		mimeType := input.MIMEType

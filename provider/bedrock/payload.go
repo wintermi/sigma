@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/transform"
@@ -633,7 +634,7 @@ func converseImage(block sigma.ContentBlock) (*ConverseImageBlock, error) {
 	if block.Data == "" {
 		return nil, fmt.Errorf("bedrock converse stream: image data is required")
 	}
-	if _, err := base64.StdEncoding.DecodeString(block.Data); err != nil {
+	if err := base64data.Validate(block.Data); err != nil {
 		return nil, fmt.Errorf("bedrock converse stream: image data must be base64: %w", err)
 	}
 	format := imageFormat(block.MIMEType)

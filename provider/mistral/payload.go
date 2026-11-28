@@ -7,13 +7,13 @@ package mistral
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/toolschema"
 	"github.com/wintermi/sigma/internal/transform"
@@ -644,7 +644,7 @@ func conversationImageURL(block sigma.ContentBlock) (string, error) {
 		if block.Data == "" {
 			return "", fmt.Errorf("mistral conversations: image data is required")
 		}
-		if _, err := base64.StdEncoding.DecodeString(block.Data); err != nil {
+		if err := base64data.Validate(block.Data); err != nil {
 			return "", fmt.Errorf("mistral conversations: image data must be base64: %w", err)
 		}
 		mimeType := block.MIMEType
