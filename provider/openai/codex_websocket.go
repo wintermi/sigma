@@ -216,6 +216,7 @@ func (p *CodexResponsesProvider) runWebSocket(ctx context.Context, writer sigma.
 
 	retriedConnectionLimit := false
 	retriedMissingContinuation := false
+	retriedReusedConnection := false
 	for {
 		parser, err := p.processWebSocket(ctx, writer, model, req, opts)
 		if err == nil {
@@ -234,6 +235,13 @@ func (p *CodexResponsesProvider) runWebSocket(ctx context.Context, writer sigma.
 		}
 		if (parser == nil || !parser.started) && codexWebSocketConnectionLimitReached(err) && !retriedConnectionLimit {
 			retriedConnectionLimit = true
+			continue
+		}
+		// A cached connection the server closed while it was idle is only
+		// noticed when a request uses it, so one retry on a new connection
+		// comes before falling back to SSE.
+		if (parser == nil || !parser.started) && reusedCodexWebSocketFailed(err) && !retriedReusedConnection {
+			retriedReusedConnection = true
 			continue
 		}
 		// A connection limit or missing continuation that survives its single
@@ -263,8 +271,11 @@ func (p *CodexResponsesProvider) runWebSocket(ctx context.Context, writer sigma.
 
 // codexWebSocketTransportError marks a WebSocket connection failure. Only these
 // justify resending a request over SSE; API, authentication, and payload errors
-// would fail the same way.
-type codexWebSocketTransportError struct{ err error }
+// would fail the same way. reused marks a failure on a cached connection.
+type codexWebSocketTransportError struct {
+	err    error
+	reused bool
+}
 
 func (e codexWebSocketTransportError) Error() string { return e.err.Error() }
 
@@ -273,6 +284,11 @@ func (e codexWebSocketTransportError) Unwrap() error { return e.err }
 func isCodexWebSocketTransportError(err error) bool {
 	var transportErr codexWebSocketTransportError
 	return errors.As(err, &transportErr)
+}
+
+func reusedCodexWebSocketFailed(err error) bool {
+	var transportErr codexWebSocketTransportError
+	return errors.As(err, &transportErr) && transportErr.reused
 }
 
 func codexWebSocketConnectionLimitReached(err error) bool {
@@ -360,7 +376,7 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	}
 	acquired, err := acquireCodexWebSocket(ctx, wsURL, headers, opts.SessionID, accountID, codexWebSocketConnectTimeout(opts), codexWebSocketFingerprint(model.Provider, wsURL, headers))
 	if err != nil {
-		return nil, codexWebSocketTransportError{err}
+		return nil, codexWebSocketTransportError{err: err}
 	}
 	keepConnection := false
 	defer func() { acquired.release(keepConnection) }()
@@ -388,12 +404,12 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 		return parser, err
 	}
 	if err := acquired.conn.WriteText(ctx, string(wireData)); err != nil {
-		return parser, codexWebSocketTransportError{err}
+		return parser, codexWebSocketTransportError{err: err, reused: acquired.reused}
 	}
 	for {
 		message, err := acquired.conn.ReadText(ctx)
 		if err != nil {
-			return parser, codexWebSocketTransportError{err}
+			return parser, codexWebSocketTransportError{err: err, reused: acquired.reused}
 		}
 		completed, err := parser.handleEventData(ctx, "", message)
 		if err != nil {
