@@ -336,9 +336,11 @@ func (p *AzureResponsesProvider) config(model sigma.Model, opts sigma.Options) (
 
 // applyAzureEnvironment fills in Azure settings from the environment:
 // AZURE_OPENAI_BASE_URL, or AZURE_OPENAI_RESOURCE_NAME, supplies a missing
-// endpoint, and AZURE_OPENAI_DEPLOYMENT_NAME_MAP (model=deployment pairs
-// separated by commas) and AZURE_OPENAI_API_VERSION replace the model
-// metadata's deployment and API version. Request options still win.
+// endpoint and AZURE_OPENAI_API_VERSION a missing API version, and
+// AZURE_OPENAI_DEPLOYMENT_NAME_MAP (model=deployment pairs separated by
+// commas) replaces a named model's deployment. Request options still win. The
+// API version only fills a gap because a dated version left by other Azure
+// tooling would break the /openai/v1 route the metadata names.
 func applyAzureEnvironment(config *azureResponsesConfig, model sigma.Model) {
 	if config.endpoint == "" {
 		if baseURL := strings.TrimSpace(os.Getenv("AZURE_OPENAI_BASE_URL")); baseURL != "" {
@@ -354,8 +356,8 @@ func applyAzureEnvironment(config *azureResponsesConfig, model sigma.Model) {
 			break
 		}
 	}
-	if apiVersion := strings.TrimSpace(os.Getenv("AZURE_OPENAI_API_VERSION")); apiVersion != "" {
-		config.apiVersion = apiVersion
+	if config.apiVersion == "" {
+		config.apiVersion = strings.TrimSpace(os.Getenv("AZURE_OPENAI_API_VERSION"))
 	}
 }
 

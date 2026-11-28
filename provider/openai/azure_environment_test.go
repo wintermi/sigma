@@ -30,8 +30,14 @@ func TestAzureResponsesConfigFromEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config returned error: %v", err)
 	}
-	if config.endpoint != "https://my-resource.openai.azure.com" || config.deployment != "prod-gpt41" || config.apiVersion != "preview" {
-		t.Fatalf("config = %q %q %q, want the environment's resource, deployment, and API version", config.endpoint, config.deployment, config.apiVersion)
+	// The catalog's API version is kept: a dated version left by other Azure
+	// tooling would break the /openai/v1 route.
+	if config.endpoint != "https://my-resource.openai.azure.com" || config.deployment != "prod-gpt41" || config.apiVersion != "v1" {
+		t.Fatalf("config = %q %q %q, want the environment's resource and deployment and the catalog API version", config.endpoint, config.deployment, config.apiVersion)
+	}
+	custom := sigma.Model{ID: "custom", Provider: model.Provider, API: model.API, AzureOpenAIResponses: &sigma.AzureOpenAIResponsesConfig{Deployment: "custom"}}
+	if config, err := provider.config(custom, sigma.Options{}); err != nil || config.apiVersion != "preview" {
+		t.Fatalf("config = %q, %v; want the environment's API version filling the gap", config.apiVersion, err)
 	}
 
 	// An explicit base URL wins over the resource name, and request options
