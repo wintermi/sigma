@@ -306,7 +306,7 @@ func (c *Client) Embed(ctx context.Context, model EmbeddingModel, req EmbeddingR
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	model, provider, options, err := c.prepareEmbedding(model, req, opts)
 	if err != nil {
@@ -378,7 +378,7 @@ func (c *Client) EmbedBatch(ctx context.Context, model EmbeddingModel, req Embed
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if config.MaxRetries < 0 {
 		return EmbeddingBatchResult{Embeddings: Embeddings{Model: model.ID, Provider: model.Provider}}, invalidEmbeddingOptionsError(model, "embedding batch max retries must be non-negative")

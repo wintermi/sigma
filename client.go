@@ -172,7 +172,7 @@ func (c *Client) Stream(ctx context.Context, model Model, req Request, opts ...O
 	}
 	ctx = streamstate.WithTextIdentity(ctx, string(model.Provider), string(model.ID))
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
 		return errorStream(ctx, err, AssistantMessage{

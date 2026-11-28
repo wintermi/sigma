@@ -54,7 +54,7 @@ func (c *Client) SubmitDeferred(ctx context.Context, model Model, req Request, o
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	model, provider, err := c.deferredProviderForModel(model)
 	if err != nil {
@@ -81,7 +81,7 @@ func (c *Client) FetchDeferred(ctx context.Context, handle DeferredResponseHandl
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	model, provider, err := c.deferredProviderForHandle(handle)
 	if err != nil {
@@ -106,7 +106,7 @@ func (c *Client) CancelDeferred(ctx context.Context, handle DeferredResponseHand
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	model, provider, err := c.deferredProviderForHandle(handle)
 	if err != nil {

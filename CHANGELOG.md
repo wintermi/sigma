@@ -25,6 +25,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- `StoredCredentialAuthResolver` without a `Registry`, and request methods called on a nil `*Client` (`Stream`, `Complete`, `Embed`, `EmbedBatch`, `GenerateImages`, `StreamImages`, and the deferred-response methods), read the default registry directly, as the package-level functions do. Each call copied the whole model catalog first, about 6,800 allocations per request.
 - `EmbedBatch` merges the results of split batches in one pass. Each group's results were appended to a fresh copy of everything gathered so far, so models that take one input per request, such as Amazon Titan Text Embeddings V2, Nova, and Vertex `gemini-embedding-001`, made work quadratic in the number of inputs.
 - OpenAI Chat Completions streams merge OpenRouter `reasoning_details` text and summary deltas in a builder. Each delta copied the whole reasoning text merged so far, so long reasoning traces cost memory and CPU quadratic in their length.
 - Radius streams append text, thinking, and tool-argument deltas instead of copying everything streamed so far on each delta, which made long replies cost memory and CPU quadratic in their length.

@@ -145,7 +145,7 @@ func (c *Client) GenerateImages(ctx context.Context, model ImageModel, req Image
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
 		return AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: StopReasonError}, err
@@ -192,7 +192,7 @@ func (c *Client) StreamImages(ctx context.Context, model ImageModel, req ImageRe
 		ctx = context.Background()
 	}
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
 		return errorImageStream(ctx, err, AssistantImages{Model: model.ID, Provider: model.Provider})

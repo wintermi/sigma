@@ -326,9 +326,11 @@ func (r StoredCredentialAuthResolver) resolveFallbackResolution(ctx context.Cont
 }
 
 func (r StoredCredentialAuthResolver) providerAuth(provider ProviderID) (ProviderAuth, bool) {
+	// The default registry is read directly: DefaultRegistry copies the
+	// whole catalog, which would cost every request.
 	registry := r.Registry
 	if registry == nil {
-		registry = DefaultRegistry()
+		registry = defaultRegistry
 	}
 	return registry.ProviderAuth(provider)
 }
