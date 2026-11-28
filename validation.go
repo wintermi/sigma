@@ -1098,14 +1098,78 @@ func validateUniqueItems(schema map[string]any, array []any, path string, toolNa
 	if !unique {
 		return nil
 	}
-	for i := range array {
-		for j := i + 1; j < len(array); j++ {
-			if jsonEqual(array[i], array[j]) {
-				return toolValidationError(toolName, fmt.Sprintf("%s[%d]", path, j), "unique items", array[j], "duplicate array item", nil)
+	// Items are grouped by a canonical key, confirmed with jsonEqual, rather
+	// than compared pairwise. As the pairwise check did, the error names the
+	// first duplicate of the earliest item that has one.
+	groups := make(map[string][][]int)
+	for index, item := range array {
+		key := uniqueItemKey(item)
+		matched := false
+		for g, group := range groups[key] {
+			if jsonEqual(array[group[0]], item) {
+				groups[key][g] = append(group, index)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			groups[key] = append(groups[key], []int{index})
+		}
+	}
+	first, duplicate := len(array), -1
+	for _, keyed := range groups {
+		for _, group := range keyed {
+			if len(group) > 1 && group[0] < first {
+				first, duplicate = group[0], group[1]
 			}
 		}
 	}
+	if duplicate >= 0 {
+		return toolValidationError(toolName, fmt.Sprintf("%s[%d]", path, duplicate), "unique items", array[duplicate], "duplicate array item", nil)
+	}
 	return nil
+}
+
+// uniqueItemKey returns a key that is equal for any two values jsonEqual
+// treats as equal: numbers by their normalized decimal value, and objects by
+// their sorted keys. Values of other Go types share a coarse key by type.
+func uniqueItemKey(value any) string {
+	var key strings.Builder
+	writeUniqueItemKey(&key, value)
+	return key.String()
+}
+
+func writeUniqueItemKey(key *strings.Builder, value any) {
+	if number, ok := exactNumber(value); ok {
+		fmt.Fprintf(key, "n%d:%s:%s;", number.sign, number.digits, number.exponent.String())
+		return
+	}
+	switch value := value.(type) {
+	case nil:
+		key.WriteString("z;")
+	case bool:
+		fmt.Fprintf(key, "b%t;", value)
+	case string:
+		key.WriteString("s")
+		key.WriteString(strconv.Quote(value))
+		key.WriteString(";")
+	case map[string]any:
+		key.WriteString("{")
+		for _, name := range sortedKeys(value) {
+			key.WriteString(strconv.Quote(name))
+			key.WriteString(":")
+			writeUniqueItemKey(key, value[name])
+		}
+		key.WriteString("}")
+	case []any:
+		key.WriteString("[")
+		for _, item := range value {
+			writeUniqueItemKey(key, item)
+		}
+		key.WriteString("]")
+	default:
+		fmt.Fprintf(key, "?%T;", value)
+	}
 }
 
 func validateStringPattern(schema map[string]any, text string, path string, toolName string) error {
