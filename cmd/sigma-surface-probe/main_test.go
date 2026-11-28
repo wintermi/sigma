@@ -421,6 +421,27 @@ func TestProbeCasesSkipRejectedScalarThinkingControls(t *testing.T) {
 	}
 }
 
+// Models whose catalog maps thinking off to "none" get that value from sigma,
+// so the probe checks the upstream accepts it; other models are not sent it.
+func TestProbeCasesCheckReasoningEffortNoneWhereSigmaSendsIt(t *testing.T) {
+	t.Parallel()
+
+	route := routes["go"]
+	for _, tt := range []struct {
+		id   string
+		want bool
+	}{
+		{id: "hy3", want: true},
+		{id: "hy4", want: true},
+		{id: "minimax-m3"},
+		{id: "glm-5.3"},
+	} {
+		if got := hasRepairVariant(route.Cases(route, route.Model(route, tt.id)), "reasoning_effort_none"); got != tt.want {
+			t.Errorf("%s probes reasoning_effort_none = %v, want %v", tt.id, got, tt.want)
+		}
+	}
+}
+
 // OpenCode Go rejects some cases for specific models whatever sigma sends, so
 // the probe drops only those cases and keeps them for other models.
 func TestOpenCodeGoProbeCasesSkipRejectedModelCases(t *testing.T) {

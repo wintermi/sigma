@@ -1992,6 +1992,11 @@ func openAICompatibleProbeCases(route routeSpec, model sigma.Model) []probeCase 
 			singleTurnCase("reasoning_effort_medium", "raw reasoning effort medium", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "medium"})),
 			singleTurnCase("reasoning_effort_high", "raw reasoning effort high", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "high"})),
 		)
+		// Where the catalog maps thinking off to "none", that is the value
+		// sigma sends to turn thinking off, so the upstream must accept it.
+		if model.ThinkingLevelMap[sigma.ThinkingLevelOff] == "none" {
+			cases = append(cases, singleTurnCase("reasoning_effort_none", "raw reasoning effort none, as sigma sends thinking off", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "none"})))
+		}
 	}
 	if model.SupportsTools {
 		cases = append(cases,
