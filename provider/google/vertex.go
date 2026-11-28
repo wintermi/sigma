@@ -421,11 +421,7 @@ func vertexExpressEndpoint(model sigma.Model, config vertexRequestConfig) (strin
 func vertexBaseURL(config vertexRequestConfig) (string, error) {
 	baseURL := strings.TrimRight(config.BaseURL, "/")
 	if baseURL == "" {
-		if config.Location == "global" {
-			baseURL = "https://aiplatform.googleapis.com/" + config.APIVersion
-		} else {
-			baseURL = "https://" + config.Location + "-aiplatform.googleapis.com/" + config.APIVersion
-		}
+		baseURL = "https://" + vertexai.Host(config.Location) + "/" + config.APIVersion
 	}
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {

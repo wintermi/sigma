@@ -50,15 +50,25 @@ func ValidateCredentialMode(mode CredentialMode) bool {
 	}
 }
 
-// BaseURL resolves a regional, global, or caller-supplied Vertex base URL.
+// Host returns the Vertex AI API host for location: the global endpoint, a
+// multi-region endpoint for us and eu, or a regional endpoint.
+func Host(location string) string {
+	switch location {
+	case "global":
+		return "aiplatform.googleapis.com"
+	case "us", "eu":
+		return "aiplatform." + location + ".rep.googleapis.com"
+	default:
+		return location + "-aiplatform.googleapis.com"
+	}
+}
+
+// BaseURL resolves a regional, multi-region, global, or caller-supplied
+// Vertex base URL.
 func BaseURL(config Config) (string, error) {
 	baseURL := strings.TrimRight(config.BaseURL, "/")
 	if baseURL == "" {
-		if config.Location == "global" {
-			baseURL = "https://aiplatform.googleapis.com/" + config.APIVersion
-		} else {
-			baseURL = "https://" + config.Location + "-aiplatform.googleapis.com/" + config.APIVersion
-		}
+		baseURL = "https://" + Host(config.Location) + "/" + config.APIVersion
 	}
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
