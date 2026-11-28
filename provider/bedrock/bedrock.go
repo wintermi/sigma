@@ -811,6 +811,12 @@ func converseEventFromFrame(frame *eventStreamFrame) (ConverseEvent, bool) {
 			code = frame.EventType
 		}
 		message := string(frame.Payload)
+		var payload struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(frame.Payload, &payload) == nil && payload.Message != "" {
+			message = payload.Message
+		}
 		if frame.ErrorMessage != "" {
 			message = frame.ErrorMessage
 		}
