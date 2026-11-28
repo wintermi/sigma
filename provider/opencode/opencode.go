@@ -41,10 +41,11 @@ type Provider struct {
 }
 
 type providerConfig struct {
-	baseURL string
-	// baseURLConfigured records a base URL set with WithBaseURL, which
-	// replaces the protocol endpoints in built-in model metadata.
-	baseURLConfigured bool
+	// configuredBaseURL, set with WithBaseURL, replaces the protocol
+	// endpoints in built-in model metadata; fallbackBaseURL serves models
+	// whose metadata names none.
+	configuredBaseURL string
+	fallbackBaseURL   string
 	client            *http.Client
 	headers           map[string]string
 }
@@ -54,7 +55,7 @@ type ProviderOption func(*providerConfig)
 
 // NewProvider constructs an OpenCode provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	cfg := providerConfig{baseURL: ZenBaseURL}
+	cfg := providerConfig{fallbackBaseURL: ZenBaseURL}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
@@ -78,8 +79,7 @@ func NewProvider(opts ...ProviderOption) *Provider {
 // for every protocol.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(cfg *providerConfig) {
-		cfg.baseURL = strings.TrimRight(baseURL, "/")
-		cfg.baseURLConfigured = true
+		cfg.configuredBaseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -87,8 +87,7 @@ func WithBaseURL(baseURL string) ProviderOption {
 // endpoint, keeping built-in models on their catalog endpoints.
 func withDefaultBaseURL(baseURL string) ProviderOption {
 	return func(cfg *providerConfig) {
-		cfg.baseURL = baseURL
-		cfg.baseURLConfigured = false
+		cfg.fallbackBaseURL = baseURL
 	}
 }
 
@@ -241,10 +240,7 @@ func OpenCodeAPI(model sigma.Model) sigma.API {
 }
 
 func openAIOptions(cfg providerConfig) []openai.ProviderOption {
-	opts := []openai.ProviderOption{openai.WithDefaultBaseURL(cfg.baseURL)}
-	if cfg.baseURLConfigured {
-		opts[0] = openai.WithBaseURL(cfg.baseURL)
-	}
+	opts := []openai.ProviderOption{openai.WithDefaultBaseURL(cfg.fallbackBaseURL), openai.WithBaseURL(cfg.configuredBaseURL)}
 	if cfg.client != nil {
 		opts = append(opts, openai.WithHTTPClient(cfg.client))
 	}
@@ -266,10 +262,9 @@ func protocolBaseURL(baseURL string, route string) string {
 }
 
 func anthropicOptions(cfg providerConfig) []anthropic.ProviderOption {
-	baseURL := protocolBaseURL(cfg.baseURL, "/anthropic/v1")
-	opts := []anthropic.ProviderOption{anthropic.WithDefaultBaseURL(baseURL)}
-	if cfg.baseURLConfigured {
-		opts[0] = anthropic.WithBaseURL(baseURL)
+	opts := []anthropic.ProviderOption{
+		anthropic.WithDefaultBaseURL(protocolBaseURL(cfg.fallbackBaseURL, "/anthropic/v1")),
+		anthropic.WithBaseURL(protocolBaseURL(cfg.configuredBaseURL, "/anthropic/v1")),
 	}
 	if cfg.client != nil {
 		opts = append(opts, anthropic.WithHTTPClient(cfg.client))
@@ -281,10 +276,9 @@ func anthropicOptions(cfg providerConfig) []anthropic.ProviderOption {
 }
 
 func googleOptions(cfg providerConfig) []google.ProviderOption {
-	baseURL := protocolBaseURL(cfg.baseURL, "/google/v1beta")
-	opts := []google.ProviderOption{google.WithDefaultBaseURL(baseURL)}
-	if cfg.baseURLConfigured {
-		opts[0] = google.WithBaseURL(baseURL)
+	opts := []google.ProviderOption{
+		google.WithDefaultBaseURL(protocolBaseURL(cfg.fallbackBaseURL, "/google/v1beta")),
+		google.WithBaseURL(protocolBaseURL(cfg.configuredBaseURL, "/google/v1beta")),
 	}
 	if cfg.client != nil {
 		opts = append(opts, google.WithHTTPClient(cfg.client))

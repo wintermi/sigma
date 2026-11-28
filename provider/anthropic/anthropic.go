@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/baseurl"
 	"github.com/wintermi/sigma/internal/headerutil"
 	"github.com/wintermi/sigma/internal/sse"
 	"github.com/wintermi/sigma/internal/streamlifecycle"
@@ -44,10 +45,11 @@ const (
 
 // Provider adapts Anthropic Messages-compatible HTTP APIs to sigma.
 type Provider struct {
-	baseURL string
-	// baseURLConfigured records a base URL set with WithBaseURL, which
-	// replaces the base URL in built-in model metadata.
-	baseURLConfigured bool
+	// configuredBaseURL, set with WithBaseURL, replaces built-in model
+	// endpoints; fallbackBaseURL, set with WithDefaultBaseURL, serves models
+	// whose metadata names none.
+	configuredBaseURL string
+	fallbackBaseURL   string
 	client            *http.Client
 	headers           map[string]string
 	compat            *MessagesCompat
@@ -58,7 +60,7 @@ type ProviderOption func(*Provider)
 
 // NewProvider constructs an Anthropic Messages-compatible provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	provider := &Provider{baseURL: DefaultBaseURL}
+	provider := &Provider{fallbackBaseURL: DefaultBaseURL}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(provider)
@@ -73,8 +75,7 @@ func NewProvider(opts ...ProviderOption) *Provider {
 // still takes precedence.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
-		provider.baseURL = strings.TrimRight(baseURL, "/")
-		provider.baseURLConfigured = true
+		provider.configuredBaseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -83,8 +84,7 @@ func WithBaseURL(baseURL string) ProviderOption {
 // to send every model's requests to another URL.
 func WithDefaultBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
-		provider.baseURL = strings.TrimRight(baseURL, "/")
-		provider.baseURLConfigured = false
+		provider.fallbackBaseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -454,31 +454,32 @@ func (p *Provider) endpoint(model sigma.Model, opts sigma.Options) (string, erro
 }
 
 func (p *Provider) baseURLForModel(model sigma.Model, opts sigma.Options) string {
-	baseURL := p.baseURLForProvider(model.Provider, opts)
-	if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" && !p.baseURLConfigured {
-		baseURL = value
-	}
-	options := providerOptions(opts, model.Provider)
-	if value, ok := stringOption(options, providerOptionBaseURL); ok {
-		baseURL = value
-	} else if value, ok := stringOption(options, providerOptionBaseURLCamel); ok {
-		baseURL = value
-	}
-	return strings.TrimRight(baseURL, "/")
+	return p.baseURLFor(model.Provider, model.ProviderMetadata, opts)
 }
 
-func (p *Provider) baseURLForProvider(provider sigma.ProviderID, opts sigma.Options) string {
-	baseURL := p.baseURL
-	if baseURL == "" {
-		baseURL = DefaultBaseURL
-	}
+// baseURLFor resolves the base URL for a model of provider whose metadata is
+// metadata, in baseurl.Sources precedence.
+func (p *Provider) baseURLFor(provider sigma.ProviderID, metadata map[string]any, opts sigma.Options) string {
 	options := providerOptions(opts, provider)
-	if value, ok := stringOption(options, providerOptionBaseURL); ok {
-		baseURL = value
-	} else if value, ok := stringOption(options, providerOptionBaseURLCamel); ok {
-		baseURL = value
+	request, ok := stringOption(options, providerOptionBaseURL)
+	if !ok {
+		request, _ = stringOption(options, providerOptionBaseURLCamel)
 	}
-	return strings.TrimRight(baseURL, "/")
+	catalog, _ := metadata["baseURL"].(string)
+	return baseurl.Resolve(baseurl.Sources{
+		Request:    request,
+		Configured: p.configuredBaseURL,
+		Catalog:    catalog,
+		Fallback:   p.fallback(),
+	})
+}
+
+// fallback returns the provider's default base URL.
+func (p *Provider) fallback() string {
+	if p.fallbackBaseURL == "" {
+		return DefaultBaseURL
+	}
+	return p.fallbackBaseURL
 }
 
 func addCopilotDynamicHeaders(req *http.Request, model sigma.Model, request sigma.Request) {

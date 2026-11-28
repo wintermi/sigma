@@ -47,7 +47,7 @@ func TestOpenRouterRoutingAppliesOnlyToOpenRouterRoutes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			compat := openAICompletionsCompat(tt.model, openAICompatibleBaseURL(tt.model, DefaultBaseURL, false))
+			compat := openAICompletionsCompat(tt.model, NewProvider().baseURLForModel(tt.model, sigma.Options{}))
 			payload, err := chatCompletionsPayload(tt.model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, opts, compat)
 			if err != nil {
 				t.Fatal(err)

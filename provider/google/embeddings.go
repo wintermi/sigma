@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/wintermi/sigma"
 	"github.com/wintermi/sigma/internal/embeddingwire"
@@ -231,16 +230,7 @@ func (p *EmbeddingsProvider) endpoint(model sigma.EmbeddingModel, opts sigma.Opt
 	if endpoint, ok := stringOption(options, providerOptionEndpoint); ok {
 		return endpoint, nil
 	}
-	baseURL := p.base.baseURLForProvider(model.Provider, opts)
-	if value := modelMetadataBaseURL(model.ProviderMetadata); value != "" && !p.base.baseURLConfigured {
-		baseURL = value
-	}
-	if value, ok := stringOption(options, providerOptionBaseURL); ok {
-		baseURL = value
-	} else if value, ok := stringOption(options, providerOptionBaseURLCamel); ok {
-		baseURL = value
-	}
-	baseURL = strings.TrimRight(baseURL, "/")
+	baseURL := p.base.baseURLFor(model.Provider, model.ProviderMetadata, opts)
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return "", fmt.Errorf("google embeddings: invalid base URL %q", baseURL)

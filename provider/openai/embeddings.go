@@ -207,19 +207,7 @@ func (p *EmbeddingsProvider) endpoint(model sigma.EmbeddingModel, opts sigma.Opt
 }
 
 func (p *EmbeddingsProvider) baseURLForModel(model sigma.EmbeddingModel, opts sigma.Options) string {
-	baseURL := p.base.defaultBaseURL()
-	if value, ok := model.ProviderMetadata[sigma.MetadataOpenAICompatibleBaseURL].(string); ok && strings.TrimSpace(value) != "" {
-		baseURL = value
-	} else if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" && !p.base.baseURLConfigured {
-		baseURL = value
-	}
-	options := providerOptions(opts, model.Provider)
-	if value, ok := stringOption(options, providerOptionBaseURL); ok {
-		baseURL = value
-	} else if value, ok := stringOption(options, providerOptionBaseURLCamel); ok {
-		baseURL = value
-	}
-	return strings.TrimRight(baseURL, "/")
+	return p.base.baseURLFor(model.Provider, model.ProviderMetadata, opts)
 }
 
 func addEmbeddingModelHeaders(req *http.Request, model sigma.EmbeddingModel) {

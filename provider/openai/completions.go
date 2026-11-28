@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/baseurl"
 	"github.com/wintermi/sigma/internal/headerutil"
 	"github.com/wintermi/sigma/internal/sse"
 	"github.com/wintermi/sigma/internal/streamlifecycle"
@@ -26,10 +27,11 @@ const DefaultBaseURL = "https://api.openai.com/v1"
 
 // Provider adapts OpenAI Chat Completions-compatible HTTP APIs to sigma.
 type Provider struct {
-	baseURL string
-	// baseURLConfigured records a base URL set with WithBaseURL, which
-	// replaces the base URL in built-in model metadata.
-	baseURLConfigured bool
+	// configuredBaseURL, set with WithBaseURL, replaces built-in model
+	// endpoints; fallbackBaseURL, set with WithDefaultBaseURL, serves models
+	// whose metadata names none.
+	configuredBaseURL string
+	fallbackBaseURL   string
 	client            *http.Client
 	headers           map[string]string
 }
@@ -39,7 +41,7 @@ type ProviderOption func(*Provider)
 
 // NewProvider constructs an OpenAI Chat Completions-compatible provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	provider := &Provider{baseURL: DefaultBaseURL}
+	provider := &Provider{fallbackBaseURL: DefaultBaseURL}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(provider)
@@ -54,8 +56,7 @@ func NewProvider(opts ...ProviderOption) *Provider {
 // request's base_url provider option still take precedence.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
-		provider.baseURL = strings.TrimRight(baseURL, "/")
-		provider.baseURLConfigured = true
+		provider.configuredBaseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -64,8 +65,7 @@ func WithBaseURL(baseURL string) ProviderOption {
 // to send every model's requests to another URL.
 func WithDefaultBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
-		provider.baseURL = strings.TrimRight(baseURL, "/")
-		provider.baseURLConfigured = false
+		provider.fallbackBaseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -302,21 +302,36 @@ func (p *Provider) endpoint(model sigma.Model, opts sigma.Options) (string, erro
 }
 
 func (p *Provider) baseURLForModel(model sigma.Model, opts sigma.Options) string {
-	baseURL := openAICompatibleBaseURL(model, p.defaultBaseURL(), p.baseURLConfigured)
-	options := providerOptions(opts, model.Provider)
-	if value, ok := stringOption(options, providerOptionBaseURL); ok {
-		baseURL = value
-	} else if value, ok := stringOption(options, providerOptionBaseURLCamel); ok {
-		baseURL = value
-	}
-	return strings.TrimRight(baseURL, "/")
+	return p.baseURLFor(model.Provider, model.ProviderMetadata, opts)
 }
 
-func (p *Provider) defaultBaseURL() string {
-	if p.baseURL == "" {
-		return DefaultBaseURL
+// baseURLFor resolves the base URL for a model of provider whose metadata is
+// metadata, in baseurl.Sources precedence.
+func (p *Provider) baseURLFor(provider sigma.ProviderID, metadata map[string]any, opts sigma.Options) string {
+	options := providerOptions(opts, provider)
+	request, ok := stringOption(options, providerOptionBaseURL)
+	if !ok {
+		request, _ = stringOption(options, providerOptionBaseURLCamel)
 	}
-	return p.baseURL
+	model, _ := metadata[sigma.MetadataOpenAICompatibleBaseURL].(string)
+	catalog, _ := metadata["baseURL"].(string)
+	return baseurl.Resolve(baseurl.Sources{
+		Request:    request,
+		Model:      model,
+		Configured: p.configuredBaseURL,
+		Catalog:    catalog,
+		Fallback:   p.providerBaseURL(),
+	})
+}
+
+// providerBaseURL returns the provider's own base URL: the configured one,
+// else its default.
+func (p *Provider) providerBaseURL() string {
+	fallback := p.fallbackBaseURL
+	if fallback == "" {
+		fallback = DefaultBaseURL
+	}
+	return baseurl.Resolve(baseurl.Sources{Configured: p.configuredBaseURL, Fallback: fallback})
 }
 
 func (p *Provider) httpClient(opts sigma.Options) *http.Client {

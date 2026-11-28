@@ -281,8 +281,8 @@ func (p *AzureResponsesProvider) config(model sigma.Model, opts sigma.Options) (
 		config.apiKeyEnvVar = model.AzureOpenAIResponses.APIKeyEnvVar
 		config.credentialSource = model.AzureOpenAIResponses.CredentialSource
 	}
-	if config.endpoint == "" && p != nil && p.base != nil && p.base.baseURL != DefaultBaseURL {
-		config.endpoint = p.base.baseURL
+	if config.endpoint == "" && p != nil && p.base != nil && p.base.providerBaseURL() != DefaultBaseURL {
+		config.endpoint = p.base.providerBaseURL()
 	}
 	applyAzureEnvironment(&config, model)
 
