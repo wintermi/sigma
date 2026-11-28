@@ -655,7 +655,7 @@ func (p *ImagesProvider) baseURLForModel(model sigma.ImageModel, opts sigma.Opti
 	baseURL := p.base.defaultBaseURL()
 	if value, ok := model.ProviderMetadata[sigma.MetadataOpenAICompatibleBaseURL].(string); ok && strings.TrimSpace(value) != "" {
 		baseURL = value
-	} else if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" {
+	} else if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" && !p.base.baseURLConfigured {
 		baseURL = value
 	}
 	options := providerOptions(opts, model.Provider)

@@ -232,7 +232,7 @@ func (p *EmbeddingsProvider) endpoint(model sigma.EmbeddingModel, opts sigma.Opt
 		return endpoint, nil
 	}
 	baseURL := p.base.baseURLForProvider(model.Provider, opts)
-	if value := modelMetadataBaseURL(model.ProviderMetadata); value != "" {
+	if value := modelMetadataBaseURL(model.ProviderMetadata); value != "" && !p.base.baseURLConfigured {
 		baseURL = value
 	}
 	if value, ok := stringOption(options, providerOptionBaseURL); ok {
