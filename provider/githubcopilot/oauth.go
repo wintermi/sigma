@@ -39,6 +39,10 @@ const (
 	githubCopilotPolicyDefaultRetryAfter    = 500 * time.Millisecond
 )
 
+// githubCopilotModelEnableTimeout bounds the best-effort model enablement that
+// follows a successful login.
+const githubCopilotModelEnableTimeout = 15 * time.Second
+
 // GitHubCopilotOAuthCredentials carries GitHub Copilot OAuth tokens. Callers
 // own persistence; Sigma never stores these credentials.
 type GitHubCopilotOAuthCredentials struct {
@@ -324,15 +328,18 @@ func LoginGitHubCopilotDeviceCode(ctx context.Context, opts GitHubCopilotDeviceC
 	if err != nil {
 		return GitHubCopilotOAuthCredentials{}, err
 	}
-	enableUnconfiguredGitHubCopilotModels(ctx, credentials.AccessToken, opts)
+	enableUnconfiguredGitHubCopilotModels(ctx, credentials.AccessToken, opts, githubCopilotModelEnableTimeout)
 	return credentials, nil
 }
 
 // enableUnconfiguredGitHubCopilotModels enables the policy of catalog models
 // the account offers but has not configured, such as Claude and Grok, which
 // fail until enabled. It is best effort: login has already succeeded, and the
-// models can still be enabled later with EnableGitHubCopilotModels.
-func enableUnconfiguredGitHubCopilotModels(ctx context.Context, accessToken string, opts GitHubCopilotDeviceCodeLoginOptions) {
+// models can still be enabled later with EnableGitHubCopilotModels. It stops
+// after timeout, so a stalled request cannot hold up the finished login.
+func enableUnconfiguredGitHubCopilotModels(ctx context.Context, accessToken string, opts GitHubCopilotDeviceCodeLoginOptions, timeout time.Duration) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	body, individual, err := fetchGitHubCopilotModels(ctx, accessToken, GitHubCopilotModelDiscoveryOptions{
 		HTTPClient:       opts.HTTPClient,
 		EnterpriseDomain: opts.EnterpriseDomain,
