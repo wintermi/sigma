@@ -472,7 +472,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			providerToolOptionTypeKey: "message",
 			providerOptionRole:        "assistant",
 			"content":                 content,
-			"status":                  responsesReplayedItemStatus,
+			"status":                  responsesReplayedItemStatus(message),
 		}
 		// A message ID from another model, or from a turn whose reasoning is
 		// not replayed, is replaced so it is not paired with missing reasoning.
@@ -556,7 +556,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 					"call_id":                 callID,
 					"name":                    block.ToolName,
 					"input":                   input,
-					"status":                  responsesReplayedItemStatus,
+					"status":                  responsesReplayedItemStatus(message),
 				}
 				if !reasoningDropped {
 					item["id"] = itemID
@@ -580,7 +580,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 				"call_id":                 callID,
 				"name":                    block.ToolName,
 				"arguments":               arguments,
-				"status":                  responsesReplayedItemStatus,
+				"status":                  responsesReplayedItemStatus(message),
 			}
 			if !omitToolItemID && !reasoningDropped {
 				item["id"] = itemID
@@ -600,14 +600,22 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 	return items, nil
 }
 
-// responsesReplayedItemStatus is the status OpenAI returns on finished
-// messages and tool calls, replayed unchanged so a resent history matches the
-// items the server kept. Over the Codex WebSocket the server keeps the previous
+// responsesReplayedItemStatus returns the status OpenAI gave a turn's messages
+// and tool calls, replayed unchanged so a resent history matches the items the
+// server kept. Over the Codex WebSocket the server keeps the previous
 // response's items; after an idle close the whole history is resent, and a
 // call without its status no longer matches, so from GPT-6.2 on OpenAI drops
-// the reasoning that follows it as prefix_mismatch. Failed turns are not
-// replayed, so a replayed item is always complete.
-const responsesReplayedItemStatus = "completed"
+// the reasoning that follows it as prefix_mismatch. A turn cut off by the
+// output limit is replayed whole and was kept as incomplete; the visible text
+// of a failed or aborted turn is replayed too.
+func responsesReplayedItemStatus(message sigma.Message) string {
+	switch message.StopReason {
+	case sigma.StopReasonMaxTokens, sigma.StopReasonError, sigma.StopReasonAborted:
+		return "incomplete"
+	default:
+		return "completed"
+	}
+}
 
 func sameProviderDifferentModel(model sigma.Model, message sigma.Message) bool {
 	return message.Provider == model.Provider &&
