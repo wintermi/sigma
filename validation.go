@@ -132,7 +132,7 @@ func ValidateToolCallWithOptions(tools []Tool, call ToolCall, options ToolValida
 
 	if options.CoercePrimitives {
 		context := validationContext{root: schema, active: make(map[string]struct{}), coercing: make(map[string]struct{})}
-		coerced, err := context.coerceValue(schema, args, "$", call.Name)
+		coerced, err := context.coerceValue(schema, args, "$", call.Name, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +147,10 @@ func ValidateToolCallWithOptions(tools []Tool, call ToolCall, options ToolValida
 	return args, nil
 }
 
-func (context *validationContext) coerceValue(schema map[string]any, value any, path string, toolName string) (any, error) {
+// coerceValue coerces value against schema. wraps lists the items schemas value
+// has been wrapped against on its way here; calls that keep coercing the same
+// value pass it on, and calls for a child value pass nil.
+func (context *validationContext) coerceValue(schema map[string]any, value any, path string, toolName string, wraps []wrapKey) (any, error) {
 	if reference, exists := schema["$ref"]; exists {
 		ref, ok := reference.(string)
 		if !ok {
@@ -162,24 +165,24 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 		}
 		context.coercing[key] = struct{}{}
-		value, err = context.coerceValue(target, value, path, toolName)
+		value, err = context.coerceValue(target, value, path, toolName, wraps)
 		delete(context.coercing, key)
 		if err != nil {
 			return nil, err
 		}
 		schema = schemaWithoutReference(schema)
 	}
-	if coerced, changed, err := context.coerceAllOf(schema, value, path, toolName); err != nil {
+	if coerced, changed, err := context.coerceAllOf(schema, value, path, toolName, wraps); err != nil {
 		return nil, err
 	} else if changed {
 		value = coerced
 	}
-	if coerced, changed, err := context.coerceAnyOf(schema, value, path, toolName); err != nil {
+	if coerced, changed, err := context.coerceAnyOf(schema, value, path, toolName, wraps); err != nil {
 		return nil, err
 	} else if changed {
 		value = coerced
 	}
-	if coerced, changed, err := context.coerceOneOf(schema, value, path, toolName); err != nil {
+	if coerced, changed, err := context.coerceOneOf(schema, value, path, toolName, wraps); err != nil {
 		return nil, err
 	} else if changed {
 		value = coerced
@@ -204,41 +207,44 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 		}
 		// A single value sent for an array becomes a one-item array.
 		if !changed && value != nil && slices.Contains(types, "array") {
-			return context.coerceWrappedValue(schema, value, path, toolName)
+			return context.coerceWrappedValue(schema, value, path, toolName, wraps)
 		}
 	}
 	return context.coerceNestedValue(schema, value, path, toolName)
 }
 
-// coerceWrappedValue wraps value into a one-item array and coerces it against
-// schema. The wrapped value sits at path[0], where its items schema may wrap it
-// again; when a value would be wrapped twice against the same items schema, the
-// array schema is recursive and the value is left for validation to reject.
-func (context *validationContext) coerceWrappedValue(schema map[string]any, value any, path string, toolName string) (any, error) {
-	var chain []uintptr
-	if path == context.wrapPath {
-		chain = context.wrapChain
+// coerceWrappedValue wraps value into a one-item array and coerces it, the
+// array's element, against the items schema. Wrapping the same value again
+// against an items schema it was already wrapped against would never end, as
+// with a recursive array schema, so the value is left for validation to reject.
+func (context *validationContext) coerceWrappedValue(schema map[string]any, value any, path string, toolName string, wraps []wrapKey) (any, error) {
+	items, ok := schema["items"].(map[string]any)
+	if !ok {
+		return []any{value}, nil
 	}
-	items := schemaIdentity(schema["items"])
-	if slices.Contains(chain, items) {
+	key := wrapKey{inline: reflect.ValueOf(items).Pointer()}
+	if ref, ok := items["$ref"].(string); ok {
+		key = wrapKey{ref: ref}
+	}
+	if slices.Contains(wraps, key) {
 		return value, nil
 	}
-	previousChain, previousPath := context.wrapChain, context.wrapPath
-	context.wrapChain, context.wrapPath = append(slices.Clip(chain), items), path+"[0]"
-	defer func() { context.wrapChain, context.wrapPath = previousChain, previousPath }()
-	return context.coerceNestedValue(schema, []any{value}, path, toolName)
-}
-
-// schemaIdentity identifies a schema object independently of the shallow
-// copies made when a sibling $ref is resolved.
-func schemaIdentity(schema any) uintptr {
-	if object, ok := schema.(map[string]any); ok {
-		return reflect.ValueOf(object).Pointer()
+	element, err := context.coerceValue(items, value, path+"[0]", toolName, append(slices.Clip(wraps), key))
+	if err != nil {
+		return nil, err
 	}
-	return 0
+	return []any{element}, nil
 }
 
-func (context *validationContext) coerceAllOf(schema map[string]any, value any, path string, toolName string) (any, bool, error) {
+// wrapKey identifies an items schema: by its $ref, or for an inline schema by
+// the identity of its map, which the shallow copies made when a sibling $ref
+// is resolved share.
+type wrapKey struct {
+	ref    string
+	inline uintptr
+}
+
+func (context *validationContext) coerceAllOf(schema map[string]any, value any, path string, toolName string, wraps []wrapKey) (any, bool, error) {
 	branches, ok, err := schemaBranches(schema, "allOf")
 	if err != nil {
 		return nil, false, toolValidationError(toolName, path, "allOf schema array", schema["allOf"], "schema is malformed", err)
@@ -249,7 +255,7 @@ func (context *validationContext) coerceAllOf(schema map[string]any, value any, 
 	coerced := value
 	changed := false
 	for _, branch := range branches {
-		next, err := context.coerceValue(branch, coerced, path, toolName)
+		next, err := context.coerceValue(branch, coerced, path, toolName, wraps)
 		if err != nil {
 			return nil, false, err
 		}
@@ -261,7 +267,7 @@ func (context *validationContext) coerceAllOf(schema map[string]any, value any, 
 	return coerced, changed, nil
 }
 
-func (context *validationContext) coerceAnyOf(schema map[string]any, value any, path string, toolName string) (any, bool, error) {
+func (context *validationContext) coerceAnyOf(schema map[string]any, value any, path string, toolName string, wraps []wrapKey) (any, bool, error) {
 	branches, ok, err := schemaBranches(schema, "anyOf")
 	if err != nil {
 		return nil, false, toolValidationError(toolName, path, "anyOf schema array", schema["anyOf"], "schema is malformed", err)
@@ -279,7 +285,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 			continue
 		}
 		candidate := cloneJSONValue(value, cloneContent)
-		coerced, err := context.coerceValue(branch, candidate, path, toolName)
+		coerced, err := context.coerceValue(branch, candidate, path, toolName, wraps)
 		if err != nil {
 			return nil, false, err
 		}
@@ -292,7 +298,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 	return value, false, nil
 }
 
-func (context *validationContext) coerceOneOf(schema map[string]any, value any, path string, toolName string) (any, bool, error) {
+func (context *validationContext) coerceOneOf(schema map[string]any, value any, path string, toolName string, wraps []wrapKey) (any, bool, error) {
 	branches, ok, err := schemaBranches(schema, "oneOf")
 	if err != nil {
 		return nil, false, toolValidationError(toolName, path, "oneOf schema array", schema["oneOf"], "schema is malformed", err)
@@ -310,7 +316,7 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 			continue
 		}
 		candidate := cloneJSONValue(value, cloneContent)
-		coerced, err := context.coerceValue(branch, candidate, path, toolName)
+		coerced, err := context.coerceValue(branch, candidate, path, toolName, wraps)
 		if err != nil {
 			return nil, false, err
 		}
@@ -347,7 +353,7 @@ func (context *validationContext) coerceObject(schema map[string]any, object map
 		if !ok {
 			continue
 		}
-		coerced, err := context.coerceValue(properties[name], value, joinPath(path, name), toolName)
+		coerced, err := context.coerceValue(properties[name], value, joinPath(path, name), toolName, nil)
 		if err != nil {
 			return err
 		}
@@ -366,7 +372,7 @@ func (context *validationContext) coerceObject(schema map[string]any, object map
 		if _, ok := properties[name]; ok {
 			continue
 		}
-		coerced, err := context.coerceValue(additionalSchema, object[name], joinPath(path, name), toolName)
+		coerced, err := context.coerceValue(additionalSchema, object[name], joinPath(path, name), toolName, nil)
 		if err != nil {
 			return err
 		}
@@ -385,7 +391,7 @@ func (context *validationContext) coerceArray(schema map[string]any, array []any
 		return nil
 	}
 	for i, item := range array {
-		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName)
+		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName, nil)
 		if err != nil {
 			return err
 		}
@@ -596,10 +602,6 @@ type validationContext struct {
 	active map[string]struct{}
 	// Branch validation during coercion must not share the coercion cycle guard.
 	coercing map[string]struct{}
-	// wrapChain lists the items schemas the value at wrapPath has already
-	// been wrapped against.
-	wrapChain []uintptr
-	wrapPath  string
 }
 
 func validateValueWithRoot(schema map[string]any, value any, path string, toolName string) error {
