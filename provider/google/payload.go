@@ -592,6 +592,8 @@ func googleThinkingLevel(value string) (string, bool) {
 		return "MEDIUM", true
 	case "HIGH":
 		return "HIGH", true
+	case "XHIGH":
+		return "XHIGH", true
 	default:
 		return "", false
 	}
