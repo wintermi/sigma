@@ -86,7 +86,7 @@ objects. Opaque Go objects remain caller-owned; terminal `FinalMessage` and
 `Stream.Final` continue to refer to the same recorded result.
 
 Built-in adapters decode partial tool arguments into
-`PartialToolCall.ProviderMetadata["arguments"]` on every delta up to 16 KiB of
+`PartialToolCall.ProviderMetadata["arguments"]` on every delta up to 1 KiB of
 argument text. Beyond that, the value is decoded again each time the text grows
 by an eighth and is attached only to the deltas where it was refreshed, so each
 copy reflects the text at that delta; `argumentsText`, `ArgumentsDelta`, and the

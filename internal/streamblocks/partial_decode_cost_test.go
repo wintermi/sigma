@@ -6,6 +6,7 @@
 package streamblocks
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,34 @@ func TestToolCallPartialDecodeStaysLinearForLongArguments(t *testing.T) {
 	arguments, ok := call.ToolCall().Arguments.(map[string]any)
 	if !ok || len(arguments["content"].(string)) != 256<<10 {
 		t.Fatalf("final arguments were not fully decoded: %T", call.ToolCall().Arguments)
+	}
+}
+
+// streamToolArguments streams total bytes of tool arguments in 4-byte deltas,
+// as OpenAI sends them, and returns the bytes allocated.
+func streamToolArguments(total int) uint64 {
+	raw := `{"content":"` + strings.Repeat("x", total-14) + `"}`
+	var call ToolCall
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for offset := 0; offset < len(raw); offset += 4 {
+		delta := raw[offset:min(offset+4, len(raw))]
+		call.AppendArguments(delta)
+		_ = call.Partial(delta, ToolPartialArgumentsText)
+	}
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// Arguments of a few KiB, streamed in small deltas, must also cost memory in
+// proportion to their length. Before the fix every delta up to 16 KiB
+// re-parsed the whole text, so a 16 KiB argument allocated about 450 MB. Not
+// parallel: it measures process-wide allocation.
+func TestToolCallPartialDecodeStaysLinearForSmallDeltas(t *testing.T) {
+	small := streamToolArguments(4 << 10)
+	large := streamToolArguments(16 << 10)
+	if ratio := float64(large) / float64(small); ratio > 8 {
+		t.Fatalf("4x the arguments allocated %.1fx the memory, want linear growth", ratio)
 	}
 }
 

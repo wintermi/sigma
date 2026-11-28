@@ -247,8 +247,9 @@ func (c *ToolCall) DecodeArguments() (any, bool) {
 // partialDecodeEagerLimit is the argument size up to which streaming metadata
 // is decoded on every delta. Each decode re-parses the accumulated text, so
 // longer arguments refresh it after growing by an eighth, keeping the total
-// work linear instead of quadratic.
-const partialDecodeEagerLimit = 16 << 10
+// work linear instead of quadratic. Deltas can be a few bytes, so the limit
+// stays small: at 16 KiB a single tool call cost hundreds of milliseconds.
+const partialDecodeEagerLimit = 1 << 10
 
 // DecodePartialArguments decodes valid JSON arguments, or a conservative
 // completion of an object/array fragment for streaming metadata. Beyond
