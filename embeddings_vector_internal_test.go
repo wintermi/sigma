@@ -57,3 +57,48 @@ func TestCombineEmbeddingVectorsWideArithmetic(t *testing.T) {
 		})
 	}
 }
+
+// RankEmbeddingsByCosine checks and measures the query once instead of per
+// candidate, so each candidate must still score, and fail, exactly as
+// CosineSimilarity does.
+func TestRankEmbeddingsByCosineMatchesCosineSimilarity(t *testing.T) {
+	t.Parallel()
+
+	nan := float32(math.NaN())
+	for name, tt := range map[string]struct {
+		query      []float32
+		candidates [][]float32
+	}{
+		"scores":           {[]float32{1, 2}, [][]float32{{2, 1}, {-1, 0.5}, {1, 2}}},
+		"dimension":        {[]float32{1, 2}, [][]float32{{1, 2}, {1}}},
+		"nonfinite query":  {[]float32{nan, 1}, [][]float32{{1, 2}}},
+		"nonfinite vector": {[]float32{1, 2}, [][]float32{{1, nan}}},
+		"zero query":       {[]float32{0, 0}, [][]float32{{1, 2}}},
+		"zero candidate":   {[]float32{1, 2}, [][]float32{{0, 0}}},
+		"mismatch first":   {[]float32{nan, 1}, [][]float32{{1}}},
+	} {
+		candidates := make([]Embedding, len(tt.candidates))
+		for i, vector := range tt.candidates {
+			candidates[i] = Embedding{Index: i, Vector: vector}
+		}
+		ranked, err := RankEmbeddingsByCosine(tt.query, candidates)
+		var wantErr error
+		want := make(map[int]float64)
+		for i, vector := range tt.candidates {
+			score, err := CosineSimilarity(tt.query, vector)
+			if err != nil {
+				wantErr = err
+				break
+			}
+			want[i] = score
+		}
+		if !errors.Is(err, wantErr) || (wantErr == nil) != (err == nil) {
+			t.Fatalf("%s: error = %v, want %v", name, err, wantErr)
+		}
+		for _, score := range ranked {
+			if score.Score != want[score.Embedding.Index] {
+				t.Fatalf("%s: candidate %d scored %v, want %v", name, score.Embedding.Index, score.Score, want[score.Embedding.Index])
+			}
+		}
+	}
+}

@@ -122,11 +122,25 @@ func CombineEmbeddingVectors(vectors [][]float32, weights []int) ([]float32, err
 // RankEmbeddingsByCosine scores candidates against query and sorts by descending similarity.
 func RankEmbeddingsByCosine(query []float32, candidates []Embedding) ([]EmbeddingScore, error) {
 	scores := make([]EmbeddingScore, 0, len(candidates))
+	// The query is checked and measured once rather than per candidate. Each
+	// candidate still reports the error CosineSimilarity would.
+	queryFinite, queryNorm := false, 0.0
+	if len(candidates) > 0 {
+		queryFinite = finiteEmbeddingVector(query)
+		queryNorm = embeddingVectorNorm(query)
+	}
 	for _, candidate := range candidates {
-		score, err := CosineSimilarity(query, candidate.Vector)
-		if err != nil {
-			return nil, err
+		if len(candidate.Vector) != len(query) {
+			return nil, ErrEmbeddingVectorDimensionMismatch
 		}
+		if !queryFinite || !finiteEmbeddingVector(candidate.Vector) {
+			return nil, ErrEmbeddingVectorNonFinite
+		}
+		candidateNorm := embeddingVectorNorm(candidate.Vector)
+		if queryNorm == 0 || candidateNorm == 0 {
+			return nil, ErrEmbeddingVectorZeroNorm
+		}
+		score := dotProduct(query, candidate.Vector) / (queryNorm * candidateNorm)
 		scores = append(scores, EmbeddingScore{
 			Embedding: Embedding{
 				Index:  candidate.Index,
