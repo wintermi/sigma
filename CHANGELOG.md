@@ -12,6 +12,11 @@ out in release notes.
 
 See [release notes](docs/release-notes-v1.1.0.md).
 
+### Changed
+
+- `docs/typescript-concepts.md` is replaced by [docs/concepts.md](docs/concepts.md), a Go-only core concepts guide covering models, providers, requests, streaming, tools, images, reasoning, errors, and persistence. It also corrects the list of image generation adapters and the thinking budget example. Links to the old path no longer resolve.
+- `docs/source-capability-map.md` is renamed to [docs/capability-map.md](docs/capability-map.md), and the README documentation index now links it. Links to the old path no longer resolve.
+
 ### Fixed
 
 - `ValidateToolCallWithOptions` with `CoercePrimitives` no longer overflows the stack, crashing the process, when a single value is sent for an array whose items refer back to the same array schema. Each wrapped item was wrapped again against that schema without end; a value is now wrapped at most once per items schema, and the unwrappable value fails validation. Array-of-array schemas and values deeper in a recursive tree are still wrapped.
