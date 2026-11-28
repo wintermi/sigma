@@ -74,3 +74,18 @@ func TestJSONSchemaValidatesResponse(t *testing.T) {
 		t.Fatalf("manual_json results=%+v; want ok", results)
 	}
 }
+
+// The json_schema repair retries a reply cut short by the token cap, so it
+// must allow more output than the first attempt on every route that runs it.
+func TestJSONSchemaRepairRaisesTheTokenCap(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"fireworks-openai", "moonshot", "nvidia", "xai"} {
+		route := routes[name]
+		first := findProbeCase(t, openAICompatibleProbeCases(route, sigma.Model{}), jsonSchemaType)
+		repair := findProbeCase(t, repairVariants(route, first), "json_schema_more_tokens")
+		firstCap, repairCap := applyProbeOptions(first.Options).MaxTokens, applyProbeOptions(repair.Options).MaxTokens
+		if firstCap == nil || repairCap == nil || *repairCap <= *firstCap {
+			t.Fatalf("%s: json_schema caps first=%v repair=%v, want the repair to allow more", name, firstCap, repairCap)
+		}
+	}
+}

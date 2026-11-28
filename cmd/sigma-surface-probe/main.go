@@ -1941,9 +1941,11 @@ func openAICompatibleProbeCases(route routeSpec, model sigma.Model) []probeCase 
 			sigma.WithProviderOption(route.Provider, "extra_body", map[string]any{"response_format": map[string]any{jsonTypeKey: "json_object"}}),
 			sigma.WithMaxTokens(256),
 		}),
+		// Reasoning models think before answering by default, so the cap leaves
+		// room for that: at 256 tokens their reasoning could use it all first.
 		singleTurnCase(jsonSchemaType, "strict JSON schema", basicRequest("Return JSON exactly {\"answer\":\"ok\"}."), []sigma.Option{
 			sigma.WithProviderOption(route.Provider, "extra_body", jsonSchemaBody()),
-			sigma.WithMaxTokens(256),
+			sigma.WithMaxTokens(1024),
 		}),
 		singleTurnCase("logprobs", "logprobs and top_logprobs", basicRequest("Reply with exactly: yes."), []sigma.Option{
 			sigma.WithProviderOption(route.Provider, "extra_body", map[string]any{"logprobs": true, "top_logprobs": 2}),
@@ -2256,7 +2258,7 @@ func repairVariants(route routeSpec, failure probeCase) []probeCase {
 		variants = append(variants,
 			singleTurnCase("json_schema_more_tokens", "strict schema with larger cap", failure.Request, []sigma.Option{
 				sigma.WithProviderOption(route.Provider, "extra_body", jsonSchemaBody()),
-				sigma.WithMaxTokens(1024),
+				sigma.WithMaxTokens(2048),
 			}),
 			singleTurnCase("json_object_fallback", "JSON object fallback", basicRequest("Return JSON exactly {\"answer\":\"ok\"}."), []sigma.Option{
 				sigma.WithProviderOption(route.Provider, "extra_body", map[string]any{"response_format": map[string]any{jsonTypeKey: "json_object"}}),
