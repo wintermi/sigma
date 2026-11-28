@@ -148,3 +148,52 @@ func TestProviderAuthNormalizesConfiguredEnterpriseDomain(t *testing.T) {
 		t.Fatalf("enterprise domain metadata = %#v, want %q", got, want)
 	}
 }
+
+// A configured enterprise domain wins over a stored credential's, as it does
+// for refresh, so a deployment moved to a new domain routes there before the
+// next refresh. Before the fix requests kept the stored domain's base URL
+// while refresh used the configured one.
+func TestProviderAuthPrefersConfiguredEnterpriseDomainForRequests(t *testing.T) {
+	t.Parallel()
+
+	store := sigma.NewInMemoryCredentialStore()
+	if _, _, err := store.ModifyCredential(context.Background(), sigma.ProviderGitHubCopilot, func(sigma.StoredCredential, bool) (sigma.StoredCredential, bool, error) {
+		return sigma.StoredCredential{
+			Type:         sigma.CredentialTypeOAuthToken,
+			Value:        "tid=test;exp=9999999999;",
+			RefreshToken: "gho_enterprise",
+			Expiry:       time.Now().Add(time.Hour),
+			Metadata: map[string]any{
+				"enterpriseDomain": "ghe.old.example",
+				"baseURL":          "https://copilot-api.ghe.old.example",
+			},
+		}, true, nil
+	}); err != nil {
+		t.Fatalf("ModifyCredential returned error: %v", err)
+	}
+	registry := sigma.NewRegistry()
+	if err := githubcopilot.RegisterAuth(registry, githubcopilot.GitHubCopilotOAuthTokenProviderOptions{
+		HTTPClient: githubCopilotOAuthTestClient(func(r *http.Request) *http.Response {
+			t.Fatalf("unexpected request to %s", r.URL)
+			return nil
+		}),
+		EnterpriseDomain: "ghe.new.example",
+	}); err != nil {
+		t.Fatalf("RegisterAuth returned error: %v", err)
+	}
+
+	resolution, err := (sigma.StoredCredentialAuthResolver{Store: store, Registry: registry}).ResolveAuthResolution(
+		context.Background(),
+		sigma.Model{Provider: sigma.ProviderGitHubCopilot, ID: "copilot-test"},
+		sigma.Options{},
+	)
+	if err != nil {
+		t.Fatalf("ResolveAuthResolution returned error: %v", err)
+	}
+	if got, want := resolution.BaseURL, "https://copilot-api.ghe.new.example"; got != want {
+		t.Fatalf("base URL = %q, want %q", got, want)
+	}
+	if got, want := resolution.Credential.Metadata["enterpriseDomain"], "ghe.new.example"; got != want {
+		t.Fatalf("enterprise domain metadata = %#v, want %q", got, want)
+	}
+}

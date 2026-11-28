@@ -93,6 +93,14 @@ type GitHubCopilotOAuthTokenProviderOptions struct {
 // ProviderAuth returns GitHub Copilot API-key and OAuth auth descriptors.
 func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAuth {
 	configuredDomain := configuredGitHubCopilotDomain(opts.EnterpriseDomain)
+	// A configured domain wins over a stored credential's, as in Refresh, so
+	// a reconfigured deployment routes to its new domain before refreshing.
+	enterpriseDomainFor := func(stored map[string]any) string {
+		if opts.EnterpriseDomain != "" {
+			return configuredDomain
+		}
+		return stringMetadata(stored, "enterpriseDomain")
+	}
 	return sigma.ProviderAuth{
 		APIKey: sigma.EnvironmentAPIKeyAuth("GitHub Copilot token", "COPILOT_GITHUB_TOKEN"),
 		OAuth: &sigma.OAuthAuth{
@@ -119,10 +127,7 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 				}
 				metadata := copyStoredMetadata(stored.Metadata)
 				baseURL := stringMetadata(metadata, "baseURL")
-				enterpriseDomain := stringMetadata(metadata, "enterpriseDomain")
-				if enterpriseDomain == "" {
-					enterpriseDomain = configuredDomain
-				}
+				enterpriseDomain := enterpriseDomainFor(metadata)
 				if !trustedGitHubCopilotBaseURL(baseURL, enterpriseDomain) {
 					baseURL = GitHubCopilotBaseURL(stored.Value, enterpriseDomain)
 					if metadata == nil {
@@ -135,6 +140,8 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 						metadata = make(map[string]any)
 					}
 					metadata["enterpriseDomain"] = enterpriseDomain
+				} else {
+					delete(metadata, "enterpriseDomain")
 				}
 				source := stored.Source
 				if source == "" {
@@ -149,10 +156,7 @@ func ProviderAuth(opts GitHubCopilotOAuthTokenProviderOptions) sigma.ProviderAut
 				}, nil
 			},
 			BaseURL: func(model sigma.Model, stored sigma.StoredCredential) string {
-				enterpriseDomain := stringMetadata(stored.Metadata, "enterpriseDomain")
-				if enterpriseDomain == "" {
-					enterpriseDomain = configuredDomain
-				}
+				enterpriseDomain := enterpriseDomainFor(stored.Metadata)
 				return githubCopilotRequestBaseURL(model, stringMetadata(stored.Metadata, "baseURL"), stored.Value, enterpriseDomain)
 			},
 		},
