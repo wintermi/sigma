@@ -563,7 +563,14 @@ func streamError(model sigma.Model, err *googleAPIError) error {
 	if contextOverflowCause(body) != nil {
 		cause = sigma.ErrContextOverflow
 	}
-	return sigma.NewProviderError(model.Provider, model.API, model.ID, 0, "", 0, body, cause)
+	// Google's numeric error code is the HTTP status. The provider code keeps
+	// the gRPC status name, such as RESOURCE_EXHAUSTED, which classification
+	// does not map, so the status is what classifies the error.
+	status := 0
+	if err.Code >= 400 && err.Code <= 599 {
+		status = err.Code
+	}
+	return sigma.NewProviderError(model.Provider, model.API, model.ID, status, "", 0, body, cause)
 }
 
 func intPtr(value int) *int {
