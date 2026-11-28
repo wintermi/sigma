@@ -189,6 +189,9 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		compat.supportsStreamingUsage = true
 		compat.supportsStrictTools = true
 		compat.supportsLongCacheRetention = false
+		// Baseten's prompt cache is per replica, so a session's requests must
+		// reach the same one.
+		compat.supportsSessionAffinity = true
 	case provider == sigma.ProviderCerebras || strings.Contains(host, "cerebras.ai"):
 		compat.supportsStreamingUsage = true
 	case provider == sigma.ProviderXAI || hostWithinDomain(host, "x.ai"):
