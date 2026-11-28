@@ -219,11 +219,15 @@ func (p *conversationStreamParser) handleEvent(ctx context.Context, event sse.Ev
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return fmt.Errorf("mistral conversations: decode stream event: %w", err)
 	}
-	if err := json.Unmarshal(data, &parsed.Raw); err != nil {
-		return fmt.Errorf("mistral conversations: decode stream event metadata: %w", err)
-	}
 	if parsed.Type == "" {
 		parsed.Type = event.Event
+	}
+	// Only tool executions keep the raw event, so content deltas are not
+	// decoded a second time into a map.
+	if strings.HasPrefix(parsed.Type, "tool.execution") {
+		if err := json.Unmarshal(data, &parsed.Raw); err != nil {
+			return fmt.Errorf("mistral conversations: decode stream event metadata: %w", err)
+		}
 	}
 	if parsed.Error != nil || parsed.Type == "conversation.response.error" {
 		return p.eventError(parsed)
