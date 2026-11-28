@@ -227,7 +227,9 @@ func (c *Client) Stream(ctx context.Context, model Model, req Request, opts ...O
 
 // Complete collects a provider stream into a final assistant message.
 func (c *Client) Complete(ctx context.Context, model Model, req Request, opts ...Option) (AssistantMessage, error) {
-	return Collect(ctx, c.Stream(ctx, model, req, opts...))
+	stream := c.Stream(ctx, model, req, opts...)
+	stream.skipPartialMessages()
+	return Collect(ctx, stream)
 }
 
 // CompleteText is a text-only helper for simple prompt/response workflows.

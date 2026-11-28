@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wintermi/sigma/internal/streamstate"
 )
@@ -41,6 +42,7 @@ const streamEventBuffer = 1
 // from it, or coordinate their own fan-out. Close lets a consumer stop early.
 type Stream struct {
 	producer *streamstate.Producer[Event, AssistantMessage]
+	partial  *partialAccumulator
 }
 
 // StreamWriter is the provider side of a Stream.
@@ -66,7 +68,7 @@ func NewStream(ctx context.Context) (*Stream, StreamWriter) {
 	partial.ctx = ctx
 	partial.identity = streamstate.TextIdentityFromContext(ctx)
 	producer := streamstate.NewProducer[Event, AssistantMessage](ctx, streamEventBuffer, partial.cancelTerminal)
-	return &Stream{producer: producer}, &streamWriter{producer: producer, partial: partial}
+	return &Stream{producer: producer, partial: partial}, &streamWriter{producer: producer, partial: partial}
 }
 
 func errorStream(ctx context.Context, err error, final AssistantMessage) *Stream {
@@ -119,6 +121,15 @@ func (s *Stream) Close() {
 	s.producer.Close()
 }
 
+// skipPartialMessages stops building a partial message and copying tool
+// payloads for each event. Complete reads only the terminal event, and the
+// per-event snapshot costs work in proportion to the number of blocks.
+func (s *Stream) skipPartialMessages() {
+	if s != nil && s.partial != nil {
+		s.partial.unobserved.Store(true)
+	}
+}
+
 func (s *Stream) abort(err error) {
 	if s == nil || s.producer == nil {
 		return
@@ -134,6 +145,9 @@ func (w *streamWriter) Emit(ctx context.Context, event Event) error {
 		}
 	}
 	w.partial.apply(event)
+	if w.partial.unobserved.Load() {
+		return mapStreamStateError(w.producer.Emit(ctx, event))
+	}
 	if event.PartialMessage == nil {
 		partial := w.partial.snapshot(true, false)
 		event.PartialMessage = &partial
@@ -240,6 +254,9 @@ type partialAccumulator struct {
 	mu                    sync.Mutex
 	blocks                map[int]*partialBlock
 	providerThinkingLevel string
+	// unobserved is set when only the terminal event will be read, as by
+	// Complete, so events need no partial message or payload copies.
+	unobserved atomic.Bool
 }
 
 type partialBlock struct {
