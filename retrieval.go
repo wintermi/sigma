@@ -75,12 +75,9 @@ type indexedRetrievalChunk struct {
 type retrievalSplitter struct {
 	config     RetrievalSplitterConfig
 	separators []string
-	spans      []retrievalRuneSpan
-}
-
-type retrievalRuneSpan struct {
-	start int
-	end   int
+	// starts holds the byte offset of each rune, then the text's length, so
+	// rune i spans starts[i] to starts[i+1].
+	starts []int
 }
 
 // NewInMemoryRetrievalIndex constructs an in-memory embedding-backed retrieval index.
@@ -272,7 +269,7 @@ func newRetrievalSplitter(text string, config RetrievalSplitterConfig) (retrieva
 	return retrievalSplitter{
 		config:     config,
 		separators: config.Separators,
-		spans:      retrievalRuneSpans(text),
+		starts:     retrievalRuneStarts(text),
 	}, nil
 }
 
@@ -299,25 +296,30 @@ func normalizeRetrievalSplitterConfig(config RetrievalSplitterConfig) (Retrieval
 	return config, nil
 }
 
+// runes returns the number of runes in the text.
+func (s retrievalSplitter) runes() int {
+	return len(s.starts) - 1
+}
+
 func (s retrievalSplitter) split(text string) []RetrievalChunk {
-	if text == "" || len(s.spans) == 0 {
+	if text == "" || s.runes() <= 0 {
 		return nil
 	}
 	var chunks []RetrievalChunk
 	startRune := 0
-	for startRune < len(s.spans) {
+	for startRune < s.runes() {
 		endRune := startRune + s.config.ChunkSize
-		if endRune > len(s.spans) {
-			endRune = len(s.spans)
+		if endRune > s.runes() {
+			endRune = s.runes()
 		}
-		if endRune < len(s.spans) {
+		if endRune < s.runes() {
 			endRune = s.preferredEndRune(text, startRune, endRune)
 		}
 		if endRune <= startRune {
 			endRune = startRune + 1
 		}
-		startByte := s.spans[startRune].start
-		endByte := s.spans[endRune-1].end
+		startByte := s.starts[startRune]
+		endByte := s.starts[endRune]
 		// Whitespace-only chunks carry nothing to retrieve and fail embedding.
 		if strings.TrimSpace(text[startByte:endByte]) != "" {
 			chunks = append(chunks, RetrievalChunk{
@@ -326,7 +328,7 @@ func (s retrievalSplitter) split(text string) []RetrievalChunk {
 				EndByte:   endByte,
 			})
 		}
-		if endRune == len(s.spans) {
+		if endRune == s.runes() {
 			break
 		}
 		// A chunk shorter than the overlap is not overlapped; restarting one
@@ -341,8 +343,8 @@ func (s retrievalSplitter) split(text string) []RetrievalChunk {
 }
 
 func (s retrievalSplitter) preferredEndRune(text string, startRune, maxEndRune int) int {
-	startByte := s.spans[startRune].start
-	endByte := s.spans[maxEndRune-1].end
+	startByte := s.starts[startRune]
+	endByte := s.starts[maxEndRune]
 	window := text[startByte:endByte]
 	for _, separator := range s.separators {
 		if separator == "" {
@@ -364,21 +366,24 @@ func (s retrievalSplitter) preferredEndRune(text string, startRune, maxEndRune i
 }
 
 func (s retrievalSplitter) runeIndexAtByte(byteIndex int) int {
-	return sort.Search(len(s.spans), func(index int) bool {
-		return s.spans[index].start >= byteIndex
+	return sort.Search(s.runes(), func(index int) bool {
+		return s.starts[index] >= byteIndex
 	})
 }
 
-func retrievalRuneSpans(text string) []retrievalRuneSpan {
-	spans := make([]retrievalRuneSpan, 0, len(text))
+// retrievalRuneStarts returns each rune's byte offset followed by the text's
+// length. It stores one offset per rune, sized by the rune count: a start and
+// end pair per byte took 16 times the document's size.
+func retrievalRuneStarts(text string) []int {
+	starts := make([]int, 0, utf8.RuneCountInString(text)+1)
 	for start := 0; start < len(text); {
+		starts = append(starts, start)
 		// DecodeRuneInString reports the bytes consumed, which is 1 for an
 		// invalid byte even though utf8.RuneError itself encodes as 3.
 		_, size := utf8.DecodeRuneInString(text[start:])
-		spans = append(spans, retrievalRuneSpan{start: start, end: start + size})
 		start += size
 	}
-	return spans
+	return append(starts, len(text))
 }
 
 func cloneRetrievalChunk(chunk RetrievalChunk) RetrievalChunk {
