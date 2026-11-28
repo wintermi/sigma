@@ -231,7 +231,8 @@ func defaultThinkingBudget(model Model, level ThinkingLevel) int {
 		return 2048
 	case ThinkingLevelMedium:
 		return 8192
-	case ThinkingLevelHigh, ThinkingLevelXHigh:
+	// Catalog models offer max above xhigh; the default budgets stop at high.
+	case ThinkingLevelHigh, ThinkingLevelXHigh, ThinkingLevel("max"):
 		return 16384
 	default:
 		return 0
