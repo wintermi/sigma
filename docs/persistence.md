@@ -41,7 +41,8 @@ sigma does not interpret but that may be required to continue a conversation.
 Opaque provider signatures on thinking, tool-call, and assistant text blocks are
 also preserved. Empty assistant text is valid only when `Signature` or
 `ProviderSignature` is non-empty, or it anchors Anthropic hosted-result metadata.
-Other unsigned empty text remains invalid. Persistence does not interpret
+Tool results may hold empty text, as `ToolResult(id, "")` builds for a tool
+that returned nothing. Other unsigned empty text remains invalid. Persistence does not interpret
 signatures. Provider replay validates their format and exact
 provider/API/model provenance before sending them. Responses serializers omit
 signatures and encrypted content when any provenance component is missing or

@@ -131,7 +131,9 @@ func validateContentBlock(role Role, block ContentBlock, messageIndex int, conte
 	}
 	switch block.Type {
 	case ContentBlockText:
-		if block.Text == "" && (role != RoleAssistant || block.Signature == "" && block.ProviderSignature == "" && block.ProviderMetadata["anthropic_hosted_replay"] == nil) {
+		// A tool that succeeded with no output is answered with empty text,
+		// as ToolResult builds it.
+		if block.Text == "" && role != RoleTool && (role != RoleAssistant || block.Signature == "" && block.ProviderSignature == "" && block.ProviderMetadata["anthropic_hosted_replay"] == nil) {
 			return invalidRequestError("message %d content %d: text block is empty", messageIndex, contentIndex)
 		}
 	case ContentBlockThinking:
