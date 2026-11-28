@@ -283,10 +283,17 @@ are unchanged.
 ### GitHub Copilot
 
 ```go
-registry := sigma.DefaultRegistry()
-_ = githubcopilot.RegisterResponses(registry)
-_ = githubcopilot.RegisterAnthropic(registry)
-client := sigma.NewClient(sigma.WithRegistry(registry))
+gpt := sigma.DefaultRegistry()
+if err := githubcopilot.RegisterResponses(gpt); err != nil {
+	log.Fatal(err)
+}
+gptClient := sigma.NewClient(sigma.WithRegistry(gpt))
+
+claude := sigma.DefaultRegistry()
+if err := githubcopilot.RegisterAnthropic(claude); err != nil {
+	log.Fatal(err)
+}
+claudeClient := sigma.NewClient(sigma.WithRegistry(claude))
 ```
 
 Environment: `COPILOT_GITHUB_TOKEN`.
@@ -294,7 +301,10 @@ Environment: `COPILOT_GITHUB_TOKEN`.
 `provider/githubcopilot` is a thin wrapper over the shared OpenAI-compatible and
 Anthropic-compatible adapters. Use `Register` for Chat Completions models,
 `RegisterResponses` for Responses models, and `RegisterAnthropic` for
-Anthropic Messages models. The wrapper applies the Copilot base URL, the
+Anthropic Messages models. A registry holds one text adapter per provider ID,
+and all three register as `github-copilot`, so register each API you use on its
+own registry, as above; a second registration on the same registry returns an
+error. The wrapper applies the Copilot base URL, the
 Copilot dynamic initiator/intent/vision headers, static model headers from
 metadata, and bearer-token auth. Stored Copilot OAuth credentials and
 `GitHubCopilotOAuthTokenProvider` route business, enterprise, and data-residency
@@ -312,8 +322,9 @@ for other plans, where requests for them fail.
 
 ```go
 registry := sigma.DefaultRegistry()
-_ = cloudflare.RegisterAIGatewayResponses(registry)
-_ = cloudflare.RegisterAIGatewayAnthropic(registry)
+if err := cloudflare.RegisterAIGatewayResponses(registry); err != nil {
+	log.Fatal(err)
+}
 client := sigma.NewClient(sigma.WithRegistry(registry))
 ```
 
@@ -321,7 +332,10 @@ Environment: `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, and
 `CLOUDFLARE_GATEWAY_ID`.
 
 `provider/cloudflare` exposes AI Gateway helpers for OpenAI-compatible and
-Anthropic-compatible text routes. The wrapper resolves account and gateway
+Anthropic-compatible text routes. `RegisterAIGateway`,
+`RegisterAIGatewayResponses`, and `RegisterAIGatewayAnthropic` all register as
+`cloudflare-ai-gateway`, and a registry holds one text adapter per provider ID,
+so use a separate registry for each route you call. The wrapper resolves account and gateway
 placeholders in the base URL and sends API keys with Cloudflare's
 `cf-aig-authorization` header.
 
