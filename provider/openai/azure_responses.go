@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -283,6 +284,7 @@ func (p *AzureResponsesProvider) config(model sigma.Model, opts sigma.Options) (
 	if config.endpoint == "" && p != nil && p.base != nil && p.base.baseURL != DefaultBaseURL {
 		config.endpoint = p.base.baseURL
 	}
+	applyAzureEnvironment(&config, model)
 
 	options := providerOptions(opts, model.Provider)
 	if endpoint, ok := stringOption(options, azureOptionEndpoint); ok {
@@ -329,6 +331,31 @@ func (p *AzureResponsesProvider) config(model sigma.Model, opts sigma.Options) (
 		return azureResponsesConfig{}, azureConfigError(model, "azure openai responses: api version is required")
 	default:
 		return config, nil
+	}
+}
+
+// applyAzureEnvironment fills in Azure settings from the environment:
+// AZURE_OPENAI_BASE_URL, or AZURE_OPENAI_RESOURCE_NAME, supplies a missing
+// endpoint, and AZURE_OPENAI_DEPLOYMENT_NAME_MAP (model=deployment pairs
+// separated by commas) and AZURE_OPENAI_API_VERSION replace the model
+// metadata's deployment and API version. Request options still win.
+func applyAzureEnvironment(config *azureResponsesConfig, model sigma.Model) {
+	if config.endpoint == "" {
+		if baseURL := strings.TrimSpace(os.Getenv("AZURE_OPENAI_BASE_URL")); baseURL != "" {
+			config.endpoint = baseURL
+		} else if resource := strings.TrimSpace(os.Getenv("AZURE_OPENAI_RESOURCE_NAME")); resource != "" {
+			config.endpoint = "https://" + resource + ".openai.azure.com"
+		}
+	}
+	for _, entry := range strings.Split(os.Getenv("AZURE_OPENAI_DEPLOYMENT_NAME_MAP"), ",") {
+		modelID, deployment, ok := strings.Cut(entry, "=")
+		if ok && strings.TrimSpace(modelID) == string(model.ID) && strings.TrimSpace(deployment) != "" {
+			config.deployment = strings.TrimSpace(deployment)
+			break
+		}
+	}
+	if apiVersion := strings.TrimSpace(os.Getenv("AZURE_OPENAI_API_VERSION")); apiVersion != "" {
+		config.apiVersion = apiVersion
 	}
 }
 

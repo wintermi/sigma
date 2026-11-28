@@ -214,6 +214,12 @@ _ = azure.Register(registry)
 
 Environment: `AZURE_OPENAI_API_KEY` for API-key auth. Microsoft Entra auth uses
 `azure.WithTokenCredential` with a caller-supplied token source.
+`AZURE_OPENAI_BASE_URL`, or `AZURE_OPENAI_RESOURCE_NAME` for
+`https://<name>.openai.azure.com`, supplies the endpoint when model metadata, the
+provider, and the request name none. `AZURE_OPENAI_DEPLOYMENT_NAME_MAP`, a list
+of `model=deployment` pairs separated by commas, and `AZURE_OPENAI_API_VERSION`
+replace the model metadata's deployment and API version; request options still
+take precedence.
 
 Generated models use `ProviderAzureOpenAIResponses`. Model metadata should
 include `AzureOpenAIResponsesConfig`, or requests should
