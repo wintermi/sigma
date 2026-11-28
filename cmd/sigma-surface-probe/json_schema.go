@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -26,7 +27,9 @@ func validatesJSONSchema(attempt string) bool {
 // JSON object whose only field is a string "answer".
 func validateJSONSchemaProbe(message sigma.AssistantMessage) error {
 	if message.StopReason != sigma.StopReasonEndTurn && message.StopReason != sigma.StopReasonStopSequence {
-		return errors.New("json_schema output did not complete normally")
+		// The stop reason tells a token cap, which repairs can retry with a
+		// larger limit, apart from a refusal or a provider error.
+		return fmt.Errorf("json_schema output did not complete normally (stop reason: %s)", message.StopReason)
 	}
 	decoder := json.NewDecoder(strings.NewReader(assistantText(message)))
 	var object map[string]json.RawMessage
