@@ -1038,13 +1038,11 @@ func (b *embeddingBatcher) storeCache(jobs []embeddingBatchJob, embeddings []Emb
 			return embeddingAbortedError(err)
 		}
 		key := job.cacheKey(b)
-		embedding := Embedding{
-			Index:  0,
-			Vector: append([]float32(nil), embeddings[i].Vector...),
-		}
-		b.cacheStoreLocal(key, cloneCachedEmbedding(embedding))
+		// The local and external caches each get their own copy: the vectors
+		// themselves go to the caller.
+		b.cacheStoreLocal(key, cloneCachedEmbedding(embeddings[i]))
 		if b.config.Cache != nil {
-			if err := b.config.Cache.Set(key, cloneCachedEmbedding(embedding)); err != nil {
+			if err := b.config.Cache.Set(key, cloneCachedEmbedding(embeddings[i])); err != nil {
 				return fmt.Errorf("embedding batch cache set: %w", err)
 			}
 			b.addCacheTrace(EmbeddingBatchPhaseCacheStore, job, key, false)
@@ -1292,14 +1290,18 @@ func embeddingsForJobs(jobs []embeddingBatchJob, embeddings Embeddings) ([]Embed
 	return ordered, nil
 }
 
+// expandJobEmbeddings gives each input index of a job its vector. The first
+// index takes the job's vector, which embeddingsForJobs already copied from
+// the provider; duplicate inputs get copies so no two results share memory.
 func expandJobEmbeddings(jobs []embeddingBatchJob, embeddings []Embedding) []Embedding {
 	out := make([]Embedding, 0, len(jobs))
 	for i, job := range jobs {
-		for _, index := range job.indexes {
-			out = append(out, Embedding{
-				Index:  index,
-				Vector: append([]float32(nil), embeddings[i].Vector...),
-			})
+		for n, index := range job.indexes {
+			vector := embeddings[i].Vector
+			if n > 0 {
+				vector = append([]float32(nil), vector...)
+			}
+			out = append(out, Embedding{Index: index, Vector: vector})
 		}
 	}
 	return out

@@ -63,9 +63,10 @@ func (e *ClientEmbeddingEmbedder) EmbedDocuments(ctx context.Context, texts []st
 		return nil, err
 	}
 	vectors := orderEmbeddingsByIndex(result.Embeddings.Vectors)
+	// EmbedBatch returns vectors the caller owns, so they are not copied.
 	out := make([][]float32, 0, len(vectors))
 	for _, embedding := range vectors {
-		out = append(out, append([]float32(nil), embedding.Vector...))
+		out = append(out, embedding.Vector)
 	}
 	return out, nil
 }
