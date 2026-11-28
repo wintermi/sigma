@@ -221,7 +221,10 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		}
 		payload.Tools = tools
 		payload.ToolChoice = toolChoice
-	} else if toolChoice == nil || toolChoice.Type != sigma.BedrockToolChoiceNone {
+	} else {
+		// Bedrock rejects tool history without a toolConfig and has no "none"
+		// tool choice, so with none the replayed tools are still declared,
+		// without a choice.
 		payload.Tools = replayToolSpecs(transformed.Messages)
 	}
 	// Claude rejects thinking when tool_choice forces a tool, and structured

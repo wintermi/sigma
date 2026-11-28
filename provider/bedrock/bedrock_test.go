@@ -476,8 +476,10 @@ func TestProviderNeutralBedrockToolChoice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("replay conversePayload returned error: %v", err)
 	}
-	if len(replayPayload.Tools) != 0 || replayPayload.ToolChoice != nil {
-		t.Fatalf("replay tools = %v choice = %+v, want omitted", replayPayload.Tools, replayPayload.ToolChoice)
+	// Bedrock requires a toolConfig for tool history, so the replayed tools are
+	// declared without a tool choice.
+	if len(replayPayload.Tools) != 1 || replayPayload.ToolChoice != nil {
+		t.Fatalf("replay tools = %v choice = %+v, want the replayed tool without a choice", replayPayload.Tools, replayPayload.ToolChoice)
 	}
 }
 
