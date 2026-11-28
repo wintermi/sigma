@@ -1139,6 +1139,10 @@ func coercedPrimitiveMayMatch(schema map[string]any, value any) bool {
 				break
 			}
 		}
+		// coerceValue wraps a single value sent for an array.
+		if !coerced && value != nil && slices.Contains(types, "array") {
+			value, coerced = []any{value}, true
+		}
 		if !coerced {
 			return false
 		}
