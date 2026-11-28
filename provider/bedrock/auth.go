@@ -298,6 +298,17 @@ func awsCredentialEnvFingerprint() string {
 	if home, err := os.UserHomeDir(); err == nil {
 		builder.WriteString("HOME=")
 		builder.WriteString(home)
+		builder.WriteByte('\n')
+	}
+	// Tools such as aws-vault rewrite the shared files with new session keys,
+	// so a changed file must not be served from the cache. A stat per request
+	// is far cheaper than reading and parsing the files.
+	for _, file := range awsCredentialFiles() {
+		builder.WriteString(file)
+		if info, err := os.Stat(file); err == nil {
+			fmt.Fprintf(&builder, " %d %d", info.ModTime().UnixNano(), info.Size())
+		}
+		builder.WriteByte('\n')
 	}
 	return builder.String()
 }
