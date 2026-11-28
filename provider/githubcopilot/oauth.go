@@ -419,7 +419,17 @@ func RefreshGitHubCopilotToken(ctx context.Context, refreshToken string, opts Gi
 // credentials' domain, as it does for ProviderAuth.
 func NewGitHubCopilotOAuthTokenProvider(credentials GitHubCopilotOAuthCredentials, opts GitHubCopilotOAuthTokenProviderOptions) *GitHubCopilotOAuthTokenProvider {
 	if opts.EnterpriseDomain != "" {
-		credentials.EnterpriseDomain = opts.EnterpriseDomain
+		// Stored as login and refresh store it: the lowercase host, empty for
+		// public GitHub. An invalid domain is kept so refresh reports it
+		// instead of falling back to public GitHub.
+		domain, err := githubCopilotDomain(opts.EnterpriseDomain)
+		switch {
+		case err != nil:
+			domain = opts.EnterpriseDomain
+		case domain == githubCopilotOAuthDefaultDomain:
+			domain = ""
+		}
+		credentials.EnterpriseDomain = domain
 	}
 	now := opts.Now
 	if now == nil {

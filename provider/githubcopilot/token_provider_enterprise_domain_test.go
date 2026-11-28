@@ -67,3 +67,36 @@ func TestGitHubCopilotOAuthTokenProviderRefreshesAgainstConfiguredEnterpriseDoma
 		})
 	}
 }
+
+// A configured domain given as a URL is normalized to its host, as login and
+// refresh store it, so requests route correctly before the first refresh.
+func TestGitHubCopilotOAuthTokenProviderNormalizesConfiguredEnterpriseDomain(t *testing.T) {
+	t.Parallel()
+
+	provider := githubcopilot.NewGitHubCopilotOAuthTokenProvider(githubcopilot.GitHubCopilotOAuthCredentials{
+		AccessToken:  "tid=test;exp=9999999999;",
+		RefreshToken: "gho_enterprise",
+		Expiry:       time.Now().Add(time.Hour),
+	}, githubcopilot.GitHubCopilotOAuthTokenProviderOptions{
+		HTTPClient: githubCopilotOAuthTestClient(func(r *http.Request) *http.Response {
+			t.Fatalf("unexpected request to %s", r.URL)
+			return nil
+		}),
+		EnterpriseDomain: "https://GHE.Example.com/",
+	})
+
+	resolution, err := provider.ResolveAuthResolution(
+		context.Background(),
+		sigma.Model{Provider: sigma.ProviderGitHubCopilot, ID: "copilot-test"},
+		sigma.Options{},
+	)
+	if err != nil {
+		t.Fatalf("ResolveAuthResolution returned error: %v", err)
+	}
+	if got, want := resolution.BaseURL, "https://copilot-api.ghe.example.com"; got != want {
+		t.Fatalf("base URL = %q, want %q", got, want)
+	}
+	if got, want := resolution.Credential.Metadata["enterpriseDomain"], "ghe.example.com"; got != want {
+		t.Fatalf("enterprise domain metadata = %#v, want %q", got, want)
+	}
+}
