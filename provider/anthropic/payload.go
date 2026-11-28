@@ -40,8 +40,8 @@ const (
 )
 
 func messagesPayload(model sigma.Model, req sigma.Request, opts sigma.Options, compat messagesCompat) (map[string]any, error) {
-	if compat.supportsMidConversationEffort && opts.ReasoningLevel == sigma.ThinkingLevelOff {
-		// Some mid-conversation effort models cannot disable thinking.
+	if opts.ReasoningLevel == sigma.ThinkingLevelOff {
+		// Some models, such as Kimi K3, cannot disable thinking.
 		if !model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
 			return nil, &sigma.Error{
 				Code:     sigma.ErrorInvalidOptions,
@@ -727,7 +727,8 @@ func addThinking(payload map[string]any, model sigma.Model, opts sigma.Options, 
 	// budget inside max_tokens and disable thinking when no valid budget fits.
 	budget := min(thinkingBudget(model, opts), maxTokens-1024)
 	if budget < 1024 {
-		if compat.supportsDisabledThinking {
+		// A model that cannot turn thinking off keeps its default.
+		if compat.supportsDisabledThinking && model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
 			payload["thinking"] = map[string]any{"type": "disabled"}
 		}
 		return false
