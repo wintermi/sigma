@@ -42,6 +42,7 @@
       ],
       "id": "msg_prev",
       "role": "assistant",
+      "status": "completed",
       "type": "message"
     },
     {
@@ -61,6 +62,7 @@
       "call_id": "call_prev",
       "id": "fc_prev",
       "name": "lookup",
+      "status": "completed",
       "type": "function_call"
     },
     {

@@ -2092,6 +2092,9 @@ func TestResponsesGrammarToolsReplayAndDeferredLoading(t *testing.T) {
 			if got, want := typed["namespace"], "dynamic"; got != want {
 				t.Fatalf("custom tool namespace = %v, want %q", got, want)
 			}
+			if got, want := typed["status"], "completed"; got != want {
+				t.Fatalf("custom tool status = %v, want %q", got, want)
+			}
 		case "custom_tool_call_output":
 			sawCustomOutput = true
 			if got, want := typed["output"], "ok"; got != want {
