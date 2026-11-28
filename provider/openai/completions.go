@@ -320,18 +320,16 @@ func (p *Provider) baseURLFor(provider sigma.ProviderID, metadata map[string]any
 		Model:      model,
 		Configured: p.configuredBaseURL,
 		Catalog:    catalog,
-		Fallback:   p.providerBaseURL(),
+		Fallback:   p.fallback(),
 	})
 }
 
-// providerBaseURL returns the provider's own base URL: the configured one,
-// else its default.
-func (p *Provider) providerBaseURL() string {
-	fallback := p.fallbackBaseURL
-	if fallback == "" {
-		fallback = DefaultBaseURL
+// fallback returns the provider's default base URL.
+func (p *Provider) fallback() string {
+	if p.fallbackBaseURL == "" {
+		return DefaultBaseURL
 	}
-	return baseurl.Resolve(baseurl.Sources{Configured: p.configuredBaseURL, Fallback: fallback})
+	return p.fallbackBaseURL
 }
 
 func (p *Provider) httpClient(opts sigma.Options) *http.Client {

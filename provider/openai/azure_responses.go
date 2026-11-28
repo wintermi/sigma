@@ -7,6 +7,7 @@ package openai
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -281,8 +282,12 @@ func (p *AzureResponsesProvider) config(model sigma.Model, opts sigma.Options) (
 		config.apiKeyEnvVar = model.AzureOpenAIResponses.APIKeyEnvVar
 		config.credentialSource = model.AzureOpenAIResponses.CredentialSource
 	}
-	if config.endpoint == "" && p != nil && p.base != nil && p.base.providerBaseURL() != DefaultBaseURL {
-		config.endpoint = p.base.providerBaseURL()
+	// A base URL set on the provider, configured or a default other than
+	// OpenAI's, is the Azure endpoint.
+	if config.endpoint == "" && p != nil && p.base != nil {
+		if endpoint := cmp.Or(p.base.configuredBaseURL, p.base.fallback()); endpoint != DefaultBaseURL {
+			config.endpoint = endpoint
+		}
 	}
 	applyAzureEnvironment(&config, model)
 
