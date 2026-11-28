@@ -82,7 +82,13 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 	textModel := bedrockEmbeddingAuthModel(model)
 	effective := effectiveConfig(p.base.config, textModel, opts)
 	modelID := bedrockEmbeddingModelID(effective, model.ID)
-	payload, err := bedrockEmbeddingPayload(modelID, model, req, opts)
+	// An inference profile ARN names no model family, so the request format
+	// follows the model the profile serves; the ARN is only invoked.
+	formatID := modelID
+	if effective.InferenceProfileARN != "" {
+		formatID = string(model.ID)
+	}
+	payload, err := bedrockEmbeddingPayload(formatID, model, req, opts)
 	if err != nil {
 		return sigma.Embeddings{Model: model.ID, Provider: model.Provider}, err
 	}
@@ -107,11 +113,11 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 	var expectedDimensions []int
 	dimensionPath := []string{"dimensions"}
 	switch {
-	case strings.Contains(modelID, "cohere"):
+	case strings.Contains(formatID, "cohere"):
 		dimensionPath = []string{"output_dimension"}
-	case strings.Contains(modelID, "nova"):
+	case strings.Contains(formatID, "nova"):
 		dimensionPath = []string{"singleEmbeddingParams", "embeddingDimension"}
-	case strings.HasPrefix(modelID, "amazon.titan-embed-image"):
+	case strings.HasPrefix(formatID, "amazon.titan-embed-image"):
 		dimensionPath = []string{"embeddingConfig", "outputEmbeddingLength"}
 	}
 	resp, attempts, err := sigma.DoHTTPWithRetryAttempts(
@@ -159,7 +165,7 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return sigma.Embeddings{Model: model.ID, Provider: model.Provider, Attempts: embeddingAttempts}, bedrockEmbeddingsProviderError(resp, model, respBody, sigma.ErrProviderResponse)
 	}
-	embeddings, err := decodeBedrockEmbeddingResponse(modelID, model, req, respBody)
+	embeddings, err := decodeBedrockEmbeddingResponse(formatID, model, req, respBody)
 	if err == nil {
 		lengths := make([]int, len(embeddings.Vectors))
 		for i, vector := range embeddings.Vectors {
