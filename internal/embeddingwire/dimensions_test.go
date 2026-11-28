@@ -7,6 +7,7 @@ package embeddingwire
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"strings"
@@ -72,5 +73,60 @@ func TestValidateDimensions(t *testing.T) {
 				t.Fatalf("validation error=%v, want invalid=%v", err, tt.invalid)
 			}
 		})
+	}
+}
+
+// referenceRequestDimensions is RequestDimensions as it was before it streamed
+// the body: decode the whole payload, then walk the path.
+func referenceRequestDimensions(body string, path ...string) ([]int, error) {
+	var payload any
+	decoder := json.NewDecoder(strings.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
+		return nil, err
+	}
+	return dimensionsAt(payload, path)
+}
+
+// RequestDimensions streams the body and skips everything off the path, so it
+// must agree with decoding the whole body for every shape of request.
+func TestRequestDimensionsMatchesWholeBodyDecoding(t *testing.T) {
+	t.Parallel()
+
+	paths := [][]string{
+		{"dimensions"},
+		{"parameters", "outputDimensionality"},
+		{"requests", "*", "outputDimensionality"},
+		{"embeddingConfig", "outputEmbeddingLength"},
+	}
+	for _, body := range []string{
+		`{"input":["a","b"],"dimensions":3,"model":"m"}`,
+		`{"dimensions":3,"input":[{"nested":[1,{"x":null}]}]}`,
+		`{"input":"x"}`,
+		`{"dimensions":2,"dimensions":4}`,
+		`{"parameters":{"outputDimensionality":8,"other":[1,2]},"instances":[{"content":"x"}]}`,
+		`{"parameters":[]}`,
+		`{"parameters":"x"}`,
+		`{"requests":[{"content":{"parts":[{"text":"a"}]},"outputDimensionality":4},{"content":{},"outputDimensionality":4}]}`,
+		`{"requests":[{"outputDimensionality":4},{}]}`,
+		`{"requests":{}}`,
+		`{"requests":[1]}`,
+		`{"embeddingConfig":{"outputEmbeddingLength":256},"inputText":"x"}`,
+		`[]`,
+		`"text"`,
+		`{"input":["a"],"dimensions":`,
+		`{"input":[}`,
+	} {
+		for _, path := range paths {
+			want, wantErr := referenceRequestDimensions(body, path...)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://example.invalid", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := RequestDimensions(req, path...)
+			if (err == nil) != (wantErr == nil) || !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s at %v: got %v, %v; want %v, %v", body, path, got, err, want, wantErr)
+			}
+		}
 	}
 }
