@@ -44,3 +44,22 @@ func TestValidateToolCallResolvesReferencesWithLiteralPercent(t *testing.T) {
 		t.Fatalf("ValidateToolCall returned error: %v", err)
 	}
 }
+
+// A definition whose key literally contains a percent-encoding, referenced
+// without encoding the percent sign, is resolved as written when the decoded
+// pointer names nothing, as it was before references were percent-decoded.
+func TestValidateToolCallResolvesReferencesToLiteralPercentKeys(t *testing.T) {
+	t.Parallel()
+
+	tools := []sigma.Tool{{Name: "check", InputSchema: sigma.Schema{
+		"type":       "object",
+		"properties": map[string]any{"value": map[string]any{"$ref": "#/$defs/rate%20x"}},
+		"$defs":      map[string]any{"rate%20x": map[string]any{"type": "integer"}},
+	}}}
+	if _, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "check", Arguments: `{"value":5}`}); err != nil {
+		t.Fatalf("ValidateToolCall returned error: %v", err)
+	}
+	if _, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "check", Arguments: `{"value":"five"}`}); err == nil {
+		t.Fatal("ValidateToolCall accepted a string for the referenced integer schema")
+	}
+}

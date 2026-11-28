@@ -863,12 +863,20 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 		return nil, fmt.Errorf("only local JSON Pointer references are supported")
 	}
 	// A $ref is a URI fragment, so its JSON Pointer is percent-decoded first.
-	// A literal % that is not an encoding is resolved as written.
+	// A pointer that does not decode, or whose decoded form names nothing, is
+	// resolved as written, as keys with a literal % were before decoding.
 	pointer := strings.TrimPrefix(ref, "#/")
-	if decoded, err := url.PathUnescape(pointer); err == nil {
-		pointer = decoded
+	if decoded, err := url.PathUnescape(pointer); err == nil && decoded != pointer {
+		if target, err := context.resolvePointer(decoded); err == nil {
+			return target, nil
+		}
 	}
+	return context.resolvePointer(pointer)
+}
 
+// resolvePointer resolves a JSON Pointer, without its leading "#/", against
+// the root schema.
+func (context *validationContext) resolvePointer(pointer string) (map[string]any, error) {
 	var current any = context.root
 	for _, token := range strings.Split(pointer, "/") {
 		decoded, err := unescapeJSONPointerToken(token)
