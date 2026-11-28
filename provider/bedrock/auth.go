@@ -173,13 +173,12 @@ func defaultChainCredential(ctx context.Context, model sigma.Model, opts sigma.O
 	// An explicit AWS_PROFILE replaces ambient static keys, as in the AWS SDK
 	// default chains: a profile without static keys, such as an SSO or
 	// credential_process profile, must not sign with whatever keys happen to
-	// be in the environment.
-	if os.Getenv("AWS_PROFILE") != "" {
-		if credentials, ok := profileAWSCredentials(); ok {
+	// be in the environment. Its credentials are cached like the rest of the
+	// chain; the fingerprint includes AWS_PROFILE and the file locations.
+	if os.Getenv("AWS_PROFILE") == "" {
+		if credentials, ok := envAWSCredentials(); ok {
 			return credentials, nil
 		}
-	} else if credentials, ok := envAWSCredentials(); ok {
-		return credentials, nil
 	}
 	fingerprint := awsCredentialEnvFingerprint()
 	now := time.Now()
