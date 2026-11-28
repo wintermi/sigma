@@ -583,7 +583,9 @@ func anthropicToolInputSchema(tool sigma.Tool, strict bool) (any, error) {
 
 // anthropicObjectSchema rebuilds a tool input schema as a root object schema.
 // Anthropic rejects root anyOf, oneOf, and allOf with a 400, so other root
-// keywords are dropped; shared definitions stay so property $refs resolve.
+// keywords are dropped; shared definitions stay so property $refs resolve, and
+// the declared dialect stays so nested keywords such as Draft 7 tuple items are
+// read correctly.
 func anthropicObjectSchema(schema any) map[string]any {
 	root, _ := schema.(map[string]any)
 	properties, ok := root["properties"]
@@ -591,7 +593,7 @@ func anthropicObjectSchema(schema any) map[string]any {
 		properties = map[string]any{}
 	}
 	out := map[string]any{"type": "object", "properties": properties}
-	for _, key := range []string{"required", "additionalProperties", "$defs", "definitions"} {
+	for _, key := range []string{"required", "additionalProperties", "$schema", "$defs", "definitions"} {
 		if value, ok := root[key]; ok {
 			out[key] = value
 		}

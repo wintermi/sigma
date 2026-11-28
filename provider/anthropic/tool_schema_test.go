@@ -39,6 +39,20 @@ func TestAnthropicToolInputSchemaIsRootObject(t *testing.T) {
 			want:   map[string]any{"type": "object", "properties": properties, "additionalProperties": false},
 		},
 		{
+			// Without the dialect Anthropic reads Draft 7 tuple items as
+			// 2020-12, where items must be a schema, and rejects the tool.
+			name: "declared dialect is kept",
+			schema: sigma.Schema{
+				"$schema":    "http://json-schema.org/draft-07/schema#",
+				"properties": map[string]any{"point": map[string]any{"type": "array", "items": []any{map[string]any{"type": "number"}}}},
+			},
+			want: map[string]any{
+				"type":       "object",
+				"$schema":    "http://json-schema.org/draft-07/schema#",
+				"properties": map[string]any{"point": map[string]any{"type": "array", "items": []any{map[string]any{"type": "number"}}}},
+			},
+		},
+		{
 			name: "nil schema",
 			want: map[string]any{"type": "object", "properties": map[string]any{}},
 		},
