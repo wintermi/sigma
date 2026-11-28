@@ -204,10 +204,38 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 		}
 		// A single value sent for an array becomes a one-item array.
 		if !changed && value != nil && slices.Contains(types, "array") {
-			value = []any{value}
+			return context.coerceWrappedValue(schema, value, path, toolName)
 		}
 	}
 	return context.coerceNestedValue(schema, value, path, toolName)
+}
+
+// coerceWrappedValue wraps value into a one-item array and coerces it against
+// schema. The wrapped value sits at path[0], where its items schema may wrap it
+// again; when a value would be wrapped twice against the same items schema, the
+// array schema is recursive and the value is left for validation to reject.
+func (context *validationContext) coerceWrappedValue(schema map[string]any, value any, path string, toolName string) (any, error) {
+	var chain []uintptr
+	if path == context.wrapPath {
+		chain = context.wrapChain
+	}
+	items := schemaIdentity(schema["items"])
+	if slices.Contains(chain, items) {
+		return value, nil
+	}
+	previousChain, previousPath := context.wrapChain, context.wrapPath
+	context.wrapChain, context.wrapPath = append(slices.Clip(chain), items), path+"[0]"
+	defer func() { context.wrapChain, context.wrapPath = previousChain, previousPath }()
+	return context.coerceNestedValue(schema, []any{value}, path, toolName)
+}
+
+// schemaIdentity identifies a schema object independently of the shallow
+// copies made when a sibling $ref is resolved.
+func schemaIdentity(schema any) uintptr {
+	if object, ok := schema.(map[string]any); ok {
+		return reflect.ValueOf(object).Pointer()
+	}
+	return 0
 }
 
 func (context *validationContext) coerceAllOf(schema map[string]any, value any, path string, toolName string) (any, bool, error) {
@@ -568,6 +596,10 @@ type validationContext struct {
 	active map[string]struct{}
 	// Branch validation during coercion must not share the coercion cycle guard.
 	coercing map[string]struct{}
+	// wrapChain lists the items schemas the value at wrapPath has already
+	// been wrapped against.
+	wrapChain []uintptr
+	wrapPath  string
 }
 
 func validateValueWithRoot(schema map[string]any, value any, path string, toolName string) error {

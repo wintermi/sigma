@@ -14,6 +14,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- `ValidateToolCallWithOptions` with `CoercePrimitives` no longer overflows the stack, crashing the process, when a single value is sent for an array whose items refer back to the same array schema. Each wrapped item was wrapped again against that schema without end; a value is now wrapped at most once per items schema, and the unwrappable value fails validation. Array-of-array schemas and values deeper in a recursive tree are still wrapped.
 - Google Generative AI and Vertex streams drop unsigned empty text parts instead of emitting them as empty text blocks, which persistence treats as invalid. Gemini 4 Neon on Vertex sends one after a function call with finish reason `STOP`, so its tool-call finals no longer end with an empty text block or emit `text_start` and `text_end` events for it.
 
 ## [1.0.0] - 2026-11-22
