@@ -112,6 +112,11 @@ func classifySigmaError(err error, sigmaErr *Error) ErrorClass {
 	if errors.Is(err, ErrContextOverflow) || sigmaErr.Code == ErrorContextOverflow {
 		return ErrorClassContextOverflow
 	}
+	// An auth or setup step that failed on a lost connection, such as a
+	// Vertex token refresh, can succeed when retried.
+	if sigmaErr.Code == ErrorUnsupported && RetryableNetworkError(err) {
+		return ErrorClassTransient
+	}
 	switch sigmaErr.Code {
 	case ErrorInvalidOptions, ErrorUnsupported, ErrorProviderNotFound, ErrorModelNotFound, ErrorToolValidation, ErrorInvalidRequest, ErrorInvalidStreamEvent, ErrorStreamClosed:
 		return ErrorClassInvalidRequest
