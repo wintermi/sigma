@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/headerutil"
 	"github.com/wintermi/sigma/internal/redact"
 	"github.com/wintermi/sigma/internal/sse"
@@ -350,6 +351,7 @@ func multipartImagesPayload(model sigma.ImageModel, req sigma.ImageRequest, opts
 		return nil, "", err
 	}
 	var body bytes.Buffer
+	body.Grow(multipartImagesSizeHint(req))
 	writer := multipart.NewWriter(&body)
 	if err := writeCommonImageFields(writer, model, req, opts, stream); err != nil {
 		return nil, "", err
@@ -401,6 +403,22 @@ func validateMultipartImageRequest(model sigma.ImageModel, req sigma.ImageReques
 		return fmt.Errorf("openai images: unsupported operation %q", operation)
 	}
 	return nil
+}
+
+// multipartImagesSizeHint estimates a multipart body's size from its uploaded
+// images, so the buffer is sized once instead of growing by doubling through
+// several large copies.
+func multipartImagesSizeHint(req sigma.ImageRequest) int {
+	size := 4 << 10
+	for _, input := range req.Inputs {
+		if input.Source == sigma.ImageSourceBase64 {
+			size += base64.StdEncoding.DecodedLen(len(input.Data))
+		}
+	}
+	if req.Mask != nil && req.Mask.Source == sigma.ImageSourceBase64 {
+		size += base64.StdEncoding.DecodedLen(len(req.Mask.Data))
+	}
+	return size
 }
 
 func writeCommonImageFields(writer *multipart.Writer, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options, stream bool) error {
@@ -487,15 +505,17 @@ func writeImageInputField(writer *multipart.Writer, field string, fileField stri
 	}
 	switch input.Source {
 	case sigma.ImageSourceBase64:
-		data, err := base64.StdEncoding.DecodeString(input.Data)
-		if err != nil {
+		// The image is decoded straight into the request body rather than into
+		// its own buffer first; validating up front keeps a bad input from
+		// leaving a partial file part.
+		if err := base64data.Validate(input.Data); err != nil {
 			return fmt.Errorf("openai images: image input data must be base64: %w", err)
 		}
 		part, err := writer.CreateFormFile(fileField, imageInputFilename(field, index, input.MIMEType))
 		if err != nil {
 			return fmt.Errorf("openai images: create %s file field: %w", field, err)
 		}
-		if _, err := part.Write(data); err != nil {
+		if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(input.Data))); err != nil {
 			return fmt.Errorf("openai images: write %s file field: %w", field, err)
 		}
 	case sigma.ImageSourceURL:
@@ -743,7 +763,16 @@ func decodeImagesResponse(body []byte, model sigma.ImageModel, req sigma.ImageRe
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openai images: decode response: %w", err)
 	}
+	return decoded.images(body, model, req)
+}
+
+// images converts a decoded response. body is the raw response for provider
+// errors; a streamed response, which has none, is encoded only for an error.
+func (decoded imagesResponse) images(body []byte, model sigma.ImageModel, req sigma.ImageRequest) (sigma.AssistantImages, error) {
 	if decoded.Error != nil {
+		if body == nil {
+			body, _ = json.Marshal(decoded)
+		}
 		images := sigma.AssistantImages{
 			StopReason: sigma.StopReasonError,
 			Errors: []sigma.ImageError{{
@@ -887,12 +916,10 @@ func (event imagesStreamEvent) outputImages(req sigma.ImageRequest) []sigma.Imag
 	return nil
 }
 
+// assistantImages converts a response embedded in a stream event. It used to
+// encode the response, base64 images included, and decode it again.
 func (decoded imagesResponse) assistantImages(model sigma.ImageModel, req sigma.ImageRequest) (sigma.AssistantImages, error) {
-	body, err := json.Marshal(decoded)
-	if err != nil {
-		return sigma.AssistantImages{}, err
-	}
-	return decodeImagesResponse(body, model, req)
+	return decoded.images(nil, model, req)
 }
 
 func imagesProviderMetadata(decoded imagesResponse) map[string]any {

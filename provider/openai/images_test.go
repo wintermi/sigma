@@ -347,6 +347,18 @@ func TestGenerateImagesSendsEditMultipartPayload(t *testing.T) {
 	if got, want := len(form.File["mask"]), 1; got != want {
 		t.Fatalf("mask file count = %d, want %d", got, want)
 	}
+	// The base64 inputs are decoded straight into the upload.
+	for field, want := range map[string]string{"image": "input", "mask": "mask"} {
+		file, err := form.File[field][0].Open()
+		if err != nil {
+			t.Fatalf("open %s file: %v", field, err)
+		}
+		got, err := io.ReadAll(file)
+		_ = file.Close()
+		if err != nil || string(got) != want {
+			t.Fatalf("%s file = %q, %v; want the decoded %q", field, got, err, want)
+		}
+	}
 }
 
 func TestGenerateImagesSendsReferenceEditJSONPayload(t *testing.T) {
