@@ -230,8 +230,11 @@ const (
 	ThinkingLevelMedium ThinkingLevel = "medium"
 	// ThinkingLevelHigh requests a high reasoning or thinking budget.
 	ThinkingLevelHigh ThinkingLevel = "high"
-	// ThinkingLevelXHigh requests the largest provider reasoning or thinking budget.
+	// ThinkingLevelXHigh requests a reasoning or thinking budget above high.
 	ThinkingLevelXHigh ThinkingLevel = "xhigh"
+	// ThinkingLevelMax requests the largest reasoning or thinking budget a
+	// model offers, above xhigh.
+	ThinkingLevelMax ThinkingLevel = "max"
 )
 
 const (

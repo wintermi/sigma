@@ -16,6 +16,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 - `Usage.Clone` returns a copy of usage, including its `Raw` provider payload, that shares no mutable state with the original.
 - `openai.WithDefaultBaseURL`, `anthropic.WithDefaultBaseURL`, and `google.WithDefaultBaseURL` set a provider's base URL for models whose metadata names none, without replacing built-in models' endpoints. Provider packages use them for their default endpoints.
+- `ThinkingLevelMax` names the `max` reasoning level, above `ThinkingLevelXHigh`, that some catalog models offer. It equals `ThinkingLevel("max")`, so existing code keeps working.
 
 ### Changed
 

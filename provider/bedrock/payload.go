@@ -966,7 +966,7 @@ func bedrockOpenAIReasoningFields(model sigma.Model, level sigma.ThinkingLevel) 
 		effort = "low"
 	}
 	if gptOSS {
-		if level == sigma.ThinkingLevelXHigh || level == sigma.ThinkingLevel("max") {
+		if level == sigma.ThinkingLevelXHigh || level == sigma.ThinkingLevelMax {
 			effort = "high"
 		}
 		return map[string]any{"reasoning_effort": effort}, true
