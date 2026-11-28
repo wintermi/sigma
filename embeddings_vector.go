@@ -33,11 +33,17 @@ func DotProduct(a, b []float32) (float64, error) {
 	if !finiteEmbeddingVector(a) || !finiteEmbeddingVector(b) {
 		return 0, ErrEmbeddingVectorNonFinite
 	}
+	return dotProduct(a, b), nil
+}
+
+// dotProduct is DotProduct for vectors of equal length already known to be
+// finite.
+func dotProduct(a, b []float32) float64 {
 	var score float64
 	for i := range a {
 		score += float64(a[i]) * float64(b[i])
 	}
-	return score, nil
+	return score
 }
 
 // CosineSimilarity calculates cosine similarity for two embedding vectors.

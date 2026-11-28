@@ -6,6 +6,7 @@
 package sigma
 
 import (
+	"container/heap"
 	"context"
 	"fmt"
 	"sort"
@@ -232,20 +233,19 @@ func (i *InMemoryRetrievalIndex) Search(ctx context.Context, query string, limit
 		return nil, fmt.Errorf("retrieval index: normalize query: %w", err)
 	}
 
-	results := make([]retrievalScoredItem, 0, len(i.items))
-	for _, item := range i.items {
-		score, err := DotProduct(queryVector, item.vector)
-		if err != nil {
-			return nil, fmt.Errorf("retrieval index: score chunk %q: %w", item.chunk.ID, err)
+	if limit > len(i.items) {
+		limit = len(i.items)
+	}
+	// Indexed vectors and the query are normalized, so already finite, and
+	// only the best limit items are kept rather than sorting all of them.
+	best := make(retrievalTopItems, 0, limit)
+	for position, item := range i.items {
+		if len(item.vector) != len(queryVector) {
+			return nil, fmt.Errorf("retrieval index: score chunk %q: %w", item.chunk.ID, ErrEmbeddingVectorDimensionMismatch)
 		}
-		results = append(results, retrievalScoredItem{item: item, score: score})
+		best.offer(retrievalScoredItem{item: item, score: dotProduct(queryVector, item.vector), position: position}, limit)
 	}
-	sort.SliceStable(results, func(left, right int) bool {
-		return results[left].score > results[right].score
-	})
-	if limit > len(results) {
-		limit = len(results)
-	}
+	results := best.sorted()
 	out := make([]RetrievalResult, limit)
 	for index := range out {
 		out[index] = RetrievalResult{
@@ -257,8 +257,54 @@ func (i *InMemoryRetrievalIndex) Search(ctx context.Context, query string, limit
 }
 
 type retrievalScoredItem struct {
-	item  indexedRetrievalChunk
-	score float64
+	item     indexedRetrievalChunk
+	score    float64
+	position int
+}
+
+// ranksAbove orders results by descending score, then by insertion order, as
+// a stable sort by score does.
+func (a retrievalScoredItem) ranksAbove(b retrievalScoredItem) bool {
+	if a.score != b.score {
+		return a.score > b.score
+	}
+	return a.position < b.position
+}
+
+// retrievalTopItems is a min-heap, by rank, of the best items seen so far.
+type retrievalTopItems []retrievalScoredItem
+
+func (h retrievalTopItems) Len() int           { return len(h) }
+func (h retrievalTopItems) Less(i, j int) bool { return h[j].ranksAbove(h[i]) }
+func (h retrievalTopItems) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *retrievalTopItems) Push(x any) {
+	item, _ := x.(retrievalScoredItem)
+	*h = append(*h, item)
+}
+
+func (h *retrievalTopItems) Pop() any {
+	old := *h
+	item := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return item
+}
+
+// offer keeps item if it is among the best limit items seen so far.
+func (h *retrievalTopItems) offer(item retrievalScoredItem, limit int) {
+	if h.Len() < limit {
+		heap.Push(h, item)
+		return
+	}
+	if item.ranksAbove((*h)[0]) {
+		(*h)[0] = item
+		heap.Fix(h, 0)
+	}
+}
+
+// sorted returns the kept items, best first.
+func (h retrievalTopItems) sorted() []retrievalScoredItem {
+	sort.Slice(h, func(i, j int) bool { return h[i].ranksAbove(h[j]) })
+	return h
 }
 
 func newRetrievalSplitter(text string, config RetrievalSplitterConfig) (retrievalSplitter, error) {
