@@ -861,9 +861,10 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 		return nil, fmt.Errorf("only local JSON Pointer references are supported")
 	}
 	// A $ref is a URI fragment, so its JSON Pointer is percent-decoded first.
-	pointer, err := url.PathUnescape(strings.TrimPrefix(ref, "#/"))
-	if err != nil {
-		return nil, fmt.Errorf("reference is not a valid URI fragment: %w", err)
+	// A literal % that is not an encoding is resolved as written.
+	pointer := strings.TrimPrefix(ref, "#/")
+	if decoded, err := url.PathUnescape(pointer); err == nil {
+		pointer = decoded
 	}
 
 	var current any = context.root
