@@ -51,6 +51,9 @@ func TestJSONTextValidatesResponse(t *testing.T) {
 			if len(results) != 1 || (results[0].Outcome == "ok") != tt.ok {
 				t.Fatalf("results=%+v; want success=%t", results, tt.ok)
 			}
+			if tt.stop != sigma.StopReasonEndTurn && !strings.Contains(results[0].Error, "stop reason: "+string(tt.stop)) {
+				t.Fatalf("error = %q, want the stop reason", results[0].Error)
+			}
 		})
 	}
 }

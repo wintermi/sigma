@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/wintermi/sigma"
@@ -25,7 +26,9 @@ func jsonTextProbeCase(route routeSpec) probeCase {
 
 func validateJSONTextProbe(message sigma.AssistantMessage) error {
 	if message.StopReason != sigma.StopReasonEndTurn && message.StopReason != sigma.StopReasonStopSequence {
-		return errors.New("JSON text fallback did not complete normally")
+		// The stop reason tells a token cap apart from a content filter or a
+		// provider error.
+		return fmt.Errorf("JSON text fallback did not complete normally (stop reason: %s)", message.StopReason)
 	}
 	var compact bytes.Buffer
 	// Validate the exact probe answer, allowing whitespace but not prose,
