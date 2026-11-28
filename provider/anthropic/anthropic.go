@@ -298,14 +298,21 @@ func recordThreadAnswer(model sigma.Model, req sigma.Request, opts sigma.Options
 	if err != nil {
 		return
 	}
+	// The reply follows the messages that were sent. An empty reply converts
+	// to no message, so the thread then continues after the sent messages;
+	// placeholder results for trailing tool calls are not part of the prefix.
 	messages, _ := full["messages"].([]any)
-	last := -1
-	for index, message := range messages {
-		if object, ok := message.(map[string]any); ok && object["role"] == "assistant" {
-			last = index
+	sent, _ := thread.full["messages"].([]any)
+	prefix := len(sent)
+	if prefix > len(messages) {
+		return
+	}
+	if prefix < len(messages) {
+		if object, ok := messages[prefix].(map[string]any); ok && object["role"] == "assistant" {
+			prefix++
 		}
 	}
-	recordThreadReply(thread, settings, final.ResponseID(), messages[:last+1])
+	recordThreadReply(thread, settings, final.ResponseID(), messages[:prefix])
 }
 
 func (p *Provider) do(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options, credential sigma.Credential, claudeCode bool, payload map[string]any, beta string) (*http.Response, error) {
