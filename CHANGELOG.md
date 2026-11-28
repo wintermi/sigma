@@ -26,6 +26,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- OpenAI Codex WebSocket requests check a continuation without copying or re-encoding the conversation. Before sending each turn, the history was deep-copied and JSON-encoded several times, so the delay before the request grew with the length of the session.
 - `EmbedBatch` asks an `EmbeddingBatchConfig.Cache` for each input once. A batch split by input or byte limits, or by a retry, looked up every miss again at each level, doubling cache round-trips and repeating `cache_lookup` trace events. Each input is also hashed once for its cache key rather than at every level.
 - `StoredCredentialAuthResolver` without a `Registry`, and request methods called on a nil `*Client` (`Stream`, `Complete`, `Embed`, `EmbedBatch`, `GenerateImages`, `StreamImages`, and the deferred-response methods), read the default registry directly, as the package-level functions do. Each call copied the whole model catalog first, about 6,800 allocations per request.
 - `EmbedBatch` merges the results of split batches in one pass. Each group's results were appended to a fresh copy of everything gathered so far, so models that take one input per request, such as Amazon Titan Text Embeddings V2, Nova, and Vertex `gemini-embedding-001`, made work quadratic in the number of inputs.

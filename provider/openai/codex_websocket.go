@@ -25,6 +25,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -421,10 +422,13 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	}
 	final := parser.finalize(ctx)
 	if acquired.entry != nil && parser.responseID != "" {
-		acquired.entry.continuation = &codexWebSocketContinuation{
-			lastRequestBody:   fullBody,
-			lastResponseID:    parser.responseID,
-			lastResponseItems: codexResponsesAssistantInputItems(model, final, streamOptions.grammarToolInputProperties),
+		acquired.entry.continuation = nil
+		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, streamOptions.grammarToolInputProperties)); ok {
+			acquired.entry.continuation = &codexWebSocketContinuation{
+				lastRequestBody:   fullBody,
+				lastResponseID:    parser.responseID,
+				lastResponseItems: items,
+			}
 		}
 		keepConnection = true
 	}
@@ -722,14 +726,21 @@ func cachedCodexWebSocketRequestBody(entry *codexWebSocketSessionEntry, body map
 		entry.continuation = nil
 		return body
 	}
-	cached := cloneJSONMap(body)
+	// The input is replaced by the delta, so only the other fields are copied;
+	// copying the input first would copy the whole history every turn.
+	cached := make(map[string]any, len(body)+1)
+	for key, value := range body {
+		if key != "input" {
+			cached[key] = cloneJSONValue(value)
+		}
+	}
 	cached["previous_response_id"] = entry.continuation.lastResponseID
 	cached["input"] = delta
 	return cached
 }
 
 func codexWebSocketInputDelta(body map[string]any, continuation *codexWebSocketContinuation) ([]any, bool) {
-	if !jsonValuesEqual(codexRequestWithoutInput(body), codexRequestWithoutInput(continuation.lastRequestBody)) {
+	if !decodedJSONEqual(codexRequestWithoutInput(body), codexRequestWithoutInput(continuation.lastRequestBody)) {
 		return nil, false
 	}
 	current, ok := anySlice(body["input"])
@@ -745,17 +756,22 @@ func codexWebSocketInputDelta(body map[string]any, continuation *codexWebSocketC
 	if len(current) < len(baseline) {
 		return nil, false
 	}
-	if !jsonValuesEqual(current[:len(baseline)], baseline) {
+	if !decodedJSONEqual(current[:len(baseline)], baseline) {
 		return nil, false
 	}
 	return current[len(baseline):], true
 }
 
+// codexRequestWithoutInput returns the request fields that must match for a
+// continuation. It shares their values with body, as it is only compared.
 func codexRequestWithoutInput(body map[string]any) map[string]any {
-	copied := cloneJSONMap(body)
-	delete(copied, "input")
-	delete(copied, "previous_response_id")
-	return copied
+	fields := make(map[string]any, len(body))
+	for key, value := range body {
+		if key != "input" && key != "previous_response_id" {
+			fields[key] = value
+		}
+	}
+	return fields
 }
 
 func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantMessage, grammarToolInputProperties map[string]string) []any {
@@ -1475,8 +1491,49 @@ func lenAnySlice(value any) int {
 	return len(items)
 }
 
-func jsonValuesEqual(a any, b any) bool {
-	left, _ := json.Marshal(a)
-	right, _ := json.Marshal(b)
-	return bytes.Equal(left, right)
+// decodedJSONEqual compares values decoded from JSON, as request bodies and
+// decodedJSONItems are, without encoding them: continuation checks compare
+// the whole history on every turn.
+func decodedJSONEqual(a any, b any) bool {
+	switch a := a.(type) {
+	case map[string]any:
+		b, ok := b.(map[string]any)
+		if !ok || len(a) != len(b) {
+			return false
+		}
+		for key, value := range a {
+			other, ok := b[key]
+			if !ok || !decodedJSONEqual(value, other) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		b, ok := b.([]any)
+		if !ok || len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if !decodedJSONEqual(a[i], b[i]) {
+				return false
+			}
+		}
+		return true
+	default:
+		return reflect.DeepEqual(a, b)
+	}
+}
+
+// decodedJSONItems converts response items built in Go to their decoded JSON
+// form once, so continuation checks can compare them with decoded requests.
+func decodedJSONItems(items []any) ([]any, bool) {
+	data, err := json.Marshal(items)
+	if err != nil {
+		return nil, false
+	}
+	var decoded []any
+	if err := jsonutil.Decode(data, &decoded); err != nil {
+		return nil, false
+	}
+	return decoded, true
 }
