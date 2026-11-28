@@ -662,14 +662,15 @@ func conversationImageURL(block sigma.ContentBlock) (string, error) {
 	}
 }
 
+// textContent joins a message's text blocks, one per line.
 func textContent(blocks []sigma.ContentBlock) string {
-	var text strings.Builder
+	var texts []string
 	for _, block := range blocks {
 		if block.Type == sigma.ContentBlockText {
-			text.WriteString(providertext.Clean(block.Text))
+			texts = append(texts, providertext.Clean(block.Text))
 		}
 	}
-	return text.String()
+	return strings.Join(texts, "\n")
 }
 
 func toolArgumentsString(arguments any) (string, error) {
