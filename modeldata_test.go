@@ -944,7 +944,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		"iceman-free":                 {},
 		"kimi-k2.7-code":              {},
 		"kimi-k3":                     {},
-		"longcat-2.5-free":            {},
 		"mimo-v2.6-flash-free":        {},
 		"minimax-m2.5":                {},
 		"minimax-m2.7":                {},

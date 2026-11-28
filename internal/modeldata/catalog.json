@@ -17108,49 +17108,6 @@
       }
     },
     {
-      "id": "longcat-2.5-free",
-      "name": "LongCat 2.5 Free",
-      "provider": "opencode",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/openai/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "thinkingLevelMap": {
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high"
-      },
-      "unsupportedThinkingLevels": [
-        "xhigh",
-        "max"
-      ],
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 1000000,
-      "maxOutputTokens": 262144,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "longcat"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      }
-    },
-    {
       "id": "mistral-large-4",
       "name": "Mistral Large 4",
       "provider": "opencode",

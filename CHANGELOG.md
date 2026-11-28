@@ -21,7 +21,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Changed
 
-- The catalog drops OpenCode Go `longcat-2.0` and `longcat-2.5-free`, which OpenCode has retired: every request to them returns `410 ModelDeprecated`, naming `longcat-2.5` as the replacement. OpenCode Zen's `longcat-2.5-free` is unchanged.
+- The catalog drops OpenCode Go `longcat-2.0` and `longcat-2.5-free`, and OpenCode Zen `longcat-2.5-free`, which OpenCode has retired: every request to them returns `410 ModelDeprecated`, naming `longcat-2.5` as the replacement.
 - Amazon Bedrock caches shared-profile credentials selected by an explicit `AWS_PROFILE`, as it already did for the rest of the default credential chain, instead of reading and parsing the credentials and config files on every request. The cache is keyed by the files' modification times and sizes, so keys rewritten by tools such as aws-vault apply on the next request. The default profile was cached for up to 15 minutes regardless of file changes and now follows the same rule.
 - `docs/typescript-concepts.md` is replaced by [docs/concepts.md](docs/concepts.md), a Go-only core concepts guide covering models, providers, requests, streaming, tools, images, reasoning, errors, and persistence. It also corrects the list of image generation adapters and the thinking budget example. Links to the old path no longer resolve.
 - `docs/source-capability-map.md` is renamed to [docs/capability-map.md](docs/capability-map.md), and the README documentation index now links it. Links to the old path no longer resolve.
