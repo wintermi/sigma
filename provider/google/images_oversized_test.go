@@ -51,3 +51,27 @@ func TestImagesRejectOversizedSuccessBody(t *testing.T) {
 		t.Fatalf("stop reason = %q, want error", result.StopReason)
 	}
 }
+
+// Vertex image responses over the limit must fail with the same typed error.
+// Before the fix the body was cut at the limit and failed to decode with a
+// misleading JSON error instead.
+func TestVertexImagesRejectOversizedSuccessBody(t *testing.T) {
+	t.Parallel()
+
+	model := sigma.ImageModel{ID: "imagen-4.0-generate-001", Provider: sigma.ProviderGoogleVertex, API: sigma.ImageAPIGoogleVertexImages}
+	opts := sigma.Options{
+		HTTPClient: &http.Client{Transport: oversizedImageTransport{}},
+		AuthResolver: sigma.AuthResolverFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
+			return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: "synthetic"}, nil
+		}),
+	}
+	provider := NewVertexImagesProvider(WithVertexConfig(VertexConfig{ProjectID: "fixture-project", Location: "global"}))
+	result, err := provider.Generate(context.Background(), model, sigma.ImageRequest{Prompt: "image"}, opts)
+	var providerErr *sigma.ProviderError
+	if !errors.As(err, &providerErr) || providerErr.StatusCode != http.StatusOK || !strings.Contains(err.Error(), "64 MiB") {
+		t.Fatalf("error = %v, want a typed 64 MiB overflow provider error", err)
+	}
+	if result.StopReason != sigma.StopReasonError {
+		t.Fatalf("stop reason = %q, want error", result.StopReason)
+	}
+}

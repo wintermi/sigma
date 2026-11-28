@@ -73,7 +73,7 @@ func (p *VertexImagesProvider) Generate(ctx context.Context, model sigma.ImageMo
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGoogleImagesResponseBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGoogleImagesResponseBytes+1))
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
@@ -82,6 +82,9 @@ func (p *VertexImagesProvider) Generate(ctx context.Context, model sigma.ImageMo
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, vertexImagesProviderError(resp, model, body, nil)
+	}
+	if len(body) > maxGoogleImagesResponseBytes {
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, vertexImagesProviderError(resp, model, nil, errGoogleImagesResponseTooLarge)
 	}
 	if googleImagenModel(model.ID) {
 		return decodeGoogleImagenResponse(body, model)
