@@ -255,21 +255,33 @@ type partialBlock struct {
 	hasContent bool
 }
 
-// accumulatedText appends delta-only events without re-copying the block.
+// accumulatedText holds a block's text without re-copying it per event.
+// Parsers that send the full text with each delta replace it by reference;
+// delta-only events append to a builder, copied from a replaced text once.
 type accumulatedText struct {
 	builder strings.Builder
+	// replaced holds text set by reference while replacing is true.
+	replaced  string
+	replacing bool
 }
 
 func (t *accumulatedText) set(text string) {
 	t.builder.Reset()
-	t.builder.WriteString(text)
+	t.replaced, t.replacing = text, true
 }
 
 func (t *accumulatedText) append(delta string) {
+	if t.replacing {
+		t.builder.WriteString(t.replaced)
+		t.replaced, t.replacing = "", false
+	}
 	t.builder.WriteString(delta)
 }
 
 func (t *accumulatedText) String() string {
+	if t.replacing {
+		return t.replaced
+	}
 	return t.builder.String()
 }
 
