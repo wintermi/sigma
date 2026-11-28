@@ -110,6 +110,15 @@ func detectedMessagesCompat(provider sigma.ProviderID, baseURL string) messagesC
 			supportsDisabledThinking: true,
 			thinkingFormat:           sigma.AnthropicThinkingBudget,
 		}
+	case provider == sigma.ProviderCloudflareAIGateway:
+		// The gateway forwards session affinity so a session's cached prompt
+		// stays on one upstream route.
+		return messagesCompat{
+			sessionAffinityHeaders:   true,
+			supportsTemperature:      true,
+			supportsDisabledThinking: true,
+			thinkingFormat:           sigma.AnthropicThinkingBudget,
+		}
 	default:
 		return messagesCompat{
 			supportsTemperature:      true,
