@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/wintermi/sigma"
@@ -218,7 +219,20 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		// known providers keep their explicit per-branch settings.
 		compat.supportsStreamingUsage = true
 	}
+	if slices.Contains(strictToolProviders, provider) {
+		compat.supportsStrictTools = true
+	}
 	return compat
+}
+
+// strictToolProviders accept strict function tools, sent for tools marked
+// strict, on Chat Completions.
+var strictToolProviders = []sigma.ProviderID{
+	sigma.ProviderDeepSeek, sigma.ProviderGroq, sigma.ProviderHuggingFace,
+	sigma.ProviderZAI, sigma.ProviderZAICodingCN, sigma.ProviderAntLing,
+	sigma.ProviderCloudflareWorkersAI,
+	sigma.ProviderXiaomi, sigma.ProviderXiaomiTokenPlanCN, sigma.ProviderXiaomiTokenPlanAMS, sigma.ProviderXiaomiTokenPlanSGP,
+	sigma.ProviderQwenTokenPlan, sigma.ProviderQwenTokenPlanIndividual, sigma.ProviderQwenTokenPlanCN, sigma.ProviderQwenTokenPlanIndividualCN,
 }
 
 func conservativeCompletionsCompat() completionsCompat {
