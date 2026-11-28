@@ -31,25 +31,25 @@ type ProviderOption = openai.ProviderOption
 
 // NewProvider constructs a Xiaomi API-billing provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewTokenPlanCNProvider constructs a Xiaomi Token Plan CN provider.
 func NewTokenPlanCNProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultTokenPlanCNBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultTokenPlanCNBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewTokenPlanAMSProvider constructs a Xiaomi Token Plan AMS provider.
 func NewTokenPlanAMSProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultTokenPlanAMSBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultTokenPlanAMSBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewTokenPlanSGPProvider constructs a Xiaomi Token Plan SGP provider.
 func NewTokenPlanSGPProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultTokenPlanSGPBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultTokenPlanSGPBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 

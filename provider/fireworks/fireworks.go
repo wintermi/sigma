@@ -29,13 +29,13 @@ type AnthropicProviderOption = anthropic.ProviderOption
 
 // NewProvider constructs a Fireworks AI provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewAnthropicProvider constructs a Fireworks AI Anthropic-compatible provider.
 func NewAnthropicProvider(opts ...AnthropicProviderOption) *AnthropicProvider {
-	providerOpts := append([]AnthropicProviderOption{anthropic.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]AnthropicProviderOption{anthropic.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 

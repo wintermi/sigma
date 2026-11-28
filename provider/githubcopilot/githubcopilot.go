@@ -35,19 +35,19 @@ type AnthropicProviderOption = anthropic.ProviderOption
 
 // NewProvider constructs a GitHub Copilot Chat Completions provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewResponsesProvider constructs a GitHub Copilot Responses provider.
 func NewResponsesProvider(opts ...ProviderOption) *ResponsesProvider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewResponsesProvider(providerOpts...)
 }
 
 // NewAnthropicProvider constructs a GitHub Copilot Anthropic-compatible provider.
 func NewAnthropicProvider(opts ...AnthropicProviderOption) *AnthropicProvider {
-	providerOpts := append([]AnthropicProviderOption{anthropic.WithBaseURL(defaultAnthropicBaseURL)}, opts...)
+	providerOpts := append([]AnthropicProviderOption{anthropic.WithDefaultBaseURL(defaultAnthropicBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 

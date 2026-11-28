@@ -27,8 +27,11 @@ const DefaultBaseURL = "https://api.openai.com/v1"
 // Provider adapts OpenAI Chat Completions-compatible HTTP APIs to sigma.
 type Provider struct {
 	baseURL string
-	client  *http.Client
-	headers map[string]string
+	// baseURLConfigured records a base URL set with WithBaseURL, which
+	// replaces the base URL in built-in model metadata.
+	baseURLConfigured bool
+	client            *http.Client
+	headers           map[string]string
 }
 
 // ProviderOption configures a Provider.
@@ -46,10 +49,23 @@ func NewProvider(opts ...ProviderOption) *Provider {
 }
 
 // WithBaseURL configures the provider base URL, for example an httptest server
-// URL ending in /v1 or a local OpenAI-compatible endpoint.
+// URL ending in /v1, a local OpenAI-compatible endpoint, or a proxy. It replaces
+// the base URL in built-in model metadata; a custom model's own base URL and a
+// request's base_url provider option still take precedence.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
 		provider.baseURL = strings.TrimRight(baseURL, "/")
+		provider.baseURLConfigured = true
+	}
+}
+
+// WithDefaultBaseURL configures the base URL for models whose metadata names
+// none. Provider packages use it for their default endpoint; use WithBaseURL
+// to send every model's requests to another URL.
+func WithDefaultBaseURL(baseURL string) ProviderOption {
+	return func(provider *Provider) {
+		provider.baseURL = strings.TrimRight(baseURL, "/")
+		provider.baseURLConfigured = false
 	}
 }
 
@@ -286,7 +302,7 @@ func (p *Provider) endpoint(model sigma.Model, opts sigma.Options) (string, erro
 }
 
 func (p *Provider) baseURLForModel(model sigma.Model, opts sigma.Options) string {
-	baseURL := openAICompatibleBaseURL(model, p.defaultBaseURL())
+	baseURL := openAICompatibleBaseURL(model, p.defaultBaseURL(), p.baseURLConfigured)
 	options := providerOptions(opts, model.Provider)
 	if value, ok := stringOption(options, providerOptionBaseURL); ok {
 		baseURL = value

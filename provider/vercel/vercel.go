@@ -25,7 +25,7 @@ type MessagesCompat = anthropic.MessagesCompat
 
 // NewProvider constructs a Vercel AI Gateway provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{anthropic.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{anthropic.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 

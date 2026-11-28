@@ -43,7 +43,7 @@ func NewCodingProvider(opts ...ProviderOption) *CodingProvider {
 
 func newProvider(opts ...ProviderOption) *anthropic.Provider {
 	providerOpts := append([]ProviderOption{
-		anthropic.WithBaseURL(DefaultCodingBaseURL),
+		anthropic.WithDefaultBaseURL(DefaultCodingBaseURL),
 		anthropic.WithHeader("User-Agent", DefaultUserAgent),
 	}, opts...)
 	return anthropic.NewProvider(providerOpts...)

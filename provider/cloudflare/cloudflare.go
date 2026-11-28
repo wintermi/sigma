@@ -45,25 +45,25 @@ type AnthropicProviderOption = anthropic.ProviderOption
 
 // NewAIGatewayProvider constructs a Cloudflare AI Gateway Chat Completions provider.
 func NewAIGatewayProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultAIGatewayOpenAIBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultAIGatewayOpenAIBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewWorkersAIProvider constructs a Cloudflare Workers AI Chat Completions provider.
 func NewWorkersAIProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultWorkersAIBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultWorkersAIBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewAIGatewayResponsesProvider constructs a Cloudflare AI Gateway Responses provider.
 func NewAIGatewayResponsesProvider(opts ...ProviderOption) *ResponsesProvider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultAIGatewayOpenAIBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultAIGatewayOpenAIBaseURL)}, opts...)
 	return openai.NewResponsesProvider(providerOpts...)
 }
 
 // NewAIGatewayAnthropicProvider constructs a Cloudflare AI Gateway Anthropic-compatible provider.
 func NewAIGatewayAnthropicProvider(opts ...AnthropicProviderOption) *AnthropicProvider {
-	providerOpts := append([]AnthropicProviderOption{anthropic.WithBaseURL(DefaultAIGatewayAnthropicBaseURL)}, opts...)
+	providerOpts := append([]AnthropicProviderOption{anthropic.WithDefaultBaseURL(DefaultAIGatewayAnthropicBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 

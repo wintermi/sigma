@@ -27,13 +27,13 @@ type ProviderOption = openai.ProviderOption
 
 // NewProvider constructs a Moonshot AI provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewCNProvider constructs a Moonshot AI CN provider.
 func NewCNProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultCNBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultCNBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 

@@ -31,7 +31,7 @@ type ProviderOption = openai.ProviderOption
 
 // NewProvider constructs a Qwen Token Plan international provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
@@ -42,7 +42,7 @@ func NewIndividualProvider(opts ...ProviderOption) *Provider {
 
 // NewCNProvider constructs a Qwen Token Plan China provider.
 func NewCNProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultCNBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultCNBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 

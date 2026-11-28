@@ -266,11 +266,14 @@ func isLocalHost(host string) bool {
 	}
 }
 
-func openAICompatibleBaseURL(model sigma.Model, fallback string) string {
-	baseURL := fallback
+// openAICompatibleBaseURL returns a custom model's own base URL, else the
+// built-in metadata base URL unless the provider's was configured, else the
+// provider's.
+func openAICompatibleBaseURL(model sigma.Model, providerBaseURL string, configured bool) string {
+	baseURL := providerBaseURL
 	if value, ok := model.ProviderMetadata[sigma.MetadataOpenAICompatibleBaseURL].(string); ok && strings.TrimSpace(value) != "" {
 		baseURL = value
-	} else if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" {
+	} else if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" && !configured {
 		baseURL = value
 	}
 	return strings.TrimRight(baseURL, "/")

@@ -72,7 +72,10 @@ func TestCompleteUsesModelBaseURLAndHeaders(t *testing.T) {
 		t,
 		providerID,
 		model,
-		"https://provider-base.invalid",
+		"",
+		// A provider default gives way to the model's base URL; a base URL set
+		// with WithBaseURL would replace it.
+		google.WithDefaultBaseURL("https://provider-base.invalid"),
 		google.WithHeader("X-Shared", "provider"),
 	)
 

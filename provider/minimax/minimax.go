@@ -30,13 +30,13 @@ type MessagesCompat = anthropic.MessagesCompat
 
 // NewProvider constructs a MiniMax provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{anthropic.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{anthropic.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 
 // NewCNProvider constructs a MiniMax CN provider.
 func NewCNProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{anthropic.WithBaseURL(DefaultCNBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{anthropic.WithDefaultBaseURL(DefaultCNBaseURL)}, opts...)
 	return anthropic.NewProvider(providerOpts...)
 }
 

@@ -42,8 +42,11 @@ type Provider struct {
 
 type providerConfig struct {
 	baseURL string
-	client  *http.Client
-	headers map[string]string
+	// baseURLConfigured records a base URL set with WithBaseURL, which
+	// replaces the protocol endpoints in built-in model metadata.
+	baseURLConfigured bool
+	client            *http.Client
+	headers           map[string]string
 }
 
 // ProviderOption configures an OpenCode provider.
@@ -69,10 +72,23 @@ func NewProvider(opts ...ProviderOption) *Provider {
 	}
 }
 
-// WithBaseURL configures the OpenCode route base URL.
+// WithBaseURL configures the OpenCode route base URL. It replaces the protocol
+// endpoints in built-in model metadata: a URL in OpenCode's /inference layout
+// derives each protocol's endpoint, and any other URL, such as a proxy, is used
+// for every protocol.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(cfg *providerConfig) {
 		cfg.baseURL = strings.TrimRight(baseURL, "/")
+		cfg.baseURLConfigured = true
+	}
+}
+
+// withDefaultBaseURL sets the base URL for models whose metadata names no
+// endpoint, keeping built-in models on their catalog endpoints.
+func withDefaultBaseURL(baseURL string) ProviderOption {
+	return func(cfg *providerConfig) {
+		cfg.baseURL = baseURL
+		cfg.baseURLConfigured = false
 	}
 }
 
@@ -97,12 +113,12 @@ func WithHeaders(headers map[string]string) ProviderOption {
 
 // RegisterZen registers the OpenCode Zen provider.
 func RegisterZen(registry *sigma.Registry, opts ...ProviderOption) error {
-	return Register(registry, sigma.ProviderOpenCode, append([]ProviderOption{WithBaseURL(ZenBaseURL)}, opts...)...)
+	return Register(registry, sigma.ProviderOpenCode, append([]ProviderOption{withDefaultBaseURL(ZenBaseURL)}, opts...)...)
 }
 
 // RegisterGo registers the OpenCode Go provider.
 func RegisterGo(registry *sigma.Registry, opts ...ProviderOption) error {
-	return Register(registry, sigma.ProviderOpenCodeGo, append([]ProviderOption{WithBaseURL(GoBaseURL)}, opts...)...)
+	return Register(registry, sigma.ProviderOpenCodeGo, append([]ProviderOption{withDefaultBaseURL(GoBaseURL)}, opts...)...)
 }
 
 // RegisterDefault registers both OpenCode Zen and OpenCode Go providers.
@@ -125,7 +141,7 @@ func Register(registry *sigma.Registry, providerID sigma.ProviderID, opts ...Pro
 func RegisterZenDefault(opts ...ProviderOption) error {
 	return sigma.RegisterDefaultTextProvider(
 		sigma.ProviderOpenCode,
-		NewProvider(append([]ProviderOption{WithBaseURL(ZenBaseURL)}, opts...)...),
+		NewProvider(append([]ProviderOption{withDefaultBaseURL(ZenBaseURL)}, opts...)...),
 	)
 }
 
@@ -133,7 +149,7 @@ func RegisterZenDefault(opts ...ProviderOption) error {
 func RegisterGoDefault(opts ...ProviderOption) error {
 	return sigma.RegisterDefaultTextProvider(
 		sigma.ProviderOpenCodeGo,
-		NewProvider(append([]ProviderOption{WithBaseURL(GoBaseURL)}, opts...)...),
+		NewProvider(append([]ProviderOption{withDefaultBaseURL(GoBaseURL)}, opts...)...),
 	)
 }
 
@@ -225,7 +241,10 @@ func OpenCodeAPI(model sigma.Model) sigma.API {
 }
 
 func openAIOptions(cfg providerConfig) []openai.ProviderOption {
-	opts := []openai.ProviderOption{openai.WithBaseURL(cfg.baseURL)}
+	opts := []openai.ProviderOption{openai.WithDefaultBaseURL(cfg.baseURL)}
+	if cfg.baseURLConfigured {
+		opts[0] = openai.WithBaseURL(cfg.baseURL)
+	}
 	if cfg.client != nil {
 		opts = append(opts, openai.WithHTTPClient(cfg.client))
 	}
@@ -247,7 +266,11 @@ func protocolBaseURL(baseURL string, route string) string {
 }
 
 func anthropicOptions(cfg providerConfig) []anthropic.ProviderOption {
-	opts := []anthropic.ProviderOption{anthropic.WithBaseURL(protocolBaseURL(cfg.baseURL, "/anthropic/v1"))}
+	baseURL := protocolBaseURL(cfg.baseURL, "/anthropic/v1")
+	opts := []anthropic.ProviderOption{anthropic.WithDefaultBaseURL(baseURL)}
+	if cfg.baseURLConfigured {
+		opts[0] = anthropic.WithBaseURL(baseURL)
+	}
 	if cfg.client != nil {
 		opts = append(opts, anthropic.WithHTTPClient(cfg.client))
 	}
@@ -258,7 +281,11 @@ func anthropicOptions(cfg providerConfig) []anthropic.ProviderOption {
 }
 
 func googleOptions(cfg providerConfig) []google.ProviderOption {
-	opts := []google.ProviderOption{google.WithBaseURL(protocolBaseURL(cfg.baseURL, "/google/v1beta"))}
+	baseURL := protocolBaseURL(cfg.baseURL, "/google/v1beta")
+	opts := []google.ProviderOption{google.WithDefaultBaseURL(baseURL)}
+	if cfg.baseURLConfigured {
+		opts[0] = google.WithBaseURL(baseURL)
+	}
 	if cfg.client != nil {
 		opts = append(opts, google.WithHTTPClient(cfg.client))
 	}

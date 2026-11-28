@@ -33,13 +33,13 @@ type EmbeddingsProvider struct {
 
 // NewProvider constructs an NVIDIA NIM text provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewEmbeddingsProvider constructs an NVIDIA NIM embeddings provider.
 func NewEmbeddingsProvider(opts ...ProviderOption) *EmbeddingsProvider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return &EmbeddingsProvider{base: openai.NewEmbeddingsProvider(providerOpts...)}
 }
 

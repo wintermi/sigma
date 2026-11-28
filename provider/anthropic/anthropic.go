@@ -45,9 +45,12 @@ const (
 // Provider adapts Anthropic Messages-compatible HTTP APIs to sigma.
 type Provider struct {
 	baseURL string
-	client  *http.Client
-	headers map[string]string
-	compat  *MessagesCompat
+	// baseURLConfigured records a base URL set with WithBaseURL, which
+	// replaces the base URL in built-in model metadata.
+	baseURLConfigured bool
+	client            *http.Client
+	headers           map[string]string
+	compat            *MessagesCompat
 }
 
 // ProviderOption configures a Provider.
@@ -65,10 +68,23 @@ func NewProvider(opts ...ProviderOption) *Provider {
 }
 
 // WithBaseURL configures the provider base URL, for example an httptest server
-// URL ending in /v1 or an Anthropic-compatible endpoint.
+// URL ending in /v1, an Anthropic-compatible endpoint, or a proxy. It replaces
+// the base URL in built-in model metadata; a request's base_url provider option
+// still takes precedence.
 func WithBaseURL(baseURL string) ProviderOption {
 	return func(provider *Provider) {
 		provider.baseURL = strings.TrimRight(baseURL, "/")
+		provider.baseURLConfigured = true
+	}
+}
+
+// WithDefaultBaseURL configures the base URL for models whose metadata names
+// none. Provider packages use it for their default endpoint; use WithBaseURL
+// to send every model's requests to another URL.
+func WithDefaultBaseURL(baseURL string) ProviderOption {
+	return func(provider *Provider) {
+		provider.baseURL = strings.TrimRight(baseURL, "/")
+		provider.baseURLConfigured = false
 	}
 }
 
@@ -432,7 +448,7 @@ func (p *Provider) endpoint(model sigma.Model, opts sigma.Options) (string, erro
 
 func (p *Provider) baseURLForModel(model sigma.Model, opts sigma.Options) string {
 	baseURL := p.baseURLForProvider(model.Provider, opts)
-	if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" {
+	if value, ok := model.ProviderMetadata["baseURL"].(string); ok && strings.TrimSpace(value) != "" && !p.baseURLConfigured {
 		baseURL = value
 	}
 	options := providerOptions(opts, model.Provider)

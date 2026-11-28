@@ -28,7 +28,7 @@ func TestGPTOSSCompletionsRoutesSendReasoningEffort(t *testing.T) {
 			continue
 		}
 		found++
-		compat := openAICompletionsCompat(model, openAICompatibleBaseURL(model, DefaultBaseURL))
+		compat := openAICompletionsCompat(model, openAICompatibleBaseURL(model, DefaultBaseURL, false))
 		payload, err := chatCompletionsPayload(model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
 			sigma.Options{ReasoningLevel: sigma.ThinkingLevelHigh}, compat)
 		if err != nil {

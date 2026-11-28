@@ -718,7 +718,9 @@ func TestCompleteUsesModelBaseURLAndHeaders(t *testing.T) {
 			"X-Model":       "model",
 		},
 	}
-	client := anthropicTestClient(t, providerID, model, "https://provider-base.invalid")
+	// A provider default gives way to the model's base URL; a base URL set with
+	// WithBaseURL would replace it.
+	client := anthropicTestClient(t, providerID, model, "", anthropic.WithDefaultBaseURL("https://provider-base.invalid"))
 
 	if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
 		t.Fatalf("Complete returned error: %v", err)

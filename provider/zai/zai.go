@@ -27,13 +27,13 @@ type ProviderOption = openai.ProviderOption
 
 // NewProvider constructs a Z.ai provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewCodingCNProvider constructs a Z.ai Coding Plan China provider.
 func NewCodingCNProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultCodingCNBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultCodingCNBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 

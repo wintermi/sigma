@@ -26,6 +26,13 @@ are not automatically imported for you; import and register the providers your
 application uses. Use `sigma.NewRegistry` for tests, local endpoints, and
 applications that need explicit provider control.
 
+Built-in models carry their provider's endpoint. A provider package's
+`WithBaseURL`, such as `deepseek.WithBaseURL` or `opencode.WithBaseURL`, replaces
+that endpoint for every model the provider serves, so a proxy or gateway
+receives built-in models' requests and their credentials. A custom
+`OpenAICompatibleModel`'s own `BaseURL` and a request's `base_url` provider
+option still take precedence.
+
 ## Request Flow
 
 ```text

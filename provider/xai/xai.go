@@ -25,13 +25,13 @@ type ResponsesProvider = openai.ResponsesProvider
 
 // NewProvider constructs an xAI provider.
 func NewProvider(opts ...ProviderOption) *Provider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewProvider(providerOpts...)
 }
 
 // NewResponsesProvider constructs an xAI Responses provider.
 func NewResponsesProvider(opts ...ProviderOption) *ResponsesProvider {
-	providerOpts := append([]ProviderOption{openai.WithBaseURL(DefaultBaseURL)}, opts...)
+	providerOpts := append([]ProviderOption{openai.WithDefaultBaseURL(DefaultBaseURL)}, opts...)
 	return openai.NewResponsesProvider(providerOpts...)
 }
 
