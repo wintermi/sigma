@@ -152,7 +152,7 @@ type completionCustomToolCall struct {
 	closed bool
 }
 
-func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, supportsFinishReason bool) (sigma.AssistantMessage, error) {
+func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, supportsFinishReason, flagsEmptyFailedNativeStops bool) (sigma.AssistantMessage, error) {
 	parser := completionStreamParser{
 		writer:          writer,
 		model:           model,
@@ -184,7 +184,7 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		return parser.finalize(ctx), nativeFinishReasonError(model, parser.rawFinishReason, parser.nativeReason)
 	}
 	final := parser.finalize(ctx)
-	if emptyStopWithFailedNativeReason(final, parser.nativeReason) {
+	if flagsEmptyFailedNativeStops && emptyStopWithFailedNativeReason(final, parser.nativeReason) {
 		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
 			Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
 		})

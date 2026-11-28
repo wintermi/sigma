@@ -66,7 +66,7 @@ func TestStreamingToolCallIdentityAcrossDeltas(t *testing.T) {
 			}
 			wire.WriteString("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n")
 			wire.WriteString("data: [DONE]\n\n")
-			final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenAI, ID: "test"}, nil, true)
+			final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenAI, ID: "test"}, nil, true, false)
 			writer.Close()
 			<-done
 			if err != nil {

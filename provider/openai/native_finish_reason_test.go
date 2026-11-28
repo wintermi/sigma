@@ -15,6 +15,11 @@ import (
 
 func parseOpenRouterTestStream(t *testing.T, frames ...string) (sigma.AssistantMessage, error) {
 	t.Helper()
+	return parseNativeReasonTestStream(t, true, frames...)
+}
+
+func parseNativeReasonTestStream(t *testing.T, flagsEmptyFailedNativeStops bool, frames ...string) (sigma.AssistantMessage, error) {
+	t.Helper()
 
 	ctx := context.Background()
 	stream, writer := sigma.NewStream(ctx)
@@ -28,7 +33,7 @@ func parseOpenRouterTestStream(t *testing.T, frames ...string) (sigma.AssistantM
 	for _, frame := range frames {
 		wire.WriteString("data: " + frame + "\n\n")
 	}
-	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, nil, true)
+	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, nil, true, flagsEmptyFailedNativeStops)
 	writer.Close()
 	<-done
 	return final, err
@@ -95,6 +100,33 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 				t.Fatalf("empty stop error is not retryable: %v", err)
 			}
 		})
+	}
+}
+
+// The clean-stop allowlist is OpenRouter's; other providers that send
+// native_finish_reason keep an empty turn as a successful stop.
+func TestCompletionsStreamFlagsEmptyFailedNativeStopsOnlyForOpenRouter(t *testing.T) {
+	t.Parallel()
+
+	frames := []string{
+		`{"choices":[{"delta":{"reasoning":"Let me think."}}]}`,
+		`{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"MALFORMED_RESPONSE"}]}`,
+	}
+	if _, err := parseNativeReasonTestStream(t, false, frames...); err != nil {
+		t.Fatalf("parseCompletionsStream returned error without the OpenRouter check: %v", err)
+	}
+	for _, tt := range []struct {
+		model   sigma.Model
+		baseURL string
+		want    bool
+	}{
+		{model: sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, want: true},
+		{model: sigma.Model{Provider: "custom", ID: "google/gemini-test"}, baseURL: "https://openrouter.ai/api/v1", want: true},
+		{model: sigma.Model{Provider: sigma.ProviderOpenAI, ID: "gpt-test"}, baseURL: "https://api.openai.com/v1"},
+	} {
+		if got := openAICompletionsCompat(tt.model, tt.baseURL).flagsEmptyFailedNativeStops; got != tt.want {
+			t.Errorf("%s at %q: flagsEmptyFailedNativeStops = %v, want %v", tt.model.Provider, tt.baseURL, got, tt.want)
+		}
 	}
 }
 

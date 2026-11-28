@@ -205,7 +205,7 @@ func (p *VertexProvider) run(ctx context.Context, writer sigma.StreamWriter, mod
 		_ = writer.Error(ctx, err, final)
 		return
 	}
-	final, err = parseCompletionsStream(ctx, body, writer, model, grammarTools, compat.supportsFinishReason)
+	final, err = parseCompletionsStream(ctx, body, writer, model, grammarTools, compat.supportsFinishReason, compat.flagsEmptyFailedNativeStops)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			final.StopReason = sigma.StopReasonAborted
