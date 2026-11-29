@@ -6,6 +6,7 @@
 package sigma_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/wintermi/sigma"
@@ -74,8 +75,17 @@ func TestClassifyErrorDoesNotTreatOtherContextLimitsAsOverflow(t *testing.T) {
 			t.Errorf("%q classified as context overflow", message)
 		}
 	}
-	litellm := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", 400, "", 0, []byte(`{"error":{"message":"ContextWindowExceededError: context window exceeded"}}`), sigma.ErrProviderResponse)
-	if got, want := sigma.ClassifyError(litellm).Class, sigma.ErrorClassContextOverflow; got != want {
-		t.Errorf("LiteLLM context window error classified as %q, want %q", got, want)
+	for _, message := range []string{
+		"ContextWindowExceededError: context window exceeded",
+		// Anthropic's overflow error.
+		"input length and `max_tokens` exceed context limit: 197000 + 21333 > 200000, decrease input length or `max_tokens` and try again",
+		"context_window_exceeded",
+		"context-window-exceeded",
+	} {
+		body, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": "invalid_request_error", "message": message}})
+		err := sigma.NewProviderError(sigma.ProviderAnthropic, sigma.APIAnthropicMessages, "model", 400, "", 0, body, sigma.ErrProviderResponse)
+		if got, want := sigma.ClassifyError(err).Class, sigma.ErrorClassContextOverflow; got != want {
+			t.Errorf("%q classified as %q, want %q", message, got, want)
+		}
 	}
 }

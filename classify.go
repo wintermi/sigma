@@ -583,11 +583,11 @@ func messageIndicatesContextOverflow(message string) bool {
 		strings.Contains(message, "exceeded model token limit") ||
 		strings.Contains(message, "tokenizer") && strings.Contains(message, "eof") ||
 		strings.Contains(message, "tokenizer") && strings.Contains(message, "too large") ||
-		// The context window, length, or size, not any limit near the word
-		// context ("context_management ... exceeds maximum").
-		strings.Contains(message, "context window") && strings.Contains(message, "exceed") ||
-		strings.Contains(message, "context length") && (strings.Contains(message, "exceed") || strings.Contains(message, "longer than") || strings.Contains(message, "greater than")) ||
-		strings.Contains(message, "context size") && strings.Contains(message, "exceed") ||
+		// The context window, length, size, or limit, not any limit near the
+		// word context ("context_management ... exceeds maximum"). Anthropic
+		// reports "input length and max_tokens exceed context limit".
+		(containsContextPhrase(message, "window") || containsContextPhrase(message, "size") || containsContextPhrase(message, "limit")) && strings.Contains(message, "exceed") ||
+		containsContextPhrase(message, "length") && (strings.Contains(message, "exceed") || strings.Contains(message, "longer than") || strings.Contains(message, "greater than")) ||
 		strings.Contains(message, "prompt is too long") ||
 		strings.Contains(message, "prompt too long") ||
 		strings.Contains(message, "prompt exceeds max length") ||
@@ -599,6 +599,17 @@ func messageIndicatesContextOverflow(message string) bool {
 		strings.Contains(message, "prompt token count") && strings.Contains(message, "exceeds the limit") ||
 		strings.Contains(message, "too large for model with") && strings.Contains(message, "maximum context length") ||
 		strings.Contains(message, "reduce the length of the messages")
+}
+
+// containsContextPhrase reports "context" followed by noun, joined by a
+// space, underscore, or hyphen ("context window", "context_window").
+func containsContextPhrase(message string, noun string) bool {
+	for _, separator := range []string{" ", "_", "-"} {
+		if strings.Contains(message, "context"+separator+noun) {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizedErrorText(value string) string {
