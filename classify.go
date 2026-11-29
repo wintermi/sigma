@@ -595,8 +595,8 @@ func messageIndicatesContextOverflow(message string) bool {
 		// The context window, length, size, or limit, not any limit near the
 		// word context ("context_management ... exceeds maximum"). Anthropic
 		// reports "input length and max_tokens exceed context limit".
-		(containsContextPhrase(message, "window") || containsContextPhrase(message, "size") || containsContextPhrase(message, "limit")) && strings.Contains(message, "exceed") ||
-		containsContextPhrase(message, "length") && (strings.Contains(message, "exceed") || strings.Contains(message, "longer than") || strings.Contains(message, "greater than")) ||
+		(containsContextPhrase(message, "window") || containsContextPhrase(message, "length") || containsContextPhrase(message, "size") || containsContextPhrase(message, "limit")) &&
+			(strings.Contains(message, "exceed") || strings.Contains(message, "greater than") || strings.Contains(message, "longer than") || strings.Contains(message, "larger than")) ||
 		strings.Contains(message, "prompt is too long") ||
 		strings.Contains(message, "prompt too long") ||
 		strings.Contains(message, "prompt exceeds max length") ||

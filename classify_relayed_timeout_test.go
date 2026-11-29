@@ -93,6 +93,9 @@ func TestClassifyErrorDoesNotTreatOtherContextLimitsAsOverflow(t *testing.T) {
 		"input length and `max_tokens` exceed context limit: 197000 + 21333 > 200000, decrease input length or `max_tokens` and try again",
 		"context_window_exceeded",
 		"context-window-exceeded",
+		"the number of tokens in the prompt (9000) is greater than the context size (8192)",
+		"prompt (9000 tokens) is longer than the context window (8192 tokens)",
+		"request is larger than the context limit",
 	} {
 		body, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": "invalid_request_error", "message": message}})
 		err := sigma.NewProviderError(sigma.ProviderAnthropic, sigma.APIAnthropicMessages, "model", 400, "", 0, body, sigma.ErrProviderResponse)
