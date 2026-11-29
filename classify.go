@@ -530,16 +530,19 @@ func messageIndicatesTransient(message string) bool {
 }
 
 // messageIndicatesRelayedTimeout reports a timeout or terminated connection a
-// gateway relays as bare text. The words are also common in validation
-// messages ("timeout must be a positive integer"), so they are only trusted
-// for errors that carry no HTTP status, only as whole words, and not in
-// wording that reports an invalid value.
+// gateway relays as bare text. The words alone also appear in settings,
+// validation, and policy messages ("timeout must be at most 600s", "response
+// terminated by content policy"), so only relayed phrasings count, or a
+// message that is nothing but "terminated" after the adapter's prefix.
 func messageIndicatesRelayedTimeout(message string) bool {
 	if strings.Contains(message, "invalid") {
 		return false
 	}
-	return containsStandaloneToken(message, "timeout", isIdentifierByte) ||
-		containsStandaloneToken(message, "terminated", isIdentifierByte)
+	return strings.Contains(message, "request timeout") ||
+		strings.Contains(message, "upstream timeout") ||
+		strings.Contains(message, "timeout while waiting") ||
+		message == "terminated" ||
+		strings.HasSuffix(message, ": terminated")
 }
 
 // messageIndicatesRelayedFailure reports a relay's wrapper for an upstream

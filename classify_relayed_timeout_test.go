@@ -49,6 +49,8 @@ func TestClassifyErrorKeepsTimeoutWordsWithClientStatusOrInsideWords(t *testing.
 		{name: "unterminated string", text: "unterminated string in JSON input"},
 		{name: "timeout validation without status", text: "Invalid value for 'timeout'"},
 		{name: "provider code decides", code: "unsupported_parameter", text: "timeout"},
+		{name: "terminated for another reason", text: "response terminated by content policy"},
+		{name: "timeout as a setting", text: "tool execution timeout must be at most 600s"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
