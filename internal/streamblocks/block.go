@@ -266,30 +266,37 @@ func (c *ToolCall) decodePartialArguments() (any, bool, bool) {
 	if length := len(arguments); length > partialDecodeEagerLimit && c.partialLen > 0 && length-c.partialLen < c.partialLen/8 {
 		return c.partial, c.partialOK, false
 	}
-	decoded, ok := c.DecodeArguments()
-	if !ok {
-		decoded, ok = decodePartialJSON(arguments)
-	}
+	decoded, ok := c.decodeOpenArguments(arguments)
 	c.partialLen, c.partial, c.partialOK = len(arguments), decoded, ok
 	return decoded, ok, true
 }
 
-func decodePartialJSON(input string) (any, bool) {
-	input = strings.TrimSpace(input)
+// decodeOpenArguments decodes arguments, or a conservative completion of an
+// object or array fragment the stream has not closed yet. A fragment cannot
+// decode as it stands, so it is completed first rather than after a failed
+// decode and a second repair pass.
+func (c *ToolCall) decodeOpenArguments(arguments string) (any, bool) {
+	input := strings.TrimSpace(arguments)
 	if input == "" {
 		return map[string]any{}, true
 	}
 	if input[0] != '{' && input[0] != '[' {
-		return nil, false
+		return c.DecodeArguments()
 	}
 	repaired := repairJSON(input)
-	if completed, ok := completePartialJSON(repaired); ok {
-		var decoded any
-		if err := jsonutil.Decode([]byte(completed), &decoded); err == nil {
-			return decoded, true
-		}
+	completed, ok := completePartialJSON(repaired)
+	if !ok {
+		return nil, false
 	}
-	return nil, false
+	// Completion only appends, so equal lengths mean the text closes itself.
+	if len(completed) == len(repaired) {
+		return c.DecodeArguments()
+	}
+	var decoded any
+	if err := jsonutil.Decode([]byte(completed), &decoded); err != nil {
+		return nil, false
+	}
+	return decoded, true
 }
 
 func copyAnyMap(values map[string]any) map[string]any {

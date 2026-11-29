@@ -21,6 +21,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Changed
 
+- Streamed tool-call arguments that are still open are completed before decoding, instead of after a decode that could only fail and a second repair pass. Streaming a 256 KiB tool call costs about a third less CPU and memory.
 - `ValidateToolCall` and `ValidateToolCallWithOptions` summarize the offending value only for the error they return. Every union branch a value failed encoded and redacted the whole value for an error that was then discarded, so an optional string, which fails its `null` branch, cost about 60 ms and 30 MB per 1 MiB argument; it now costs under 2 ms.
 - `RefreshTextModels`, `RestoreTextModels`, `RefreshImageModels`, and `RefreshEmbeddingModels` called on a nil `*Client` update the default registry, which the package-level functions and other nil-client methods read. They refreshed a copy of it that was then discarded, so the call fetched models but changed nothing.
 - Amazon Bedrock's default `CredentialSourceAuto` uses request-scoped static credentials (`WithRequestStaticCredentials`) ahead of the auth resolver, as a request API key wins over the client's resolver. A client auth resolver used to win over them; set no request static credentials to keep using it.
