@@ -531,7 +531,7 @@ func (context *validationContext) resolvePointer(pointer string) (map[string]any
 
 	target, ok := subschemaObject(current)
 	if !ok {
-		return nil, fmt.Errorf("reference target must be a schema object")
+		return nil, fmt.Errorf("reference target must be a schema object: %w", errReferenceNotFound)
 	}
 	return target, nil
 }
@@ -561,7 +561,7 @@ func unescapeJSONPointerToken(token string) (string, error) {
 
 func jsonPointerIndex(token string, length int) (int, error) {
 	if token == "" || (len(token) > 1 && token[0] == '0') {
-		return 0, fmt.Errorf("invalid JSON Pointer array index")
+		return 0, fmt.Errorf("invalid JSON Pointer array index: %w", errReferenceNotFound)
 	}
 	index, err := strconv.Atoi(token)
 	if err != nil || index < 0 || index >= length {
@@ -585,7 +585,9 @@ func isMalformedSchemaError(err error) bool {
 	return errors.As(err, &validationErr) && validationErr.Reason == "schema is malformed"
 }
 
-// errReferenceNotFound reports a local $ref whose pointer names nothing.
+// errReferenceNotFound reports a local $ref whose pointer names no schema: a
+// missing key, an invalid or out-of-range array index, or a value that is not
+// a schema.
 var errReferenceNotFound = errors.New("reference does not resolve")
 
 // isBranchSchemaFault reports whether err from an anyOf or oneOf branch fails

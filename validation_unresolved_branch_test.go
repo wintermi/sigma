@@ -102,3 +102,27 @@ func TestValidateToolCallUnionWithUnresolvedReferenceRejectsValue(t *testing.T) 
 		})
 	}
 }
+
+// A reference that lands on no usable schema, through an array index that is
+// not one or on a value that is not a schema, is as dangling as one naming a
+// missing key: in a union it only rejects the value.
+func TestValidateToolCallUnionBranchWithUnusableReference(t *testing.T) {
+	t.Parallel()
+
+	for _, ref := range []string{"#/$defs/list/first", "#/$defs/list/01", "#/$defs/name"} {
+		t.Run(ref, func(t *testing.T) {
+			t.Parallel()
+
+			schema := sigma.Schema{
+				"type":  "object",
+				"$defs": map[string]any{"list": []any{map[string]any{"type": "integer"}}, "name": "not a schema"},
+				"properties": map[string]any{
+					"value": map[string]any{"anyOf": []any{map[string]any{"$ref": ref}, map[string]any{"type": "string"}}},
+				},
+			}
+			if _, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "check", InputSchema: schema}}, sigma.ToolCall{Name: "check", Arguments: `{"value":"x"}`}); err != nil {
+				t.Fatalf("ValidateToolCall returned error: %v", err)
+			}
+		})
+	}
+}
