@@ -19,7 +19,8 @@ import (
 // baseline numbered the reply as the first message, so a reply after any
 // earlier message never matched its replay, and every turn resent the whole
 // history. A reply cut off by the output limit replays as incomplete, which
-// the baseline must match too.
+// the baseline must match too, and the system prompt Codex sends as a leading
+// developer message counts as a message.
 //
 // Not parallel: Codex WebSocket sessions and stats are process-wide.
 func TestCodexResponsesWebSocketContinuesAfterTextWithoutPartIDs(t *testing.T) {
@@ -61,19 +62,22 @@ func TestCodexResponsesWebSocketContinuesAfterTextWithoutPartIDs(t *testing.T) {
 			client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
 			opts := []sigma.Option{sigma.WithTransport(sigma.TransportWebSocket), sigma.WithSessionID("part-ids-session")}
 
+			// Codex sends the system prompt as a leading developer message,
+			// which shifts every replayed message by one.
+			const systemPrompt = "Be brief."
 			// An earlier exchange puts the reply after the first message.
 			history := []sigma.Message{
 				sigma.UserText("earlier"),
 				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.Text("earlier reply")}, Provider: providerID, API: model.API, Model: model.ID, StopReason: sigma.StopReasonEndTurn},
 				sigma.UserText("first"),
 			}
-			first, err := client.Complete(context.Background(), model, sigma.Request{Messages: history}, opts...)
+			first, err := client.Complete(context.Background(), model, sigma.Request{SystemPrompt: systemPrompt, Messages: history}, opts...)
 			if err != nil {
 				t.Fatalf("first Complete returned error: %v", err)
 			}
 			assistant := sigma.Message{Role: sigma.RoleAssistant, Content: first.Content, Provider: first.Provider, API: model.API, Model: first.Model, StopReason: first.StopReason}
 			next := append(append([]sigma.Message{}, history...), assistant, sigma.UserText("second"))
-			if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: next}, opts...); err != nil {
+			if _, err := client.Complete(context.Background(), model, sigma.Request{SystemPrompt: systemPrompt, Messages: next}, opts...); err != nil {
 				t.Fatalf("second Complete returned error: %v", err)
 			}
 

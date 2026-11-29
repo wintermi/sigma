@@ -424,8 +424,9 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	if acquired.entry != nil && parser.responseID != "" {
 		acquired.entry.continuation = nil
 		// The next request replays the reply after this request's messages,
-		// and replay IDs follow message positions.
-		replyIndex := len(responsesReplayRequest(model, req).Messages)
+		// counted as requestBody builds them, with the system prompt as a
+		// leading developer message; replay IDs follow message positions.
+		replyIndex := len(responsesReplayRequest(model, codexSystemPromptAsDeveloperMessage(req)).Messages)
 		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, replyIndex, streamOptions.grammarToolInputProperties)); ok {
 			acquired.entry.continuation = &codexWebSocketContinuation{
 				lastRequestBody:   fullBody,
