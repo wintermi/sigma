@@ -99,6 +99,12 @@ func (DefaultCredentialDetector) Detect(ctx context.Context, model sigma.Model, 
 	case CredentialSourceAuto:
 		credential, err := authResolverCredential(ctx, model, opts)
 		if err == nil {
+			// An explicit resolver wins over request static credentials, but
+			// the environment bearer token, which the resolver also finds,
+			// does not: request credentials are explicit for this request.
+			if _, static := requestStaticCredentials(opts, model.Provider); static && strings.HasPrefix(string(credential.Source), "env:") {
+				return defaultChainCredential(ctx, model, opts, bedrockConfig)
+			}
 			return credential, nil
 		}
 		if !errors.Is(err, sigma.ErrCredentialUnavailable) {

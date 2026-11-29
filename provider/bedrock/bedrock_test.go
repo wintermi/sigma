@@ -1728,13 +1728,9 @@ func TestEnvironmentAWSKeysSignHTTPRequests(t *testing.T) {
 	}))
 	defer server.Close()
 
-	// Catalog Bedrock models name the AWS signing variables as their
-	// credential environment; they must sign the request, not become a bearer
-	// token.
-	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
-	model.ProviderMetadata = map[string]any{
-		sigma.MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
-	}
+	// AWS keys in the environment must sign the request for a catalog Bedrock
+	// model, not become a bearer token.
+	model := catalogBedrockTestModel(t)
 	client := bedrockTestClient(t, sigma.ProviderAmazonBedrock, model, nil, nil, WithEndpoint(server.URL))
 	_, err := client.Complete(
 		context.Background(),
@@ -1751,6 +1747,60 @@ func TestEnvironmentAWSKeysSignHTTPRequests(t *testing.T) {
 	if got, want := gotSecurityToken, "env-session"; got != want {
 		t.Fatalf("security token = %q, want %q", got, want)
 	}
+}
+
+// Request static credentials are explicit for the request, so they win over
+// the bearer token a catalog model resolves from the environment.
+func TestRequestStaticCredentialsWinOverEnvironmentBearerToken(t *testing.T) {
+	clearAWSCredentialEnv(t)
+	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bearer")
+
+	var gotAuthorization string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+		_, _ = w.Write(bedrockEventStream(
+			bedrockEventStreamFrame("messageStart", []byte(`{"role":"assistant"}`)),
+			bedrockEventStreamFrame("contentBlockDelta", []byte(`{"contentBlockIndex":0,"delta":{"text":"ok"}}`)),
+			bedrockEventStreamFrame("messageStop", []byte(`{"stopReason":"end_turn"}`)),
+			bedrockEventStreamFrame("metadata", []byte(`{"usage":{"inputTokens":2,"outputTokens":1,"totalTokens":3}}`)),
+		))
+	}))
+	defer server.Close()
+
+	model := catalogBedrockTestModel(t)
+	client := bedrockTestClient(t, sigma.ProviderAmazonBedrock, model, nil, nil, WithEndpoint(server.URL))
+	for name, opts := range map[string][]sigma.Option{
+		"environment bearer token": {WithRequestRegion("us-east-1")},
+		"request static credentials": {WithRequestRegion("us-east-1"), WithRequestStaticCredentials(StaticCredentials{
+			AccessKeyID: "AKIAREQUEST", SecretAccessKey: "request-secret",
+		})},
+	} {
+		if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, opts...); err != nil {
+			t.Fatalf("%s: Complete returned error: %v", name, err)
+		}
+		want := "Bearer env-bearer"
+		if name == "request static credentials" {
+			want = "AWS4-HMAC-SHA256 Credential=AKIAREQUEST/"
+		}
+		if !strings.HasPrefix(gotAuthorization, want) {
+			t.Fatalf("%s: Authorization = %q, want prefix %q", name, gotAuthorization, want)
+		}
+	}
+}
+
+// catalogBedrockTestModel returns bedrockTestModel with a catalog Bedrock
+// model's credential environment metadata.
+func catalogBedrockTestModel(t *testing.T) sigma.Model {
+	t.Helper()
+	catalog, ok := sigma.DefaultRegistry().Model(sigma.ProviderAmazonBedrock, "anthropic.claude-sonnet-4-5-20250929-v1:0")
+	if !ok {
+		t.Fatal("catalog Bedrock model not found")
+	}
+	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	model.ProviderMetadata = map[string]any{sigma.MetadataAPIKeyEnvVars: catalog.ProviderMetadata[sigma.MetadataAPIKeyEnvVars]}
+	return model
 }
 
 func assertBedrockSigV4Signature(t *testing.T, r *http.Request, body []byte, canonicalURI string, secretKey string, region string, service string) {

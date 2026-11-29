@@ -72,7 +72,7 @@ func builtinEmbeddingModels() []EmbeddingModel {
 			MaxBatchInputs:    1,
 			CostCurrency:      "USD",
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nova",
@@ -90,7 +90,7 @@ func builtinEmbeddingModels() []EmbeddingModel {
 			MaxBatchInputs:    1,
 			CostCurrency:      "USD",
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "titan",
@@ -108,7 +108,7 @@ func builtinEmbeddingModels() []EmbeddingModel {
 			MaxBatchInputs:    96,
 			CostCurrency:      "USD",
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "cohere",

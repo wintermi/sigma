@@ -344,54 +344,24 @@ func (r EnvironmentAuthResolver) ConfiguredEnvVars(model Model) []string {
 	return configured
 }
 
-// awsSigningEnvVars are parts of an AWS request-signing credential, not API
-// keys. Bedrock models name them as their credential environment, but the
-// Bedrock provider reads them through its AWS credential chain, so returning
-// one alone as an API key would send the access key ID as a bearer token.
-var awsSigningEnvVars = map[string]bool{
-	awsAccessKeyIDEnv:     true,
-	awsSecretAccessKeyEnv: true,
-	awsSessionTokenEnv:    true,
-}
-
-const (
-	awsAccessKeyIDEnv     = "AWS_ACCESS_KEY_ID"
-	awsSecretAccessKeyEnv = "AWS_SECRET_ACCESS_KEY"
-	awsSessionTokenEnv    = "AWS_SESSION_TOKEN"
-)
-
-// Resolve returns the first non-empty provider API key found in the
-// environment. AWS signing variables are skipped; providers that sign requests
-// read them through their own credential chain.
+// Resolve returns the first non-empty provider API key found in the environment.
 func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Options) (Credential, error) {
 	lookup := r.LookupEnv
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	source, value, checked := lookupAPIKeyEnv(lookup, r.EnvVars(model))
-	if source != "" {
-		return Credential{
-			Type:   CredentialTypeAPIKey,
-			Value:  value,
-			Source: "env:" + source,
-		}, nil
-	}
-	return Credential{}, unavailableCredential(model, prefixSources("env:", checked)...)
-}
-
-// lookupAPIKeyEnv returns the first of names set to a non-empty value, and the
-// names it checked. AWS signing variables are never API keys and are skipped.
-func lookupAPIKeyEnv(lookup func(string) (string, bool), names []string) (source string, value string, checked []string) {
-	for _, name := range names {
-		if awsSigningEnvVars[name] {
-			continue
-		}
-		checked = append(checked, name)
-		if value, ok := lookup(name); ok && value != "" {
-			return name, value, checked
+	sources := r.EnvVars(model)
+	for _, source := range sources {
+		value, ok := lookup(source)
+		if ok && value != "" {
+			return Credential{
+				Type:   CredentialTypeAPIKey,
+				Value:  value,
+				Source: "env:" + source,
+			}, nil
 		}
 	}
-	return "", "", checked
+	return Credential{}, unavailableCredential(model, prefixSources("env:", sources)...)
 }
 
 // ChainAuthResolver resolves credentials through sigma's standard precedence.

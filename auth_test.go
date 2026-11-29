@@ -610,52 +610,53 @@ func TestEnvironmentAuthResolverVertexIgnoresGeminiAPIKey(t *testing.T) {
 	}
 }
 
-// AWS signing variables are skipped, so a failed lookup must not report them
-// as checked: that reads as if the keys were tried and rejected.
-func TestEnvironmentAuthResolverUnavailableOmitsSkippedAWSVariables(t *testing.T) {
+// Bedrock's environment API key is its bearer token. The AWS signing
+// variables are read by the Bedrock credential chain, which signs with them;
+// listed as API keys, the access key ID alone was sent as a bearer token.
+func TestBedrockCatalogModelsUseBearerTokenEnvironment(t *testing.T) {
 	t.Parallel()
 
-	resolver := sigma.EnvironmentAuthResolver{LookupEnv: func(name string) (string, bool) {
-		if name == "AWS_ACCESS_KEY_ID" {
-			return "AKIAEXAMPLE", true
+	registry := sigma.DefaultRegistry()
+	var models []sigma.Model
+	for _, model := range registry.ListModels() {
+		if model.Provider == sigma.ProviderAmazonBedrock {
+			models = append(models, model)
 		}
-		return "", false
-	}}
-	model := sigma.Model{ID: "model", Provider: sigma.ProviderAmazonBedrock, ProviderMetadata: map[string]any{
-		sigma.MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
-	}}
-	_, err := resolver.Resolve(context.Background(), model, sigma.Options{})
-	var unavailable *sigma.CredentialUnavailableError
-	if !errors.As(err, &unavailable) {
-		t.Fatalf("error = %v, want CredentialUnavailableError", err)
 	}
-	if got, want := unavailable.Sources, []string{"env:AWS_BEARER_TOKEN_BEDROCK"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("sources = %#v, want %#v", got, want)
+	for _, model := range registry.ListEmbeddingModels() {
+		if model.Provider == sigma.ProviderAmazonBedrock {
+			models = append(models, sigma.Model{ID: model.ID, Provider: model.Provider, ProviderMetadata: model.ProviderMetadata})
+		}
+	}
+	if len(models) == 0 {
+		t.Fatal("catalog has no Bedrock models")
+	}
+	for _, model := range models {
+		if got, want := (sigma.EnvironmentAuthResolver{}).EnvVars(model), []string{"AWS_BEARER_TOKEN_BEDROCK"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: EnvVars() = %#v, want %#v", model.ID, got, want)
+		}
 	}
 }
 
-// EnvironmentAPIKeyAuth reads the same environment as EnvironmentAuthResolver
-// and must skip AWS signing variables too, or a Bedrock model's access key ID
-// is sent as a bearer token. Not parallel: it sets the environment.
-func TestEnvironmentAPIKeyAuthSkipsAWSSigningVariables(t *testing.T) {
+// EnvironmentAPIKeyAuth falls back to a model's environment API keys, which
+// for Bedrock are not the AWS signing variables. Not parallel: it sets the
+// environment.
+func TestEnvironmentAPIKeyAuthIgnoresAWSSigningVariablesForBedrock(t *testing.T) {
 	clearCredentialEnv(t)
+	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "")
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
 	t.Setenv("AWS_SESSION_TOKEN", "session")
 
-	model := sigma.Model{ID: "model", Provider: sigma.ProviderAmazonBedrock, ProviderMetadata: map[string]any{
-		sigma.MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
-	}}
-	for name, auth := range map[string]*sigma.APIKeyAuth{
-		"model environment":     sigma.EnvironmentAPIKeyAuth(""),
-		"explicit AWS variable": sigma.EnvironmentAPIKeyAuth("", "AWS_ACCESS_KEY_ID"),
-	} {
-		resolution, ok, err := sigma.ResolveProviderAuth(context.Background(), model, sigma.Options{}, sigma.ProviderAuth{APIKey: auth}, nil)
-		if err != nil {
-			t.Fatalf("%s: ResolveProviderAuth returned error: %v", name, err)
-		}
-		if ok {
-			t.Fatalf("%s: resolved %q from %s, want AWS signing variables skipped", name, resolution.Credential.Value, resolution.Source)
-		}
+	model, ok := sigma.DefaultRegistry().Model(sigma.ProviderAmazonBedrock, "anthropic.claude-sonnet-4-5-20250929-v1:0")
+	if !ok {
+		t.Fatal("catalog Bedrock model not found")
+	}
+	resolution, ok, err := sigma.ResolveProviderAuth(context.Background(), model, sigma.Options{}, sigma.ProviderAuth{APIKey: sigma.EnvironmentAPIKeyAuth("")}, nil)
+	if err != nil {
+		t.Fatalf("ResolveProviderAuth returned error: %v", err)
+	}
+	if ok {
+		t.Fatalf("resolved %q from %s, want no API key from the AWS signing variables", resolution.Credential.Value, resolution.Source)
 	}
 }

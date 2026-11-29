@@ -76,7 +76,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nova",
@@ -97,7 +97,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nova",
@@ -118,7 +118,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nova",
@@ -139,7 +139,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nova",
@@ -172,7 +172,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -205,7 +205,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -238,7 +238,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -267,7 +267,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -313,7 +313,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -342,7 +342,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -371,7 +371,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -407,7 +407,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -443,7 +443,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -479,7 +479,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -512,7 +512,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -541,7 +541,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -573,7 +573,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -606,7 +606,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -639,7 +639,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -668,7 +668,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -714,7 +714,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -750,7 +750,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -786,7 +786,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -823,7 +823,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -856,7 +856,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -885,7 +885,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -917,7 +917,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -950,7 +950,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -983,7 +983,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1004,7 +1004,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "deepseek",
@@ -1025,7 +1025,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "deepseek",
@@ -1058,7 +1058,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1087,7 +1087,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1133,7 +1133,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1162,7 +1162,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1198,7 +1198,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1234,7 +1234,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1270,7 +1270,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1307,7 +1307,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1340,7 +1340,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1369,7 +1369,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1401,7 +1401,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1434,7 +1434,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1467,7 +1467,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1500,7 +1500,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1533,7 +1533,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1566,7 +1566,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1595,7 +1595,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1641,7 +1641,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1670,7 +1670,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1706,7 +1706,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1742,7 +1742,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1778,7 +1778,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1815,7 +1815,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1848,7 +1848,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1877,7 +1877,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1909,7 +1909,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1942,7 +1942,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -1975,7 +1975,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2010,7 +2010,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2045,7 +2045,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2080,7 +2080,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2115,7 +2115,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2150,7 +2150,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2185,7 +2185,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2220,7 +2220,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -2249,7 +2249,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2295,7 +2295,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2331,7 +2331,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2367,7 +2367,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2404,7 +2404,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2437,7 +2437,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2466,7 +2466,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2498,7 +2498,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2531,7 +2531,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -2551,7 +2551,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -2571,7 +2571,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -2591,7 +2591,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -2611,7 +2611,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -2631,7 +2631,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -2652,7 +2652,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "minimax",
@@ -2673,7 +2673,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "minimax",
@@ -2694,7 +2694,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "minimax",
@@ -2714,7 +2714,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2735,7 +2735,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "magistral",
@@ -2755,7 +2755,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2775,7 +2775,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2795,7 +2795,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2815,7 +2815,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2835,7 +2835,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2855,7 +2855,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2875,7 +2875,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "mistral",
@@ -2896,7 +2896,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "kimi",
@@ -2917,7 +2917,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "kimi",
@@ -2937,7 +2937,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nemotron",
@@ -2957,7 +2957,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nemotron",
@@ -2977,7 +2977,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nemotron",
@@ -2997,7 +2997,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "nemotron",
@@ -3022,7 +3022,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3047,7 +3047,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3082,7 +3082,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3117,7 +3117,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3152,7 +3152,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3187,7 +3187,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3222,7 +3222,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3257,7 +3257,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3292,7 +3292,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3327,7 +3327,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3362,7 +3362,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3397,7 +3397,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3418,7 +3418,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3439,7 +3439,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3460,7 +3460,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3481,7 +3481,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3502,7 +3502,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3523,7 +3523,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -3543,7 +3543,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3564,7 +3564,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3584,7 +3584,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3604,7 +3604,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3625,7 +3625,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3645,7 +3645,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3665,7 +3665,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "qwen",
@@ -3698,7 +3698,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3731,7 +3731,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3764,7 +3764,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3793,7 +3793,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3839,7 +3839,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3868,7 +3868,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3897,7 +3897,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3933,7 +3933,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -3969,7 +3969,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4005,7 +4005,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4042,7 +4042,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4075,7 +4075,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4104,7 +4104,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4136,7 +4136,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4169,7 +4169,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4202,7 +4202,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -4222,7 +4222,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -4242,7 +4242,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "llama",
@@ -4277,7 +4277,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4312,7 +4312,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4347,7 +4347,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4382,7 +4382,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4417,7 +4417,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4452,7 +4452,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4487,7 +4487,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "o-series",
@@ -4507,7 +4507,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "palmyra",
@@ -4527,7 +4527,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "palmyra",
@@ -4548,7 +4548,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "grok",
@@ -4569,7 +4569,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "glm",
@@ -4590,7 +4590,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "glm",
@@ -4611,7 +4611,7 @@ func builtinTextModels() []Model {
 			CostCurrency:         "USD",
 			DefaultTransport:     Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+				MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK"},
 				"baseURL":             "https://bedrock-runtime.{region}.amazonaws.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "glm",

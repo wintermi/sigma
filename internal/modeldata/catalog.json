@@ -222,9 +222,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -253,9 +251,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -283,9 +279,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -314,9 +308,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -346,9 +338,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -384,9 +374,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -429,9 +417,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -474,9 +460,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -512,9 +496,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -553,9 +535,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -595,9 +575,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -637,9 +615,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -675,9 +651,7 @@
       "maxOutputTokens": 32000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -713,9 +687,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -751,9 +723,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -796,9 +766,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -841,9 +809,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -886,9 +852,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -924,9 +888,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -965,9 +927,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1007,9 +967,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1049,9 +1007,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1087,9 +1043,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1125,9 +1079,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1170,9 +1122,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1215,9 +1165,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1260,9 +1208,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1298,9 +1244,7 @@
       "maxOutputTokens": 81920,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1327,9 +1271,7 @@
       "maxOutputTokens": 81920,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1356,9 +1298,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1385,9 +1325,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1414,9 +1352,7 @@
       "maxOutputTokens": 98304,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1443,9 +1379,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1473,9 +1407,7 @@
       "maxOutputTokens": 40000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1503,9 +1435,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1533,9 +1463,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1563,9 +1491,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1593,9 +1519,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1623,9 +1547,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1652,9 +1574,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1681,9 +1601,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1710,9 +1628,7 @@
       "maxOutputTokens": 16000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1740,9 +1656,7 @@
       "maxOutputTokens": 16000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1769,9 +1683,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1798,9 +1710,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1827,9 +1737,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1856,9 +1764,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1885,9 +1791,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1914,9 +1818,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1943,9 +1845,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -1972,9 +1872,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2001,9 +1899,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2030,9 +1926,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2059,9 +1953,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2088,9 +1980,7 @@
       "maxOutputTokens": 262000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2118,9 +2008,7 @@
       "maxOutputTokens": 262000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2147,9 +2035,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2176,9 +2062,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2205,9 +2089,7 @@
       "maxOutputTokens": 101376,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2237,9 +2119,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2275,9 +2155,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2317,9 +2195,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2359,9 +2235,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2397,9 +2271,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2435,9 +2307,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2480,9 +2350,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2525,9 +2393,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2570,9 +2436,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2616,9 +2480,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2654,9 +2516,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2695,9 +2555,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2737,9 +2595,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2775,9 +2631,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2820,9 +2674,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2865,9 +2717,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2903,9 +2753,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2944,9 +2792,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -2983,9 +2829,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3012,9 +2856,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3041,9 +2883,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3071,9 +2911,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3101,9 +2939,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3131,9 +2967,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3160,9 +2994,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3189,9 +3021,7 @@
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3218,9 +3048,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3249,9 +3077,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3283,9 +3109,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3327,9 +3151,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3371,9 +3193,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3415,9 +3235,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3450,9 +3268,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3492,9 +3308,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3530,9 +3344,7 @@
       "maxOutputTokens": 32000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3568,9 +3380,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3606,9 +3416,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3651,9 +3459,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3696,9 +3502,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3741,9 +3545,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3779,9 +3581,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3820,9 +3620,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3860,9 +3658,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3890,9 +3686,7 @@
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3919,9 +3713,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3948,9 +3740,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -3979,9 +3769,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19614,9 +19402,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19656,9 +19442,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19698,9 +19482,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19740,9 +19522,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19782,9 +19562,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19824,9 +19602,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19866,9 +19642,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19908,9 +19682,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19950,9 +19722,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -19992,9 +19762,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20034,9 +19802,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20076,9 +19842,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20118,9 +19882,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20160,9 +19922,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20202,9 +19962,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20244,9 +20002,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20286,9 +20042,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20337,9 +20091,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20392,9 +20144,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20447,9 +20197,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20502,9 +20250,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20557,9 +20303,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20612,9 +20356,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20658,9 +20400,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20704,9 +20444,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20750,9 +20488,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -20796,9 +20532,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21075,9 +20809,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21119,9 +20851,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21163,9 +20893,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21207,9 +20935,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21251,9 +20977,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21295,9 +21019,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21339,9 +21061,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21383,9 +21103,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21427,9 +21145,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21471,9 +21187,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21515,9 +21229,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21559,9 +21271,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21603,9 +21313,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21647,9 +21355,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21691,9 +21397,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21735,9 +21439,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21779,9 +21481,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21823,9 +21523,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21867,9 +21565,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21911,9 +21607,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -21955,9 +21649,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -28803,9 +28495,7 @@
       "currency": "USD",
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "providerMetadata": {
         "modelFamily": "nova"
@@ -28826,9 +28516,7 @@
       "currency": "USD",
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "providerMetadata": {
         "modelFamily": "titan"
@@ -28849,9 +28537,7 @@
       "currency": "USD",
       "headers": {},
       "authEnvNames": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN"
+        "AWS_BEARER_TOKEN_BEDROCK"
       ],
       "providerMetadata": {
         "modelFamily": "cohere"

@@ -550,7 +550,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		}
 		assertMetadataString(t, model.ProviderMetadata, "baseURL", "https://bedrock-runtime.{region}.amazonaws.com")
 		assertMetadataString(t, model.ProviderMetadata, "modelFamily", tt.modelFamily)
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_BEARER_TOKEN_BEDROCK"})
 	}
 
 	directBedrockModels := []struct {
@@ -603,7 +603,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		}
 		assertMetadataString(t, model.ProviderMetadata, "baseURL", "https://bedrock-runtime.{region}.amazonaws.com")
 		assertMetadataString(t, model.ProviderMetadata, "modelFamily", "claude")
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_BEARER_TOKEN_BEDROCK"})
 	}
 
 	euBedrockModels := []struct {
@@ -642,7 +642,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		}
 		assertMetadataString(t, model.ProviderMetadata, "baseURL", "https://bedrock-runtime.{region}.amazonaws.com")
 		assertMetadataString(t, model.ProviderMetadata, "modelFamily", "claude")
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"AWS_BEARER_TOKEN_BEDROCK"})
 	}
 
 	routed, ok := registry.Model(ProviderOpenRouter, "openai/gpt-4o-mini")
@@ -1206,7 +1206,7 @@ func assertGeneratedRegionalBedrockMetadata(t *testing.T, registry *Registry) {
 	t.Helper()
 
 	const baseURL = "https://bedrock-runtime.{region}.amazonaws.com"
-	const cacheEnv = "AWS_ACCESS_KEY_ID"
+	const cacheEnv = "AWS_BEARER_TOKEN_BEDROCK"
 	profiles := []struct {
 		id                                           ModelID
 		contextWindow, maxOutputTokens               int
@@ -1285,7 +1285,7 @@ func assertGeneratedRegionalBedrockMetadata(t *testing.T, registry *Registry) {
 		}
 		assertMetadataString(t, model.ProviderMetadata, "baseURL", baseURL)
 		assertMetadataString(t, model.ProviderMetadata, "modelFamily", "claude")
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{cacheEnv, "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{cacheEnv})
 	}
 
 	directModels := []struct {
@@ -1319,7 +1319,7 @@ func assertGeneratedRegionalBedrockMetadata(t *testing.T, registry *Registry) {
 		}
 		assertMetadataString(t, model.ProviderMetadata, "baseURL", baseURL)
 		assertMetadataString(t, model.ProviderMetadata, "modelFamily", tt.modelFamily)
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{cacheEnv, "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{cacheEnv})
 	}
 }
 
