@@ -137,8 +137,12 @@ func classifySigmaError(err error, sigmaErr *Error) ErrorClass {
 		if messageIndicatesPrematureProviderStreamTermination(sigmaErr.Message) {
 			return ErrorClassTransient
 		}
-		if class, ok := classForMessage(normalizedErrorText(err.Error())); ok {
+		message := normalizedErrorText(err.Error())
+		if class, ok := classForMessage(message); ok {
 			return class
+		}
+		if messageIndicatesRelayedTimeout(message) {
+			return ErrorClassTransient
 		}
 		return ErrorClassProvider
 	case ErrorContextOverflow:
@@ -173,6 +177,9 @@ func classifyProviderError(err error, providerErr *ProviderError) ErrorClass {
 	}
 	if bodylessCerebrasOverflow(providerErr.Provider, providerErr.StatusCode, providerErr.ProviderCode, providerErr.ProviderMessage, providerErr.BodyPreview) {
 		return ErrorClassContextOverflow
+	}
+	if status == 0 && messageIndicatesRelayedTimeout(message) {
+		return ErrorClassTransient
 	}
 	if class, ok := classForStatus(status); ok {
 		return class
@@ -518,6 +525,15 @@ func messageIndicatesTransient(message string) bool {
 		strings.Contains(message, "subscription_sharing_user_unavailable") ||
 		containsAnyStandaloneToken(message, socketErrorTokens, isIdentifierByte) ||
 		messageIndicatesPrematureProviderStreamTermination(message)
+}
+
+// messageIndicatesRelayedTimeout reports a timeout or terminated connection a
+// gateway relays as bare text. The words are also common in validation
+// messages ("timeout must be a positive integer"), so they are only trusted
+// for errors that carry no HTTP status, and only as whole words.
+func messageIndicatesRelayedTimeout(message string) bool {
+	return containsStandaloneToken(message, "timeout", isIdentifierByte) ||
+		containsStandaloneToken(message, "terminated", isIdentifierByte)
 }
 
 // messageIndicatesRelayedFailure reports a relay's wrapper for an upstream
