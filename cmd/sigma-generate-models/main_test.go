@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"go/format"
+	"os"
 	"strings"
 	"testing"
 
@@ -61,6 +62,37 @@ func TestRenderGeneratedFilesIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(string(firstText), "https://platform.openai.com/docs/models") {
 		t.Fatal("generated text models missing source URL")
+	}
+}
+
+// The generated files are checked in, so CI must catch a hand edit to them or
+// a catalog change made without running go generate.
+func TestCheckedInGeneratedFilesMatchCatalog(t *testing.T) {
+	t.Parallel()
+
+	catalog, err := modeldata.Load("../../internal/modeldata/catalog.json")
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	for _, file := range []struct {
+		path   string
+		render func(modeldata.Catalog) []byte
+	}{
+		{path: "../../models_generated.go", render: renderTextModels},
+		{path: "../../image_models_generated.go", render: renderImageModels},
+		{path: "../../embedding_models_generated.go", render: renderEmbeddingModels},
+	} {
+		want, err := format.Source(file.render(catalog))
+		if err != nil {
+			t.Fatalf("format %s: %v", file.path, err)
+		}
+		got, err := os.ReadFile(file.path)
+		if err != nil {
+			t.Fatalf("ReadFile returned error: %v", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s does not match internal/modeldata/catalog.json; run mise run go:generate", file.path)
+		}
 	}
 }
 
