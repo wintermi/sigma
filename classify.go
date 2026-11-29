@@ -583,7 +583,11 @@ func messageIndicatesContextOverflow(message string) bool {
 		strings.Contains(message, "exceeded model token limit") ||
 		strings.Contains(message, "tokenizer") && strings.Contains(message, "eof") ||
 		strings.Contains(message, "tokenizer") && strings.Contains(message, "too large") ||
-		strings.Contains(message, "context") && (strings.Contains(message, "too long") || strings.Contains(message, "longer than") || strings.Contains(message, "maximum") || strings.Contains(message, "exceed") || strings.Contains(message, "greater than")) ||
+		// The context window, length, or size, not any limit near the word
+		// context ("context_management ... exceeds maximum").
+		strings.Contains(message, "context window") && strings.Contains(message, "exceed") ||
+		strings.Contains(message, "context length") && (strings.Contains(message, "exceed") || strings.Contains(message, "longer than") || strings.Contains(message, "greater than")) ||
+		strings.Contains(message, "context size") && strings.Contains(message, "exceed") ||
 		strings.Contains(message, "prompt is too long") ||
 		strings.Contains(message, "prompt too long") ||
 		strings.Contains(message, "prompt exceeds max length") ||

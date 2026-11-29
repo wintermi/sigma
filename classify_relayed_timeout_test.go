@@ -56,3 +56,26 @@ func TestClassifyErrorKeepsTimeoutWordsWithClientStatusOrInsideWords(t *testing.
 		})
 	}
 }
+
+// Overflow detection needs the context window, length, or size, not the word
+// "context" near "exceed" or "maximum". Before the fix these request errors
+// were classified as context overflow, which steers callers into compaction
+// instead of reporting the invalid request.
+func TestClassifyErrorDoesNotTreatOtherContextLimitsAsOverflow(t *testing.T) {
+	t.Parallel()
+
+	for _, message := range []string{
+		"Invalid 'context_management.edits[0]': exceeds maximum",
+		"Context exceeded max nesting depth",
+		"context_management.clear_at_least must not be greater than the trigger",
+	} {
+		err := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", 400, "", 0, []byte(`{"error":{"message":"`+message+`"}}`), sigma.ErrProviderResponse)
+		if got := sigma.ClassifyError(err).Class; got == sigma.ErrorClassContextOverflow {
+			t.Errorf("%q classified as context overflow", message)
+		}
+	}
+	litellm := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", 400, "", 0, []byte(`{"error":{"message":"ContextWindowExceededError: context window exceeded"}}`), sigma.ErrProviderResponse)
+	if got, want := sigma.ClassifyError(litellm).Class, sigma.ErrorClassContextOverflow; got != want {
+		t.Errorf("LiteLLM context window error classified as %q, want %q", got, want)
+	}
+}
