@@ -21,6 +21,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Changed
 
+- `NewEmbeddingEmbedder` and `NewInMemoryRetrievalIndex` given a nil `*Client` use the default registry, as other nil-client calls do. Each copied the whole model catalog when built and then used that copy, so embedding providers and models registered or refreshed on the default registry afterwards were reported as not registered.
 - Base64 image and document data in requests is checked by scanning its characters instead of decoding it, about four times faster with no allocation. Every image in a conversation's history is checked again on each turn; a 4 MiB image took about 3 ms and now takes under 1 ms.
 - Streamed tool-call arguments that are still open are completed before decoding, instead of after a decode that could only fail and a second repair pass. Streaming a 256 KiB tool call costs about a third less CPU and memory.
 - `ValidateToolCall` and `ValidateToolCallWithOptions` summarize the offending value only for the error they return. Every union branch a value failed encoded and redacted the whole value for an error that was then discarded, so an optional string, which fails its `null` branch, cost about 60 ms and 30 MB per 1 MiB argument; it now costs under 2 ms.

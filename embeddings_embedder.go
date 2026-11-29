@@ -37,7 +37,7 @@ var _ EmbeddingEmbedder = (*ClientEmbeddingEmbedder)(nil)
 // NewEmbeddingEmbedder wraps client and model with query/document embedding helpers.
 func NewEmbeddingEmbedder(client *Client, model EmbeddingModel, config EmbeddingEmbedderConfig, opts ...EmbeddingOption) *ClientEmbeddingEmbedder {
 	if client == nil {
-		client = NewClient()
+		client = defaultClient()
 	}
 	return &ClientEmbeddingEmbedder{
 		client: client,

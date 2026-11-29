@@ -84,7 +84,7 @@ type retrievalSplitter struct {
 // NewInMemoryRetrievalIndex constructs an in-memory embedding-backed retrieval index.
 func NewInMemoryRetrievalIndex(client *Client, model EmbeddingModel, config InMemoryRetrievalIndexConfig, opts ...EmbeddingOption) *InMemoryRetrievalIndex {
 	if client == nil {
-		client = NewClient()
+		client = defaultClient()
 	}
 	return &InMemoryRetrievalIndex{
 		client: client,
