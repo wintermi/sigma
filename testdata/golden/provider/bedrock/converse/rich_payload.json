@@ -10,8 +10,7 @@
     }
   },
   "inferenceConfig": {
-    "maxTokens": 256,
-    "temperature": 0.2
+    "maxTokens": 256
   },
   "messages": [
     {

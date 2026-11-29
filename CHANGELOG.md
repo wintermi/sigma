@@ -29,6 +29,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- Amazon Bedrock no longer sends `temperature` to Claude while thinking is enabled, which Claude rejects. The direct Anthropic Messages adapter already left it out.
 - Amazon Bedrock replays Claude's signed thinking blocks that have no text, as `BedrockThinkingDisplayOmitted` produces. They were dropped, so the replayed assistant turn began with its tool use and Claude rejected the next request in a tool loop.
 - OpenAI Codex WebSocket sessions keep their `previous_response_id` continuation after a text reply. OpenAI's text parts carry no ID, so a replayed reply's parts are numbered by its position in the conversation, but the continuation baseline numbered the reply as the first message, and a reply to anything but the opening message never matched its replay. A reply cut off by the output limit also replays as `incomplete`, which the baseline recorded as `completed`. Either mismatch ended the continuation, so each turn resent the whole history.
 - OpenAI Responses omits the item ID of a grammar tool call replayed to a different model of the same provider, as it does for function calls. The ID pairs with the earlier model's reasoning, which is not replayed, so after switching models mid-session the `custom_tool_call` was sent with an ID OpenAI's reasoning-pairing validation can reject.

@@ -243,8 +243,22 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 			}
 			payload.AdditionalModelRequestFields[key] = value
 		}
+		// Claude rejects temperature while thinking.
+		if isClaudeBedrockModel(model) && claudeThinkingEnabled(thinkingFields) && payload.InferenceConfig != nil {
+			payload.InferenceConfig.Temperature = nil
+		}
 	}
 	return payload, nil
+}
+
+// claudeThinkingEnabled reports whether Claude thinking fields turn thinking on.
+func claudeThinkingEnabled(fields map[string]any) bool {
+	thinking, ok := fields["thinking"].(map[string]any)
+	if !ok {
+		return false
+	}
+	kind, _ := thinking[bedrockFieldType].(string)
+	return kind == "enabled" || kind == "adaptive"
 }
 
 func validateCapabilities(model sigma.Model, req sigma.Request, opts sigma.Options) error {

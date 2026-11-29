@@ -55,3 +55,39 @@ func TestNonClaudeSkipsThinkingWithoutText(t *testing.T) {
 		t.Fatalf("assistant content = %#v, want only the text", content)
 	}
 }
+
+// Claude rejects temperature with thinking enabled, as the direct Messages
+// adapter accounts for by not sending it.
+func TestClaudeThinkingOmitsTemperature(t *testing.T) {
+	t.Parallel()
+
+	temperature := 0.2
+	maxTokens := 16000
+	claude := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	claude.ID = "anthropic.claude-sonnet-4-5-20250929-v1:0"
+	for _, tt := range []struct {
+		name            string
+		model           sigma.Model
+		level           sigma.ThinkingLevel
+		wantTemperature bool
+	}{
+		{name: "claude thinking", model: claude, level: sigma.ThinkingLevelHigh},
+		{name: "claude without thinking", model: claude, wantTemperature: true},
+		{name: "claude thinking off", model: claude, level: sigma.ThinkingLevelOff, wantTemperature: true},
+		{name: "other model", model: bedrockTestModel(sigma.ProviderAmazonBedrock), level: sigma.ThinkingLevelHigh, wantTemperature: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := sigma.Options{Temperature: &temperature, MaxTokens: &maxTokens, ReasoningLevel: tt.level}
+			payload, err := conversePayload(tt.model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, opts, Config{})
+			if err != nil {
+				t.Fatalf("conversePayload returned error: %v", err)
+			}
+			got := payload.InferenceConfig != nil && payload.InferenceConfig.Temperature != nil
+			if got != tt.wantTemperature {
+				t.Fatalf("temperature sent = %t, want %t (thinking fields %#v)", got, tt.wantTemperature, payload.AdditionalModelRequestFields)
+			}
+		})
+	}
+}
