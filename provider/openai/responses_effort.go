@@ -40,8 +40,8 @@ type effortPlan struct {
 }
 
 // planEffortUpdates plans the configuration_update items for the efforts of
-// earlier turns, in order, and the requested effort, which is empty when the
-// model takes no effort items. Each earlier turn is preceded by its effort and
+// earlier turns, in order, and the requested effort, which is empty when no
+// effort is requested or the model takes no effort items. Each earlier turn is preceded by its effort and
 // the requested effort follows the conversation, so the input grows as a
 // stable prefix and a change of thinking level keeps the prompt cache.
 //
@@ -52,10 +52,10 @@ type effortPlan struct {
 // later changes as items.
 func planEffortUpdates(api sigma.API, history []string, requested string) effortPlan {
 	plan := effortPlan{history: make([]bool, len(history))}
+	// Each item sets the effort from its position on, so without a requested
+	// effort none is sent and the reply runs at the provider default rather
+	// than the last recorded effort.
 	if requested == "" {
-		for i := range plan.history {
-			plan.history[i] = true
-		}
 		return plan
 	}
 	if api != sigma.APIOpenAICodexResponses {

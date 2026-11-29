@@ -144,6 +144,33 @@ func TestCodexConfigurationUpdatesDoNotPinWithoutARequestedEffort(t *testing.T) 
 	}
 }
 
+// Each configuration_update item sets the effort from its position on, so
+// without a requested effort no earlier turn's effort may be replayed: the
+// reply would run at the last recorded effort instead of the provider default.
+func TestConfigurationUpdatesOmittedWithoutARequestedEffort(t *testing.T) {
+	t.Parallel()
+	for _, api := range []sigma.API{sigma.APIOpenAIResponses, sigma.APIOpenAICodexResponses} {
+		t.Run(string(api), func(t *testing.T) {
+			t.Parallel()
+			model := sigma.Model{
+				ID: "gpt-6-sol", Provider: "effort-test", API: api, SupportsThinking: true,
+				OpenAIResponsesCompat: &sigma.OpenAIResponsesCompat{SupportsMidConversationEffort: true},
+			}
+			earlier := sigma.Message{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, ProviderThinkingLevel: "high", Content: []sigma.ContentBlock{sigma.Text("reply")}}
+			req := sigma.Request{Messages: []sigma.Message{sigma.UserText("one"), earlier, sigma.UserText("two")}}
+			payload, err := responsesPayload(model, req, sigma.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range payload["input"].([]map[string]any) {
+				if item["type"] == "configuration_update" {
+					t.Fatalf("input carries %v, want no configuration_update without a requested effort", item)
+				}
+			}
+		})
+	}
+}
+
 // planEffortUpdates is the whole configuration_update rule: given the efforts
 // of earlier turns and the requested effort, it returns the items to place
 // and the top-level effort, with no state carried between calls.
@@ -157,7 +184,8 @@ func TestPlanEffortUpdates(t *testing.T) {
 		requested string
 		want      effortPlan
 	}{
-		{name: "no requested effort", api: sigma.APIOpenAICodexResponses, history: []string{"low", "high"}, want: effortPlan{history: []bool{true, true}}},
+		{name: "no requested effort", api: sigma.APIOpenAICodexResponses, history: []string{"low", "high"}, want: effortPlan{history: []bool{false, false}}},
+		{name: "responses no requested effort", api: sigma.APIOpenAIResponses, history: []string{"low", "high"}, want: effortPlan{history: []bool{false, false}}},
 		{name: "responses", api: sigma.APIOpenAIResponses, history: []string{"low", "low"}, requested: "high", want: effortPlan{history: []bool{true, true}, trailing: "high", requestEffort: "medium"}},
 		{name: "codex first turn", api: sigma.APIOpenAICodexResponses, requested: "high", want: effortPlan{history: []bool{}, requestEffort: "high"}},
 		{name: "codex unchanged", api: sigma.APIOpenAICodexResponses, history: []string{"high", "high"}, requested: "high", want: effortPlan{history: []bool{false, false}, requestEffort: "high"}},
