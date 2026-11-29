@@ -307,9 +307,11 @@ func TestVertexEvalConfigRequiresRoutingAndAuthentication(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{name: "project", env: map[string]string{"GOOGLE_CLOUD_LOCATION": "global", "GOOGLE_API_KEY": "key"}, want: "PROJECT"},
-		{name: "location", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_API_KEY": "key"}, want: "LOCATION"},
+		{name: "project", env: map[string]string{"GOOGLE_CLOUD_LOCATION": "global", "GOOGLE_CLOUD_API_KEY": "key"}, want: "PROJECT"},
+		{name: "location", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_API_KEY": "key"}, want: "LOCATION"},
 		{name: "authentication", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_LOCATION": "global"}, want: "ACCESS_TOKEN"},
+		// sigma does not read the Gemini API key for Vertex.
+		{name: "gemini api key", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_LOCATION": "global", "GOOGLE_API_KEY": "key"}, want: "ACCESS_TOKEN"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

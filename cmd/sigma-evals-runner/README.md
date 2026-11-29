@@ -89,8 +89,8 @@ exact `json.Number` values. See the framework guide for Go cleanup-order
 requirements and diagnostic input identities.
 
 Native Vertex requires `GOOGLE_CLOUD_PROJECT` or `GCLOUD_PROJECT`,
-`GOOGLE_CLOUD_LOCATION` or `GOOGLE_CLOUD_REGION`, and one of
-`GOOGLE_CLOUD_ACCESS_TOKEN`, `GOOGLE_CLOUD_API_KEY`, or `GOOGLE_API_KEY`:
+`GOOGLE_CLOUD_LOCATION` or `GOOGLE_CLOUD_REGION`, and either
+`GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`:
 
 ```sh
 mise run eval -- -provider google-vertex -model gemini-2.5-flash

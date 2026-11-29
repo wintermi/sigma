@@ -466,9 +466,9 @@ func googleVertexCredential() (routeCredential, error) {
 	if credential.accessToken = os.Getenv("GOOGLE_CLOUD_ACCESS_TOKEN"); credential.accessToken != "" {
 		return credential, nil
 	}
-	credential.apiKey = firstEnvironmentValue("GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY")
+	credential.apiKey = os.Getenv("GOOGLE_CLOUD_API_KEY")
 	if credential.apiKey == "" {
-		return routeCredential{}, fmt.Errorf("GOOGLE_CLOUD_ACCESS_TOKEN, GOOGLE_CLOUD_API_KEY, or GOOGLE_API_KEY is required for live google-vertex probing")
+		return routeCredential{}, fmt.Errorf("GOOGLE_CLOUD_ACCESS_TOKEN or GOOGLE_CLOUD_API_KEY is required for live google-vertex probing")
 	}
 	return credential, nil
 }

@@ -684,13 +684,11 @@ func TestGoogleVertexCredentialFallbacks(t *testing.T) {
 		t.Fatalf("credential = project %q location %q key %q", credential.projectID, credential.location, credential.apiKey)
 	}
 
+	// GOOGLE_API_KEY is the Gemini API key, which sigma does not read for
+	// Vertex, so the probe does not either.
 	t.Setenv("GOOGLE_CLOUD_API_KEY", "")
-	credential, err = googleVertexCredential()
-	if err != nil {
-		t.Fatalf("GOOGLE_API_KEY fallback returned error: %v", err)
-	}
-	if credential.apiKey != "google-key" {
-		t.Fatalf("api key = %q, want GOOGLE_API_KEY fallback", credential.apiKey)
+	if credential, err = googleVertexCredential(); err == nil {
+		t.Fatalf("googleVertexCredential = key %q, want an error without GOOGLE_CLOUD_API_KEY", credential.apiKey)
 	}
 }
 
@@ -702,7 +700,7 @@ func TestGoogleVertexCredentialRequiresRoutingAndAuth(t *testing.T) {
 	}{
 		{name: "project", env: map[string]string{"GOOGLE_CLOUD_LOCATION": "location", "GOOGLE_CLOUD_API_KEY": "key"}, wantErr: "GOOGLE_CLOUD_PROJECT or GCLOUD_PROJECT"},
 		{name: "location", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_API_KEY": "key"}, wantErr: "GOOGLE_CLOUD_LOCATION or GOOGLE_CLOUD_REGION"},
-		{name: "authentication", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_LOCATION": "location"}, wantErr: "GOOGLE_CLOUD_ACCESS_TOKEN, GOOGLE_CLOUD_API_KEY, or GOOGLE_API_KEY"},
+		{name: "authentication", env: map[string]string{"GOOGLE_CLOUD_PROJECT": "project", "GOOGLE_CLOUD_LOCATION": "location"}, wantErr: "GOOGLE_CLOUD_ACCESS_TOKEN or GOOGLE_CLOUD_API_KEY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

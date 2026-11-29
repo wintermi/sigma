@@ -62,12 +62,12 @@ or the catalog row, and a passing run confirms the row as shipped.
 | `openai` | OpenAI Responses | `OPENAI_API_KEY` | Uses every `openai` catalog model |
 | `openai` with `-images` | OpenAI Images and OpenAI Responses image-generation tool | `OPENAI_API_KEY` | Uses `gpt-image-1`, `dall-e-2` for variations, and `gpt-5.5` for the Responses tool case |
 | `google` with `-images` | Gemini `generateContent` | `GOOGLE_API_KEY`, then `GOOGLE_CLOUD_API_KEY` | Uses the generated `gemini-2.5-flash-image` and `gemini-3.1-flash-image` rows |
-| `google-vertex` with `-images` | Vertex AI Gemini `generateContent` | `GOOGLE_CLOUD_ACCESS_TOKEN`, `GOOGLE_CLOUD_API_KEY`, or `GOOGLE_API_KEY`; also requires project and location | Uses the generated `gemini-3.1-flash-image` row |
+| `google-vertex` with `-images` | Vertex AI Gemini `generateContent` | `GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`; also requires project and location | Uses the generated `gemini-3.1-flash-image` row |
 | `openai-codex` | OpenAI Codex Responses | `OPENAI_CODEX_ACCESS_TOKEN`, `OPENAI_CODEX_REFRESH_TOKEN`, or `-codex-oauth` | Uses `gpt-5.6-terra` unless `-models` is set |
 | `zen` | OpenCode routed surfaces | `OPENCODE_API_KEY` | Uses every `opencode` catalog model |
 | `go` | OpenCode Go routed surfaces | `OPENCODE_API_KEY` | Uses every `opencode-go` catalog model |
-| `google-vertex` | Native Vertex Gemini `streamGenerateContent` | `GOOGLE_CLOUD_ACCESS_TOKEN`, `GOOGLE_CLOUD_API_KEY`, or `GOOGLE_API_KEY`; also requires project and location | Uses every built-in `google-vertex` Gemini text model in sorted order unless `-models` is set |
-| `google-vertex-anthropic` | Vertex Anthropic Claude `streamRawPredict` | `GOOGLE_CLOUD_ACCESS_TOKEN`, `GOOGLE_CLOUD_API_KEY`, or `GOOGLE_API_KEY`; also requires project and location | Uses `claude-sonnet-4-6` unless `-models` selects other built-in Vertex Claude models |
+| `google-vertex` | Native Vertex Gemini `streamGenerateContent` | `GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`; also requires project and location | Uses every built-in `google-vertex` Gemini text model in sorted order unless `-models` is set |
+| `google-vertex-anthropic` | Vertex Anthropic Claude `streamRawPredict` | `GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`; also requires project and location | Uses `claude-sonnet-4-6` unless `-models` selects other built-in Vertex Claude models |
 | `fireworks-openai` | Fireworks OpenAI-compatible Chat Completions | `FIREWORKS_API_KEY` | Uses every `fireworks` catalog model |
 | `fireworks-anthropic` | Fireworks Anthropic-compatible Messages | `FIREWORKS_API_KEY` | Uses every `fireworks-anthropic` catalog model |
 | `moonshot` | Moonshot AI OpenAI-compatible Chat Completions | `MOONSHOT_API_KEY` | Uses every `moonshotai` catalog model |
@@ -183,7 +183,7 @@ mise run go:run -- ./cmd/sigma-surface-probe \
 The project resolves from `GOOGLE_CLOUD_PROJECT`, then `GCLOUD_PROJECT`. The
 location resolves from `GOOGLE_CLOUD_LOCATION`, then `GOOGLE_CLOUD_REGION`.
 Authentication resolves `GOOGLE_CLOUD_ACCESS_TOKEN` first, followed by
-`GOOGLE_CLOUD_API_KEY` and `GOOGLE_API_KEY`. The probe passes an access token as
+`GOOGLE_CLOUD_API_KEY`. The probe passes an access token as
 a typed OAuth bearer credential and does not print, persist, inspect, or refresh
 it.
 

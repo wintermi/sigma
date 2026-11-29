@@ -225,9 +225,9 @@ func vertexEvalConfig(lookup evals.EnvironmentLookup) (google.VertexConfig, sigm
 				Source: "env:GOOGLE_CLOUD_ACCESS_TOKEN",
 			}, nil
 		})
-	} else if firstEnvironmentValue(lookup, "GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY") == "" {
+	} else if environmentValue(lookup, "GOOGLE_CLOUD_API_KEY") == "" {
 		return google.VertexConfig{}, nil, errors.New(
-			"GOOGLE_CLOUD_ACCESS_TOKEN, GOOGLE_CLOUD_API_KEY, or GOOGLE_API_KEY is required for google-vertex evals",
+			"GOOGLE_CLOUD_ACCESS_TOKEN or GOOGLE_CLOUD_API_KEY is required for google-vertex evals",
 		)
 	}
 	return google.VertexConfig{ProjectID: projectID, Location: location}, resolver, nil
