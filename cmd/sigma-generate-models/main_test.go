@@ -189,6 +189,47 @@ func TestRenderTextModelsIncludesExplicitPromptCacheCompatibility(t *testing.T) 
 	}
 }
 
+func TestRenderTextModelsIncludesOpenRouterRoutingPreferences(t *testing.T) {
+	t.Parallel()
+
+	allow := true
+	catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
+		ID:       "openrouter-routed",
+		Provider: "openrouter",
+		API:      "openai-completions",
+		OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
+			OpenRouterRouting: &modeldata.OpenRouterRoutingPreference{
+				AllowFallbacks:         &allow,
+				Quantizations:          []string{"fp16", "int8"},
+				MaxPrice:               map[string]any{"prompt": 1.5, "completion": "2.5"},
+				PreferredMinThroughput: map[string]any{"p50": float64(40)},
+				PreferredMaxLatency:    float64(3),
+				Sort:                   map[string]any{"by": "latency", "partition": "model"},
+			},
+		},
+	}}}
+
+	formatted, err := format.Source(renderTextModels(catalog))
+	if err != nil {
+		t.Fatalf("format text models: %v", err)
+	}
+	// Alignment is gofmt's concern; compare without spacing.
+	compact := strings.NewReplacer(" ", "", "\t", "").Replace(string(formatted))
+	for _, want := range []string{
+		`AllowFallbacks:generatedBoolPtr(true),`,
+		`Quantizations:[]string{"fp16","int8"},`,
+		`"completion":"2.5",`,
+		`"prompt":1.5,`,
+		`PreferredMinThroughput:map[string]any{"p50":40},`,
+		`PreferredMaxLatency:3,`,
+		`Sort:map[string]any{"by":"latency","partition":"model"},`,
+	} {
+		if !strings.Contains(compact, want) {
+			t.Fatalf("generated text models omitted %s: %s", want, formatted)
+		}
+	}
+}
+
 func TestRenderCatalogReportSummarizesProviderAPIBuckets(t *testing.T) {
 	t.Parallel()
 
