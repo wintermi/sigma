@@ -713,11 +713,12 @@ provider options; if neither is set and the model ID sent is a Bedrock ARN, such
 as an inference profile, provisioned, or imported model ARN, the ARN's region is
 used; otherwise it falls back to `AWS_REGION` and then `AWS_DEFAULT_REGION`. Bedrock first accepts a request-scoped bearer token, then
 uses the configured credential source. The default `CredentialSourceAuto`
-source tries the auth resolver before the built-in default chain; resolver
-failures other than unavailable credentials stop resolution. Bedrock models
-name `AWS_BEARER_TOKEN_BEDROCK` as their environment API key, so the
-resolver's environment layer reads it; request-scoped static credentials still
-take precedence over it. The default chain
+source uses request-scoped static credentials when they are set, as a request
+API key wins over the client's resolver; otherwise it tries the auth resolver
+before the built-in default chain, and resolver failures other than
+unavailable credentials stop resolution. Bedrock models name
+`AWS_BEARER_TOKEN_BEDROCK` as their environment API key, so the resolver's
+environment layer reads it. The default chain
 checks request-scoped static credentials,
 `AWS_BEARER_TOKEN_BEDROCK`, static AWS environment credentials
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and optional `AWS_SESSION_TOKEN`),

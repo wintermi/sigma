@@ -2888,7 +2888,9 @@ func TestDefaultCredentialDetectorRequestScopedBedrockBearerTokenWins(t *testing
 	}
 }
 
-func TestDefaultCredentialDetectorAuthResolverWinsOverRequestStaticCredentials(t *testing.T) {
+// Request static credentials are scoped to the request, so they win over the
+// auth resolver, as a request API key wins over the client's resolver.
+func TestDefaultCredentialDetectorRequestStaticCredentialsWinOverAuthResolver(t *testing.T) {
 	t.Parallel()
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
@@ -2915,14 +2917,14 @@ func TestDefaultCredentialDetectorAuthResolverWinsOverRequestStaticCredentials(t
 	if err != nil {
 		t.Fatalf("Detect returned error: %v", err)
 	}
-	if got, want := info.Source, CredentialSourceAuthResolver; got != want {
+	if got, want := info.Source, CredentialSourceStaticCredentials; got != want {
 		t.Fatalf("source = %q, want %q", got, want)
 	}
-	if got, want := info.BearerToken, "resolver-token"; got != want {
-		t.Fatalf("bearer token = %q, want %q", got, want)
+	if got, want := info.AccessKeyID, "AKIAREQUEST"; got != want {
+		t.Fatalf("access key = %q, want %q", got, want)
 	}
-	if got := info.AccessKeyID; got != "" {
-		t.Fatalf("access key = %q, want auth resolver without request static credentials", got)
+	if info.BearerToken != "" {
+		t.Fatalf("bearer token = %q, want none", info.BearerToken)
 	}
 }
 
