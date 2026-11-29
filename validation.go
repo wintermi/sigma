@@ -313,8 +313,8 @@ func (context *validationContext) validateReference(schema map[string]any, value
 
 // followReference resolves the $ref value reference at path to its target
 // schema. A reference that names no schema rejects the value, as any failed
-// subschema does, with an error isUnresolvedReference reports; a reference
-// that cannot be followed at all is a malformed schema.
+// subschema does; a reference that cannot be followed at all is a malformed
+// schema.
 func (context *validationContext) followReference(reference any, path string, toolName string) (map[string]any, string, error) {
 	ref, ok := reference.(string)
 	if !ok {
@@ -610,12 +610,6 @@ func isMalformedSchemaError(err error) bool {
 // missing key, an array element that is not there, or a value that is not a
 // schema. A malformed pointer is a schema fault instead.
 var errReferenceNotFound = errors.New("reference does not resolve")
-
-// isUnresolvedReference reports whether err comes from a $ref that names no
-// schema, which rejects the value rather than failing the call.
-func isUnresolvedReference(err error) bool {
-	return errors.Is(err, errReferenceNotFound)
-}
 
 func schemaTypes(schema map[string]any) ([]string, error) {
 	raw, ok := schema["type"]

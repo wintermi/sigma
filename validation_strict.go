@@ -76,10 +76,10 @@ func (context *validationContext) normalizeOptionalNullsThroughReference(value a
 	}
 	target, ref, err := context.followReference(reference, path, toolName)
 	if err != nil {
-		if isUnresolvedReference(err) {
-			return nil, true, nil
+		if isMalformedSchemaError(err) {
+			return nil, true, err
 		}
-		return nil, true, err
+		return nil, true, nil
 	}
 	key := referenceGuardKey(ref, path)
 	if _, active := context.active[key]; active {

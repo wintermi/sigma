@@ -180,7 +180,9 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("anyOf", index))
 		if err != nil {
-			if isUnresolvedReference(err) {
+			// As in validation, a branch error that is not a schema fault
+			// means the branch does not match.
+			if !isMalformedSchemaError(err) {
 				continue
 			}
 			return nil, false, err
@@ -214,7 +216,9 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("oneOf", index))
 		if err != nil {
-			if isUnresolvedReference(err) {
+			// As in validation, a branch error that is not a schema fault
+			// means the branch does not match.
+			if !isMalformedSchemaError(err) {
 				continue
 			}
 			return nil, false, err
