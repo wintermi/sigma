@@ -21,6 +21,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Changed
 
+- Base64 image and document data in requests is checked by scanning its characters instead of decoding it, about four times faster with no allocation. Every image in a conversation's history is checked again on each turn; a 4 MiB image took about 3 ms and now takes under 1 ms.
 - Streamed tool-call arguments that are still open are completed before decoding, instead of after a decode that could only fail and a second repair pass. Streaming a 256 KiB tool call costs about a third less CPU and memory.
 - `ValidateToolCall` and `ValidateToolCallWithOptions` summarize the offending value only for the error they return. Every union branch a value failed encoded and redacted the whole value for an error that was then discarded, so an optional string, which fails its `null` branch, cost about 60 ms and 30 MB per 1 MiB argument; it now costs under 2 ms.
 - `RefreshTextModels`, `RestoreTextModels`, `RefreshImageModels`, and `RefreshEmbeddingModels` called on a nil `*Client` update the default registry, which the package-level functions and other nil-client methods read. They refreshed a copy of it that was then discarded, so the call fetched models but changed nothing.
@@ -33,6 +34,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- Base64 image and document data with padding in the middle, such as two encoded values joined together, is rejected wherever the padding falls. It was accepted when the padding ended exactly at a 1 KiB boundary of the data, so the request went to the provider with data it would reject.
 - An aborted stream's final message carries the tool-call arguments the stream received. Past 1 KiB, parsers refresh decoded partial arguments only after the text grows by an eighth, and the final message used the last refreshed value, so a long tool call aborted after its arguments completed could end up to an eighth short.
 - OpenAI Responses and Codex requests without a reasoning level no longer replay earlier turns' efforts as `configuration_update` items on models that take mid-conversation effort changes. Each item sets the effort from its position on, so the reply ran at the last recorded effort rather than the provider default.
 - Request errors that mention a limit near the word "context", such as "Invalid 'context_management.edits[0]': exceeds maximum", are no longer classified as context overflow, which steered callers into compaction instead of reporting the invalid request. Overflow wording now has to name the context window, length, size, or limit, written with a space, underscore, or hyphen, together with "exceed", "greater than", "longer than", or "larger than", as Anthropic's "input length and `max_tokens` exceed context limit" does.
