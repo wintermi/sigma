@@ -260,16 +260,19 @@ type partialAccumulator struct {
 }
 
 type partialBlock struct {
-	kind       ContentBlockType
-	text       accumulatedText
-	thinking   accumulatedText
-	image      *ContentBlock
-	toolID     string
-	toolName   string
-	arguments  accumulatedText
-	argument   any
-	hasArg     bool
-	hasContent bool
+	kind      ContentBlockType
+	text      accumulatedText
+	thinking  accumulatedText
+	image     *ContentBlock
+	toolID    string
+	toolName  string
+	arguments accumulatedText
+	argument  any
+	hasArg    bool
+	// argumentLen is the length of arguments when argument was recorded;
+	// parsers refresh decoded partial arguments less often than the text.
+	argumentLen int
+	hasContent  bool
 }
 
 // accumulatedText holds a block's text without re-copying it per event.
@@ -357,6 +360,7 @@ func (a *partialAccumulator) apply(event Event) {
 			block.toolName = event.ToolCall.Name
 			block.argument = event.ToolCall.Arguments
 			block.hasArg = true
+			block.argumentLen = len(block.arguments.String())
 			block.hasContent = true
 		}
 	case EventKindImageStart:
@@ -461,6 +465,7 @@ func (b *partialBlock) applyToolPartial(partial *PartialToolCall) {
 	if arguments, ok := partial.ProviderMetadata["arguments"]; ok {
 		b.argument = arguments
 		b.hasArg = true
+		b.argumentLen = len(b.arguments.String())
 	}
 	b.hasContent = b.hasContent || b.toolID != "" || b.toolName != "" || b.arguments.String() != "" || b.hasArg
 }
@@ -493,8 +498,9 @@ func (b *partialBlock) toolArguments(decode bool) any {
 	arguments := b.arguments.String()
 	// Per-event snapshots prefer the accumulated text, an immutable string,
 	// over copying decoded arguments on every delta, which is quadratic for
-	// long arguments. The terminal snapshot keeps the decoded value.
-	if b.hasArg && (decode || arguments == "") {
+	// long arguments. The terminal snapshot keeps the decoded value unless
+	// the text has grown since it was recorded.
+	if b.hasArg && (arguments == "" || decode && len(arguments) == b.argumentLen) {
 		return cloneJSONValue(b.argument, cloneProviderOptions)
 	}
 	if arguments == "" {
@@ -508,6 +514,10 @@ func (b *partialBlock) toolArguments(decode bool) any {
 		var decoded any
 		if err := decodeUseNumber([]byte(arguments), &decoded); err == nil {
 			return decoded
+		}
+		// Incomplete text keeps the last decoded partial value.
+		if b.hasArg {
+			return cloneJSONValue(b.argument, cloneProviderOptions)
 		}
 	}
 	return arguments
