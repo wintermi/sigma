@@ -137,6 +137,22 @@ func TestValidateToolCallReportsValidationFailures(t *testing.T) {
 			actualText: `"kelvin"`,
 		},
 		{
+			// Errors from union branches are summarized only when returned.
+			name: "anyOf violation summarizes the redacted value",
+			tools: []sigma.Tool{{
+				Name: "login",
+				InputSchema: sigma.Schema{
+					"type":       "object",
+					"properties": map[string]any{"auth": map[string]any{"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "null"}}}},
+				},
+			}},
+			call:       sigma.ToolCall{Name: "login", Arguments: map[string]any{"auth": map[string]any{"api_key": "sk-live-secret"}}},
+			path:       "$.auth",
+			reason:     "anyOf violation",
+			expected:   "at least one matching schema",
+			actualText: `{"api_key":"[redacted]"}`,
+		},
+		{
 			name: "nested object error",
 			tools: []sigma.Tool{{
 				Name: "plot",

@@ -49,6 +49,12 @@ type ToolValidationError struct {
 	Actual   string
 	Reason   string
 	Err      error
+
+	// actual is summarized into Actual only for errors returned to callers:
+	// union branches build and discard errors for whole values, and the
+	// summary encodes and redacts the value.
+	actual        any
+	pendingActual bool
 }
 
 // ToolValidationOptions configures local tool-call validation.
@@ -110,6 +116,15 @@ func ValidateToolCall(tools []Tool, call ToolCall) (map[string]any, error) {
 // of the arguments on success and never mutates the supplied tool schema or
 // call arguments.
 func ValidateToolCallWithOptions(tools []Tool, call ToolCall, options ToolValidationOptions) (map[string]any, error) {
+	args, err := validateToolCall(tools, call, options)
+	if err != nil {
+		summarizeValidationError(err)
+		return nil, err
+	}
+	return args, nil
+}
+
+func validateToolCall(tools []Tool, call ToolCall, options ToolValidationOptions) (map[string]any, error) {
 	tool, ok := findTool(tools, call.Name)
 	if !ok {
 		return nil, toolValidationError(call.Name, "$", "registered tool name", call.Name, "tool is not registered", nil)
@@ -1481,9 +1496,22 @@ func toolValidationError(toolName string, path string, expected string, actual a
 		ToolName: toolName,
 		Path:     path,
 		Expected: expected,
-		Actual:   summarizeValue(actual),
 		Reason:   reason,
 		Err:      err,
+
+		actual:        actual,
+		pendingActual: true,
+	}
+}
+
+// summarizeValidationError fills Actual on the validation errors in err's
+// chain and drops the values they hold.
+func summarizeValidationError(err error) {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if validationErr, ok := err.(*ToolValidationError); ok && validationErr.pendingActual {
+			validationErr.Actual = summarizeValue(validationErr.actual)
+			validationErr.actual, validationErr.pendingActual = nil, false
+		}
 	}
 }
 
