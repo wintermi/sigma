@@ -40,6 +40,10 @@ run = "go test ./..."
 description = "Run the Go test suite with the race detector"
 run = "go test -race ./..."
 
+[tasks."go:bench"]
+description = "Run Go benchmarks without tests, passing through arguments"
+run = "go test -run '^$' -benchmem"
+
 [tasks."go:vet"]
 description = "Run go vet"
 run = "go vet ./..."

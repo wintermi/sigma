@@ -128,6 +128,7 @@ mise run clean           # Clean the build directory
 mise run go:build        # Build the CLI binary
 mise run go:test         # Run the Go test suite
 mise run go:race         # Run the Go test suite with the race detector
+mise run go:bench -bench=<regexp> <packages>  # Run Go benchmarks without tests
 mise run go:vet          # Run go vet
 mise run go:fmt          # Apply Go formatters defined in .golangci.yaml
 mise run go:fmt:check    # Check Go formatting against .golangci.yaml
