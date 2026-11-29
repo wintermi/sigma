@@ -633,3 +633,29 @@ func TestEnvironmentAuthResolverUnavailableOmitsSkippedAWSVariables(t *testing.T
 		t.Fatalf("sources = %#v, want %#v", got, want)
 	}
 }
+
+// EnvironmentAPIKeyAuth reads the same environment as EnvironmentAuthResolver
+// and must skip AWS signing variables too, or a Bedrock model's access key ID
+// is sent as a bearer token. Not parallel: it sets the environment.
+func TestEnvironmentAPIKeyAuthSkipsAWSSigningVariables(t *testing.T) {
+	clearCredentialEnv(t)
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
+	t.Setenv("AWS_SESSION_TOKEN", "session")
+
+	model := sigma.Model{ID: "model", Provider: sigma.ProviderAmazonBedrock, ProviderMetadata: map[string]any{
+		sigma.MetadataAPIKeyEnvVars: []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+	}}
+	for name, auth := range map[string]*sigma.APIKeyAuth{
+		"model environment":     sigma.EnvironmentAPIKeyAuth(""),
+		"explicit AWS variable": sigma.EnvironmentAPIKeyAuth("", "AWS_ACCESS_KEY_ID"),
+	} {
+		resolution, ok, err := sigma.ResolveProviderAuth(context.Background(), model, sigma.Options{}, sigma.ProviderAuth{APIKey: auth}, nil)
+		if err != nil {
+			t.Fatalf("%s: ResolveProviderAuth returned error: %v", name, err)
+		}
+		if ok {
+			t.Fatalf("%s: resolved %q from %s, want AWS signing variables skipped", name, resolution.Credential.Value, resolution.Source)
+		}
+	}
+}

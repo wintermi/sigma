@@ -119,17 +119,15 @@ func EnvironmentAPIKeyAuth(name string, envVars ...string) *APIKeyAuth {
 			if len(sources) == 0 {
 				sources = EnvironmentAuthResolver{}.EnvVars(model)
 			}
-			for _, source := range sources {
-				if value, ok := os.LookupEnv(source); ok && value != "" {
-					return AuthResolution{
-						Credential: Credential{
-							Type:   CredentialTypeAPIKey,
-							Value:  value,
-							Source: "env:" + source,
-						},
+			if source, value, _ := lookupAPIKeyEnv(os.LookupEnv, sources); source != "" {
+				return AuthResolution{
+					Credential: Credential{
+						Type:   CredentialTypeAPIKey,
+						Value:  value,
 						Source: "env:" + source,
-					}, true, nil
-				}
+					},
+					Source: "env:" + source,
+				}, true, nil
 			}
 			return AuthResolution{}, false, nil
 		},

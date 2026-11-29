@@ -368,22 +368,30 @@ func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Optio
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	var checked []string
-	for _, source := range r.EnvVars(model) {
-		if awsSigningEnvVars[source] {
-			continue
-		}
-		checked = append(checked, source)
-		value, ok := lookup(source)
-		if ok && value != "" {
-			return Credential{
-				Type:   CredentialTypeAPIKey,
-				Value:  value,
-				Source: "env:" + source,
-			}, nil
-		}
+	source, value, checked := lookupAPIKeyEnv(lookup, r.EnvVars(model))
+	if source != "" {
+		return Credential{
+			Type:   CredentialTypeAPIKey,
+			Value:  value,
+			Source: "env:" + source,
+		}, nil
 	}
 	return Credential{}, unavailableCredential(model, prefixSources("env:", checked)...)
+}
+
+// lookupAPIKeyEnv returns the first of names set to a non-empty value, and the
+// names it checked. AWS signing variables are never API keys and are skipped.
+func lookupAPIKeyEnv(lookup func(string) (string, bool), names []string) (source string, value string, checked []string) {
+	for _, name := range names {
+		if awsSigningEnvVars[name] {
+			continue
+		}
+		checked = append(checked, name)
+		if value, ok := lookup(name); ok && value != "" {
+			return name, value, checked
+		}
+	}
+	return "", "", checked
 }
 
 // ChainAuthResolver resolves credentials through sigma's standard precedence.
