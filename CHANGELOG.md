@@ -21,6 +21,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Changed
 
+- `RefreshTextModels`, `RestoreTextModels`, `RefreshImageModels`, and `RefreshEmbeddingModels` called on a nil `*Client` update the default registry, which the package-level functions and other nil-client methods read. They refreshed a copy of it that was then discarded, so the call fetched models but changed nothing.
 - Amazon Bedrock's default `CredentialSourceAuto` uses request-scoped static credentials (`WithRequestStaticCredentials`) ahead of the auth resolver, as a request API key wins over the client's resolver. A client auth resolver used to win over them; set no request static credentials to keep using it.
 - Google Vertex AI providers (`google-vertex`, `google-vertex-openai`, and `google-vertex-anthropic`) read only `GOOGLE_CLOUD_API_KEY` from the environment, no longer `GOOGLE_API_KEY`. `GOOGLE_API_KEY` is the Gemini API key convention, and as an environment key it was used ahead of a configured `google.WithVertexTokenProvider`, so a Gemini key in the environment sent every Vertex request with that key, which Vertex rejects, and ADC was never used. Set `GOOGLE_CLOUD_API_KEY` for Vertex API-key auth; the Gemini API provider still reads `GOOGLE_API_KEY`.
 - The catalog drops OpenCode Go `longcat-2.0` and `longcat-2.5-free`, and OpenCode Zen `longcat-2.5-free`, which OpenCode has retired: every request to them returns `410 ModelDeprecated`, naming `longcat-2.5` as the replacement.

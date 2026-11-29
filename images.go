@@ -293,7 +293,7 @@ func (c *Client) ImageModels() []ImageModel {
 // RefreshImageModels refreshes runtime image model sources on the client's registry.
 func (c *Client) RefreshImageModels(ctx context.Context, providers ...ProviderID) error {
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if c.registry == nil {
 		return registryError("registry is required")

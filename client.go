@@ -146,7 +146,7 @@ func (c *Client) Models(filters ...ModelFilter) []Model {
 // RefreshTextModels refreshes runtime text model sources on the client's registry.
 func (c *Client) RefreshTextModels(ctx context.Context, providers ...ProviderID) error {
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if c.registry == nil {
 		return registryError("registry is required")
@@ -157,7 +157,7 @@ func (c *Client) RefreshTextModels(ctx context.Context, providers ...ProviderID)
 // RestoreTextModels restores cached runtime text models on the client's registry.
 func (c *Client) RestoreTextModels(ctx context.Context, providers ...ProviderID) error {
 	if c == nil {
-		c = NewClient()
+		c = defaultClient()
 	}
 	if c.registry == nil {
 		return registryError("registry is required")
