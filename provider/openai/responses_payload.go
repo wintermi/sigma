@@ -103,34 +103,20 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	return payload, nil
 }
 
-// filterFailedResponsesTurns drops failed and aborted assistant turns with
-// the tool results that answer their calls. Only the results that follow a
-// failed turn answer it: a later turn may reuse a call ID, as Kimi's per-turn
-// IDs do, and its result stays.
-func filterFailedResponsesTurns(req sigma.Request) sigma.Request {
-	var failedToolCallIDs map[string]struct{}
-	filtered := make([]sigma.Message, 0, len(req.Messages))
+// dropFailedResponsesTurns drops failed and aborted assistant turns, which
+// Responses does not replay. It runs after transform.PrepareReplay, which
+// has already removed their tool calls with the tool results that answer
+// them.
+func dropFailedResponsesTurns(req sigma.Request) sigma.Request {
+	kept := make([]sigma.Message, 0, len(req.Messages))
 	for _, message := range req.Messages {
-		if message.Role == sigma.RoleAssistant {
-			failedToolCallIDs = nil
-			if message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted {
-				failedToolCallIDs = make(map[string]struct{})
-				for _, block := range message.Content {
-					if block.Type == sigma.ContentBlockToolCall && block.ToolCallID != "" {
-						failedToolCallIDs[block.ToolCallID] = struct{}{}
-					}
-				}
-				continue
-			}
+		if message.Role == sigma.RoleAssistant &&
+			(message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted) {
+			continue
 		}
-		if message.Role == sigma.RoleTool {
-			if _, failed := failedToolCallIDs[message.ToolCallID]; failed {
-				continue
-			}
-		}
-		filtered = append(filtered, message)
+		kept = append(kept, message)
 	}
-	req.Messages = filtered
+	req.Messages = kept
 	return req
 }
 
@@ -322,7 +308,7 @@ func responsesStoresItems(model sigma.Model, opts sigma.Options) bool {
 // replaced, and unanswered tool calls answered. responsesInput numbers the
 // returned messages to build replay IDs.
 func responsesReplayRequest(model sigma.Model, req sigma.Request) sigma.Request {
-	return transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, transform.PrepareReplay(model, filterFailedResponsesTurns(req))))
+	return transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, dropFailedResponsesTurns(transform.PrepareReplay(model, req))))
 }
 
 // responsesInput converts the request's messages into input items and returns
