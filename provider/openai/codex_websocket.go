@@ -26,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -351,7 +352,7 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	if err != nil {
 		return nil, err
 	}
-	body, err := p.requestBody(model, req, opts)
+	body, replay, err := p.requestBodyWithReplay(model, req, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -423,11 +424,7 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	final := parser.finalize(ctx)
 	if acquired.entry != nil && parser.responseID != "" {
 		acquired.entry.continuation = nil
-		// The next request replays the reply after this request's messages,
-		// counted as requestBody builds them, with the system prompt as a
-		// leading developer message; replay IDs follow message positions.
-		replyIndex := len(responsesReplayRequest(model, codexSystemPromptAsDeveloperMessage(req)).Messages)
-		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, replyIndex, streamOptions.grammarToolInputProperties)); ok {
+		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, replay, streamOptions.grammarToolInputProperties)); ok {
 			acquired.entry.continuation = &codexWebSocketContinuation{
 				lastRequestBody:   fullBody,
 				lastResponseID:    parser.responseID,
@@ -781,8 +778,8 @@ func codexRequestWithoutInput(body map[string]any) map[string]any {
 }
 
 // codexResponsesAssistantInputItems returns the input items the next request
-// replays for final when it is the message at messageIndex.
-func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantMessage, messageIndex int, grammarToolInputProperties map[string]string) []any {
+// replays for final, which follows the history replay in that request.
+func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantMessage, replay responsesReplay, grammarToolInputProperties map[string]string) []any {
 	message := sigma.Message{
 		Role:       sigma.RoleAssistant,
 		Content:    final.Content,
@@ -791,7 +788,10 @@ func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantM
 		Model:      final.Model,
 		StopReason: final.StopReason,
 	}
-	items, err := responsesAssistantItems(model, message, messageIndex, newResponsesIDs([]sigma.Message{message}), nil, grammarToolInputProperties, false)
+	// Replay IDs are allocated across the whole history, as the next request
+	// allocates them, so an ID an earlier message holds is not reused.
+	ids := newResponsesIDs(append(slices.Clip(replay.messages), message))
+	items, err := responsesAssistantItems(model, message, len(replay.messages), ids, nil, grammarToolInputProperties, false)
 	if err != nil {
 		return nil
 	}

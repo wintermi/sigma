@@ -41,22 +41,36 @@ const (
 )
 
 func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) (map[string]any, error) {
+	payload, _, err := responsesPayloadWithReplay(model, req, opts)
+	return payload, err
+}
+
+// responsesReplay is the history a Responses payload replays, prepared as
+// responsesInput numbers it. A reply to the request is replayed next, at
+// index len(messages), with replay IDs allocated across messages and the reply.
+type responsesReplay struct {
+	messages []sigma.Message
+}
+
+// responsesPayloadWithReplay builds a Responses payload and returns the
+// history it replays.
+func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options) (map[string]any, responsesReplay, error) {
 	if err := validateReasoningLevel(model, opts, completionsCompat{}); err != nil {
-		return nil, err
+		return nil, responsesReplay{}, err
 	}
-	cleaned := responsesReplayRequest(model, req)
+	cleaned := transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, dropFailedResponsesTurns(transform.PrepareReplay(model, req))))
 	deferredToolsMode := responsesDeferredToolsModeForModel(model)
 	deferredTools := transform.PlanDeferredTools(cleaned, deferredToolsMode != responsesDeferredToolsNone, nil)
 	grammarToolInputProperties, err := responsesGrammarToolInputProperties(model, cleaned, opts)
 	if err != nil {
-		return nil, err
+		return nil, responsesReplay{}, err
 	}
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
 	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, responsesStoresItems(model, opts))
 	if err != nil {
-		return nil, err
+		return nil, responsesReplay{}, err
 	}
 	plan := planEffortUpdates(model.API, slotEfforts(slots), responsesConfigurationUpdateEffort(model, opts))
 	input := withEffortUpdates(items, slots, plan)
@@ -87,20 +101,20 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 		payload["tool_choice"] = string(opts.ToolChoice)
 	}
 	if err := addResponsesOpenAIOptions(payload, model, opts); err != nil {
-		return nil, err
+		return nil, responsesReplay{}, err
 	}
 	addResponsesReasoning(payload, model, opts, configurationEffort)
 	addResponsesReasoningInclude(payload, model, opts)
 	if len(deferredTools.Immediate) > 0 {
 		tools, err := responsesTools(deferredTools.Immediate, false, grammarToolInputProperties)
 		if err != nil {
-			return nil, err
+			return nil, responsesReplay{}, err
 		}
 		payload["tools"] = tools
 	}
 	addResponsesPreviousResponseID(payload, model.Provider, opts)
 	addResponsesProviderOptions(payload, model.Provider, opts)
-	return payload, nil
+	return payload, responsesReplay{messages: cleaned.Messages}, nil
 }
 
 // dropFailedResponsesTurns drops failed and aborted assistant turns, which
@@ -301,14 +315,6 @@ func responsesStoresItems(model sigma.Model, opts sigma.Options) bool {
 	}
 	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
 	return ok && stored
-}
-
-// responsesReplayRequest returns req with the history prepared for replay:
-// failed turns and incomplete tool exchanges removed, unsupported images
-// replaced, and unanswered tool calls answered. responsesInput numbers the
-// returned messages to build replay IDs.
-func responsesReplayRequest(model sigma.Model, req sigma.Request) sigma.Request {
-	return transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, dropFailedResponsesTurns(transform.PrepareReplay(model, req))))
 }
 
 // responsesInput converts the request's messages into input items and returns

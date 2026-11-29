@@ -241,9 +241,16 @@ func codexSystemPromptAsDeveloperMessage(req sigma.Request) sigma.Request {
 }
 
 func (p *CodexResponsesProvider) requestBody(model sigma.Model, req sigma.Request, opts sigma.Options) ([]byte, error) {
-	payload, err := responsesPayload(model, codexSystemPromptAsDeveloperMessage(req), opts)
+	body, _, err := p.requestBodyWithReplay(model, req, opts)
+	return body, err
+}
+
+// requestBodyWithReplay encodes the request and returns the history it
+// replays, from which a WebSocket continuation numbers the reply.
+func (p *CodexResponsesProvider) requestBodyWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options) ([]byte, responsesReplay, error) {
+	payload, replay, err := responsesPayloadWithReplay(model, codexSystemPromptAsDeveloperMessage(req), opts)
 	if err != nil {
-		return nil, err
+		return nil, responsesReplay{}, err
 	}
 	normalizeCodexResponsesPayload(payload)
 	if model.OpenAICodexResponses != nil && model.OpenAICodexResponses.Model != "" {
@@ -251,9 +258,9 @@ func (p *CodexResponsesProvider) requestBody(model sigma.Model, req sigma.Reques
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("openai codex responses: encode request: %w", err)
+		return nil, responsesReplay{}, fmt.Errorf("openai codex responses: encode request: %w", err)
 	}
-	return body, nil
+	return body, replay, nil
 }
 
 func (p *CodexResponsesProvider) addAuthHeader(ctx context.Context, req *http.Request, model sigma.Model, opts sigma.Options, credential sigma.Credential, hasCredential bool) error {
