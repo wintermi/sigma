@@ -66,3 +66,33 @@ func TestPrepareReplayBeforeToolPlanning(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareReplayKeepsResultForToolCallIDReusedAfterFailedTurn(t *testing.T) {
+	t.Parallel()
+	for _, stop := range []sigma.StopReason{sigma.StopReasonError, sigma.StopReasonAborted} {
+		t.Run(string(stop), func(t *testing.T) {
+			t.Parallel()
+			model := sigma.Model{Provider: sigma.ProviderKimiCoding, API: sigma.APIAnthropicMessages, ID: "kimi"}
+			// Kimi-style IDs repeat across turns, so a later successful call can
+			// reuse the ID of a call from a failed turn.
+			req := sigma.Request{Messages: []sigma.Message{
+				sigma.UserText("read the file"),
+				{Role: sigma.RoleAssistant, StopReason: stop, Content: []sigma.ContentBlock{sigma.ToolCallBlock("functions.read:0", "read", nil)}},
+				{Role: sigma.RoleTool, ToolCallID: "functions.read:0", Content: []sigma.ContentBlock{sigma.Text("stale")}},
+				sigma.UserText("continue"),
+				{Role: sigma.RoleAssistant, StopReason: sigma.StopReasonToolCalls, Content: []sigma.ContentBlock{sigma.ToolCallBlock("functions.read:0", "read", nil)}},
+				{Role: sigma.RoleTool, ToolCallID: "functions.read:0", Content: []sigma.ContentBlock{sigma.Text("real result")}},
+			}}
+			prepared := PrepareReplay(model, req)
+			var results []string
+			for _, message := range prepared.Messages {
+				if message.Role == sigma.RoleTool {
+					results = append(results, message.Content[0].Text)
+				}
+			}
+			if !reflect.DeepEqual(results, []string{"real result"}) {
+				t.Fatalf("tool results = %q, want only the later call's result", results)
+			}
+		})
+	}
+}

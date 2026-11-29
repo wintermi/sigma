@@ -16,13 +16,19 @@ import (
 // planning. Visible text from interrupted turns remains useful conversation
 // context. The original history is never changed.
 func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
-	discarded := make(map[string]bool)
+	// discarded holds the tool calls dropped from the latest assistant turn.
+	// Only the tool results that follow that turn answer them: a later turn
+	// may reuse an ID, as Kimi's per-turn call IDs do, and its result stays.
+	var discarded map[string]bool
 	messages := make([]sigma.Message, 0, len(req.Messages))
 	for _, message := range req.Messages {
 		if message.Role != sigma.RoleAssistant {
-			messages = append(messages, message)
+			if message.Role != sigma.RoleTool || !discarded[message.ToolCallID] {
+				messages = append(messages, message)
+			}
 			continue
 		}
+		discarded = nil
 		failed := message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted
 		compatible := message.Provider == model.Provider && message.API == model.API && message.Model == model.ID &&
 			model.API == sigma.APIAnthropicMessages && hostedProvenanceMatches(model, message)
@@ -37,6 +43,9 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 			hosted := block.Type == sigma.ContentBlockToolCall && !isClientToolCall(block)
 			if failed || (hosted && !compatible) {
 				if block.Type == sigma.ContentBlockToolCall {
+					if discarded == nil {
+						discarded = make(map[string]bool)
+					}
 					discarded[block.ToolCallID] = true
 				}
 				if failed && block.Type == sigma.ContentBlockText && strings.TrimSpace(block.Text) != "" {
@@ -59,12 +68,7 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		}
 		messages = append(messages, message)
 	}
-	req.Messages = make([]sigma.Message, 0, len(messages))
-	for _, message := range messages {
-		if message.Role != sigma.RoleTool || !discarded[message.ToolCallID] {
-			req.Messages = append(req.Messages, message)
-		}
-	}
+	req.Messages = messages
 	return req
 }
 
