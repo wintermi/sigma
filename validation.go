@@ -356,7 +356,6 @@ func (context *validationContext) validateAnyOf(schema map[string]any, value any
 		return nil
 	}
 	matches := 0
-	var unresolved error
 	for _, branch := range branches {
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
@@ -366,15 +365,9 @@ func (context *validationContext) validateAnyOf(schema map[string]any, value any
 		if isBranchSchemaFault(err) {
 			return err
 		}
-		if isMalformedSchemaError(err) {
-			unresolved = err
-		}
 	}
 	if matches > 0 {
 		return nil
-	}
-	if unresolved != nil {
-		return unresolved
 	}
 	return toolValidationError(toolName, path, "at least one matching schema", value, "anyOf violation", nil)
 }
@@ -388,7 +381,6 @@ func (context *validationContext) validateOneOf(schema map[string]any, value any
 		return nil
 	}
 	matches := 0
-	var unresolved error
 	for _, branch := range branches {
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
@@ -398,12 +390,6 @@ func (context *validationContext) validateOneOf(schema map[string]any, value any
 		if isBranchSchemaFault(err) {
 			return err
 		}
-		if isMalformedSchemaError(err) {
-			unresolved = err
-		}
-	}
-	if matches == 0 && unresolved != nil {
-		return unresolved
 	}
 	if matches != 1 {
 		return toolValidationError(toolName, path, "exactly one matching schema", value, "oneOf violation", nil)

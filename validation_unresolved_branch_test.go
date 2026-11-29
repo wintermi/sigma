@@ -67,3 +67,38 @@ func TestValidateToolCallUnionBranchWithUnresolvedReference(t *testing.T) {
 		})
 	}
 }
+
+// When no branch matches, the value is wrong, not the schema: the call reports
+// a union violation the model can correct, and an optional null is dropped as
+// omitted, as it is for the same union without the dangling branch.
+func TestValidateToolCallUnionWithUnresolvedReferenceRejectsValue(t *testing.T) {
+	t.Parallel()
+
+	for _, keyword := range []string{"anyOf", "oneOf"} {
+		t.Run(keyword, func(t *testing.T) {
+			t.Parallel()
+
+			tools := []sigma.Tool{{Name: "check", InputSchema: sigma.Schema{
+				"type": "object",
+				"properties": map[string]any{
+					"q": map[string]any{"type": "string"},
+					"v": map[string]any{keyword: []any{map[string]any{"$ref": "#/$defs/missing"}, map[string]any{"type": "string"}}},
+				},
+				"required": []any{"q"},
+			}}}
+			args, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "check", Arguments: `{"q":"x","v":null}`})
+			if err != nil {
+				t.Fatalf("optional null: ValidateToolCall returned error: %v", err)
+			}
+			if _, ok := args["v"]; ok {
+				t.Fatalf("args = %#v, want the null optional property dropped", args)
+			}
+
+			_, err = sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "check", Arguments: `{"q":"x","v":5}`})
+			var validationErr *sigma.ToolValidationError
+			if !errors.As(err, &validationErr) || validationErr.Reason != keyword+" violation" {
+				t.Fatalf("wrong value: error = %v, want an %s violation", err, keyword)
+			}
+		})
+	}
+}
