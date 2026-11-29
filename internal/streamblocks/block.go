@@ -233,7 +233,7 @@ func (c *ToolCall) DecodeArguments() (any, bool) {
 	if err != nil {
 		// Repair invalid escapes and raw control characters inside strings
 		// without completing truncated JSON.
-		if repaired := repairJSON(arguments); repaired != arguments {
+		if repaired := jsonutil.RepairJSON(arguments); repaired != arguments {
 			decoded = nil
 			err = jsonutil.Decode([]byte(repaired), &decoded)
 		}
@@ -283,15 +283,14 @@ func (c *ToolCall) decodeOpenArguments(arguments string) (any, bool) {
 	if input[0] != '{' && input[0] != '[' {
 		return c.DecodeArguments()
 	}
-	repaired := repairJSON(input)
-	completed, ok := completePartialJSON(repaired)
+	completed, appended, ok := jsonutil.CompletePartial(input)
 	if !ok {
 		return nil, false
 	}
-	// Completion only appends, so equal lengths mean the text closes itself.
-	// It may still fail as it stands when trimming removed Unicode whitespace
-	// that JSON rejects; the trimmed text is decoded below.
-	if len(completed) == len(repaired) {
+	// Text that closes itself may still fail as it stands when trimming
+	// removed Unicode whitespace that JSON rejects; the trimmed text is
+	// decoded below.
+	if !appended {
 		if decoded, ok := c.DecodeArguments(); ok {
 			return decoded, true
 		}

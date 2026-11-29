@@ -3,12 +3,30 @@
 // This source code is licensed under the MIT license found in the LICENSE file
 // in the root directory of this source tree.
 
-package streamblocks
+package jsonutil
 
 import (
 	"strings"
 	"unicode/utf8"
 )
+
+// CompletePartial repairs text and conservatively closes an object or array
+// fragment a stream has not finished. Raw control characters and invalid
+// escapes inside strings are repaired, an open string is closed, and open
+// objects and arrays get their closers. It reports false when the trimmed
+// text is not an object or array, or ends where no value can be completed,
+// such as after a colon or comma. appended reports whether completion added
+// characters; when it did not, the repaired text closes itself.
+func CompletePartial(text string) (completed string, appended bool, ok bool) {
+	input := strings.TrimSpace(text)
+	if input == "" || input[0] != '{' && input[0] != '[' {
+		return "", false, false
+	}
+	repaired := RepairJSON(input)
+	completed, ok = completePartialJSON(repaired)
+	// Completion only appends, so a longer result added closers.
+	return completed, ok && len(completed) > len(repaired), ok
+}
 
 func completePartialJSON(input string) (string, bool) {
 	var out strings.Builder
@@ -83,7 +101,9 @@ func completePartialJSON(input string) (string, bool) {
 	return out.String(), true
 }
 
-func repairJSON(input string) string {
+// RepairJSON escapes raw control characters and invalid escapes inside JSON
+// strings, leaving everything else as it is.
+func RepairJSON(input string) string {
 	var repaired strings.Builder
 	repaired.Grow(len(input))
 	inString := false

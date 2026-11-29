@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/streamstate"
 )
 
@@ -511,16 +512,31 @@ func (b *partialBlock) toolArguments(decode bool) any {
 	// The terminal snapshot decodes once so an aborted stream's final
 	// message still carries structured arguments.
 	if decode {
-		var decoded any
-		if err := decodeUseNumber([]byte(arguments), &decoded); err == nil {
-			return decoded
-		}
-		// Incomplete text keeps the last decoded partial value.
-		if b.hasArg {
-			return cloneJSONValue(b.argument, cloneProviderOptions)
-		}
+		return b.decodeFinalArguments(arguments)
 	}
 	return arguments
+}
+
+// decodeFinalArguments decodes the accumulated arguments text for the
+// terminal snapshot, falling back to the text when it does not decode.
+func (b *partialBlock) decodeFinalArguments(arguments string) any {
+	var decoded any
+	if err := decodeUseNumber([]byte(arguments), &decoded); err == nil {
+		return decoded
+	}
+	if !b.hasArg {
+		return arguments
+	}
+	// The parser sent decoded partial values, which can lag the text, so
+	// incomplete text is completed as the parser completes it. Text that
+	// cannot be completed keeps the last decoded value.
+	if completed, _, ok := jsonutil.CompletePartial(arguments); ok {
+		var partial any
+		if err := decodeUseNumber([]byte(completed), &partial); err == nil {
+			return partial
+		}
+	}
+	return cloneJSONValue(b.argument, cloneProviderOptions)
 }
 
 func finalEvent(kind EventKind, final AssistantMessage, message string) Event {

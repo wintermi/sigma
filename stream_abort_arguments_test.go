@@ -16,9 +16,30 @@ import (
 
 // Past 1 KiB, parsers refresh decoded partial arguments only after the text
 // grows by an eighth. An aborted stream's final message must carry the
-// arguments the stream received, not the last refreshed decode.
+// arguments the stream received, not the last refreshed decode, whether the
+// abort comes after the arguments close or in the middle of them.
 func TestAbortedStreamFinalCarriesLatestToolArguments(t *testing.T) {
 	t.Parallel()
+	content := strings.Repeat("x", 3000)
+	for _, tc := range []struct{ name, arguments string }{
+		{"closed", `{"content":"` + content + `"}`},
+		{"open", `{"content":"` + content},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			final := abortAfterToolArguments(t, tc.arguments)
+			got, _ := final.Content[0].ToolArguments.(map[string]any)
+			if text, _ := got["content"].(string); text != content {
+				t.Fatalf("final content argument has %d bytes, want the %d streamed", len(text), len(content))
+			}
+		})
+	}
+}
+
+// abortAfterToolArguments streams arguments for one tool call in 16-byte
+// deltas, as parsers do, aborts the stream, and returns its final message.
+func abortAfterToolArguments(t *testing.T, arguments string) sigma.AssistantMessage {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	stream, writer := sigma.NewStream(ctx)
 	defer stream.Close()
@@ -27,8 +48,6 @@ func TestAbortedStreamFinalCarriesLatestToolArguments(t *testing.T) {
 		}
 	}()
 
-	content := strings.Repeat("x", 3000)
-	arguments := `{"content":"` + content + `"}`
 	index := 0
 	call := &streamblocks.ToolCall{}
 	call.SetID("call_1")
@@ -50,8 +69,5 @@ func TestAbortedStreamFinalCarriesLatestToolArguments(t *testing.T) {
 	if !ok || len(final.Content) != 1 {
 		t.Fatalf("final = %#v, %v; want one tool-call block", final, ok)
 	}
-	got, _ := final.Content[0].ToolArguments.(map[string]any)
-	if text, _ := got["content"].(string); text != content {
-		t.Fatalf("final content argument has %d bytes, want the %d streamed", len(text), len(content))
-	}
+	return final
 }
