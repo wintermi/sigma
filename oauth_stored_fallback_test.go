@@ -98,8 +98,9 @@ func TestChainAuthResolverDoesNotFallBackFromFailedStoredOAuth(t *testing.T) {
 }
 
 // raceStore is a credential store whose stored credential changes after it is
-// first read, as when another process refreshes or deletes it, and which
-// returns no credential when the modify function declines to write.
+// first read, as when another process refreshes or deletes it. As the
+// CredentialStore contract requires, a declined write returns the credential
+// left in place.
 type raceStore struct {
 	observed sigma.StoredCredential
 	current  *sigma.StoredCredential
@@ -123,8 +124,11 @@ func (s *raceStore) ModifyCredential(_ context.Context, _ sigma.ProviderID, modi
 		current = *s.current
 	}
 	next, ok, err := modify(current, s.current != nil)
-	if err != nil || !ok {
+	if err != nil {
 		return sigma.StoredCredential{}, false, err
+	}
+	if !ok {
+		return current, s.current != nil, nil
 	}
 	s.current = &next
 	return next, true, nil
@@ -136,8 +140,9 @@ func (s *raceStore) DeleteCredential(context.Context, sigma.ProviderID) error {
 }
 
 // A refresh that finds the stored credential already changed by another
-// request leaves it alone. Before the fix a store that then reported nothing
-// sent the request with an environment API key, billing another account.
+// request leaves it alone and uses what that request stored. If the
+// credential was deleted meanwhile, the request must not fall back to an
+// environment API key, billing another account.
 func TestStoredOAuthRefreshRaceDoesNotFallBackToEnvironment(t *testing.T) {
 	t.Parallel()
 

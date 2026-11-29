@@ -262,7 +262,8 @@ func (r StoredCredentialAuthResolver) resolveStoredOAuth(
 }
 
 // refreshedStoredOAuth refreshes observed and returns the stored credential
-// afterwards: the refreshed one, or the one another request stored first.
+// afterwards: the refreshed one, or, as ModifyCredential returns it, the one
+// another request stored first.
 func (r StoredCredentialAuthResolver) refreshedStoredOAuth(
 	ctx context.Context,
 	model Model,
@@ -275,15 +276,6 @@ func (r StoredCredentialAuthResolver) refreshedStoredOAuth(
 	post, ok, err := r.refreshStoredOAuth(ctx, model.Provider, oauth, observed, now, refreshBefore, minimumValidity)
 	if err != nil {
 		return StoredCredential{}, &storedOAuthError{fmt.Errorf("provider oauth: refresh %s: %w", model.Provider, err)}
-	}
-	if !ok {
-		// The refresh found the credential changed by another request and
-		// left it alone; a store may report nothing then, so read what it now
-		// holds.
-		post, ok, err = r.Store.ReadCredential(ctx, model.Provider)
-		if err != nil {
-			return StoredCredential{}, &storedOAuthError{credentialStoreFailure(model.Provider, err)}
-		}
 	}
 	// The stored OAuth credential owned the provider when this request began;
 	// if it was removed meanwhile, an environment key must not silently take
