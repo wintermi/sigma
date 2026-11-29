@@ -44,7 +44,7 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	if err := validateReasoningLevel(model, opts, completionsCompat{}); err != nil {
 		return nil, err
 	}
-	cleaned := transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, transform.PrepareReplay(model, filterFailedResponsesTurns(req))))
+	cleaned := responsesReplayRequest(model, req)
 	deferredToolsMode := responsesDeferredToolsModeForModel(model)
 	deferredTools := transform.PlanDeferredTools(cleaned, deferredToolsMode != responsesDeferredToolsNone, nil)
 	grammarToolInputProperties, err := responsesGrammarToolInputProperties(model, cleaned, opts)
@@ -315,6 +315,14 @@ func responsesStoresItems(model sigma.Model, opts sigma.Options) bool {
 	}
 	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
 	return ok && stored
+}
+
+// responsesReplayRequest returns req with the history prepared for replay:
+// failed turns and incomplete tool exchanges removed, unsupported images
+// replaced, and unanswered tool calls answered. responsesInput numbers the
+// returned messages to build replay IDs.
+func responsesReplayRequest(model sigma.Model, req sigma.Request) sigma.Request {
+	return transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, transform.PrepareReplay(model, filterFailedResponsesTurns(req))))
 }
 
 // responsesInput converts the request's messages into input items and returns

@@ -423,7 +423,10 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	final := parser.finalize(ctx)
 	if acquired.entry != nil && parser.responseID != "" {
 		acquired.entry.continuation = nil
-		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, streamOptions.grammarToolInputProperties)); ok {
+		// The next request replays the reply after this request's messages,
+		// and replay IDs follow message positions.
+		replyIndex := len(responsesReplayRequest(model, req).Messages)
+		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, replyIndex, streamOptions.grammarToolInputProperties)); ok {
 			acquired.entry.continuation = &codexWebSocketContinuation{
 				lastRequestBody:   fullBody,
 				lastResponseID:    parser.responseID,
@@ -776,15 +779,18 @@ func codexRequestWithoutInput(body map[string]any) map[string]any {
 	return fields
 }
 
-func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantMessage, grammarToolInputProperties map[string]string) []any {
+// codexResponsesAssistantInputItems returns the input items the next request
+// replays for final when it is the message at messageIndex.
+func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantMessage, messageIndex int, grammarToolInputProperties map[string]string) []any {
 	message := sigma.Message{
-		Role:     sigma.RoleAssistant,
-		Content:  final.Content,
-		Provider: final.Provider,
-		API:      model.API,
-		Model:    final.Model,
+		Role:       sigma.RoleAssistant,
+		Content:    final.Content,
+		Provider:   final.Provider,
+		API:        model.API,
+		Model:      final.Model,
+		StopReason: final.StopReason,
 	}
-	items, err := responsesAssistantItems(model, message, 0, newResponsesIDs([]sigma.Message{message}), nil, grammarToolInputProperties, false)
+	items, err := responsesAssistantItems(model, message, messageIndex, newResponsesIDs([]sigma.Message{message}), nil, grammarToolInputProperties, false)
 	if err != nil {
 		return nil
 	}
