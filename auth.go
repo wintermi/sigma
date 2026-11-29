@@ -344,7 +344,25 @@ func (r EnvironmentAuthResolver) ConfiguredEnvVars(model Model) []string {
 	return configured
 }
 
-// Resolve returns the first non-empty provider API key found in the environment.
+// awsSigningEnvVars are parts of an AWS request-signing credential, not API
+// keys. Bedrock models name them as their credential environment, but the
+// Bedrock provider reads them through its AWS credential chain, so returning
+// one alone as an API key would send the access key ID as a bearer token.
+var awsSigningEnvVars = map[string]bool{
+	awsAccessKeyIDEnv:     true,
+	awsSecretAccessKeyEnv: true,
+	awsSessionTokenEnv:    true,
+}
+
+const (
+	awsAccessKeyIDEnv     = "AWS_ACCESS_KEY_ID"
+	awsSecretAccessKeyEnv = "AWS_SECRET_ACCESS_KEY"
+	awsSessionTokenEnv    = "AWS_SESSION_TOKEN"
+)
+
+// Resolve returns the first non-empty provider API key found in the
+// environment. AWS signing variables are skipped; providers that sign requests
+// read them through their own credential chain.
 func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Options) (Credential, error) {
 	lookup := r.LookupEnv
 	if lookup == nil {
@@ -352,6 +370,9 @@ func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Optio
 	}
 	sources := r.EnvVars(model)
 	for _, source := range sources {
+		if awsSigningEnvVars[source] {
+			continue
+		}
 		value, ok := lookup(source)
 		if ok && value != "" {
 			return Credential{

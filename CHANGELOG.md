@@ -28,6 +28,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- Amazon Bedrock signs requests with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` from the environment. Catalog Bedrock models list those variables as their credential environment, so `EnvironmentAuthResolver` returned the access key ID alone as an API key and the request was sent with `Authorization: Bearer <access key ID>`, which Bedrock rejects. `EnvironmentAuthResolver` now skips AWS signing variables, and the Bedrock credential chain reads them, honouring `AWS_PROFILE` and `AWS_BEARER_TOKEN_BEDROCK` as before.
 - OpenAI Codex WebSocket requests check a continuation without copying or re-encoding the conversation. Before sending each turn, the history was deep-copied and JSON-encoded several times, so the delay before the request grew with the length of the session.
 - `EmbedBatch` asks an `EmbeddingBatchConfig.Cache` for each input once. A batch split by input or byte limits, or by a retry, looked up every miss again at each level, doubling cache round-trips and repeating `cache_lookup` trace events. Each input is also hashed once for its cache key rather than at every level.
 - `StoredCredentialAuthResolver` without a `Registry`, and request methods called on a nil `*Client` (`Stream`, `Complete`, `Embed`, `EmbedBatch`, `GenerateImages`, `StreamImages`, and the deferred-response methods), read the default registry directly, as the package-level functions do. Each call copied the whole model catalog first, about 6,800 allocations per request.
