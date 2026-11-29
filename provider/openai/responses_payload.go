@@ -103,25 +103,25 @@ func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) 
 	return payload, nil
 }
 
+// filterFailedResponsesTurns drops failed and aborted assistant turns with
+// the tool results that answer their calls. Only the results that follow a
+// failed turn answer it: a later turn may reuse a call ID, as Kimi's per-turn
+// IDs do, and its result stays.
 func filterFailedResponsesTurns(req sigma.Request) sigma.Request {
-	failedToolCallIDs := make(map[string]struct{})
-	for _, message := range req.Messages {
-		if message.Role != sigma.RoleAssistant ||
-			(message.StopReason != sigma.StopReasonError && message.StopReason != sigma.StopReasonAborted) {
-			continue
-		}
-		for _, block := range message.Content {
-			if block.Type == sigma.ContentBlockToolCall && block.ToolCallID != "" {
-				failedToolCallIDs[block.ToolCallID] = struct{}{}
-			}
-		}
-	}
-
+	var failedToolCallIDs map[string]struct{}
 	filtered := make([]sigma.Message, 0, len(req.Messages))
 	for _, message := range req.Messages {
-		if message.Role == sigma.RoleAssistant &&
-			(message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted) {
-			continue
+		if message.Role == sigma.RoleAssistant {
+			failedToolCallIDs = nil
+			if message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted {
+				failedToolCallIDs = make(map[string]struct{})
+				for _, block := range message.Content {
+					if block.Type == sigma.ContentBlockToolCall && block.ToolCallID != "" {
+						failedToolCallIDs[block.ToolCallID] = struct{}{}
+					}
+				}
+				continue
+			}
 		}
 		if message.Role == sigma.RoleTool {
 			if _, failed := failedToolCallIDs[message.ToolCallID]; failed {
