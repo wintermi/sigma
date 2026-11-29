@@ -289,8 +289,12 @@ func (c *ToolCall) decodeOpenArguments(arguments string) (any, bool) {
 		return nil, false
 	}
 	// Completion only appends, so equal lengths mean the text closes itself.
+	// It may still fail as it stands when trimming removed Unicode whitespace
+	// that JSON rejects; the trimmed text is decoded below.
 	if len(completed) == len(repaired) {
-		return c.DecodeArguments()
+		if decoded, ok := c.DecodeArguments(); ok {
+			return decoded, true
+		}
 	}
 	var decoded any
 	if err := jsonutil.Decode([]byte(completed), &decoded); err != nil {

@@ -158,3 +158,17 @@ func TestToolCallArgumentsValueFallsBackToRawText(t *testing.T) {
 		t.Fatalf("invalid arguments = %#v, want %#v", got, want)
 	}
 }
+
+// Partial decoding trims Unicode whitespace that JSON itself rejects, so a
+// closed value with such whitespace around it still decodes.
+func TestToolCallPartialDecodeTrimsUnicodeWhitespace(t *testing.T) {
+	t.Parallel()
+
+	for _, text := range []string{"{\"a\":1} ", "\v{\"a\":1}", "{\"a\":1}\f", "\u0085[1]"} {
+		var call ToolCall
+		call.AppendArguments(text)
+		if _, ok := call.DecodePartialArguments(); !ok {
+			t.Errorf("DecodePartialArguments(%q) failed, want the trimmed value decoded", text)
+		}
+	}
+}
