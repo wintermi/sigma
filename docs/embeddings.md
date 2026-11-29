@@ -225,6 +225,17 @@ before any provider call.
 Byte limits count UTF-8 input bytes, not JSON payload bytes. Token-budget
 estimates remain caller-owned because provider tokenizers vary.
 
+Batches run one at a time unless `MaxParallelBatches` is greater than zero,
+which suits provider rate limits. For bulk indexing, set it to the number of
+concurrent provider requests your rate limit allows. This matters most for
+models that take one input per request, such as Amazon Bedrock Titan Text
+Embeddings V2 and Nova Multimodal Embeddings, and Vertex AI
+`gemini-embedding-001`: there every input is its own round trip, so indexing
+thousands of chunks one batch at a time takes thousands of sequential requests.
+The first failed batch cancels the rest. With parallel batches, `Cache` and
+`Progress` may be called from several goroutines at once and must be safe for
+concurrent use.
+
 Set `Cache` and a non-empty, non-secret `CacheNamespace` to reuse embeddings
 across separate `EmbedBatch` calls. A configured cache with a blank namespace
 returns `ErrInvalidOptions`. `ReuseDuplicateInputs` alone needs no namespace.
