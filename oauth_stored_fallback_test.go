@@ -96,3 +96,97 @@ func TestChainAuthResolverDoesNotFallBackFromFailedStoredOAuth(t *testing.T) {
 		})
 	}
 }
+
+// raceStore is a credential store whose stored credential changes after it is
+// first read, as when another process refreshes or deletes it, and which
+// returns no credential when the modify function declines to write.
+type raceStore struct {
+	observed sigma.StoredCredential
+	current  *sigma.StoredCredential
+	reads    int
+}
+
+func (s *raceStore) ReadCredential(context.Context, sigma.ProviderID) (sigma.StoredCredential, bool, error) {
+	s.reads++
+	if s.reads == 1 {
+		return s.observed, true, nil
+	}
+	if s.current == nil {
+		return sigma.StoredCredential{}, false, nil
+	}
+	return *s.current, true, nil
+}
+
+func (s *raceStore) ModifyCredential(_ context.Context, _ sigma.ProviderID, modify sigma.CredentialModifyFunc) (sigma.StoredCredential, bool, error) {
+	var current sigma.StoredCredential
+	if s.current != nil {
+		current = *s.current
+	}
+	next, ok, err := modify(current, s.current != nil)
+	if err != nil || !ok {
+		return sigma.StoredCredential{}, false, err
+	}
+	s.current = &next
+	return next, true, nil
+}
+
+func (s *raceStore) DeleteCredential(context.Context, sigma.ProviderID) error {
+	s.current = nil
+	return nil
+}
+
+// A refresh that finds the stored credential already changed by another
+// request leaves it alone. Before the fix a store that then reported nothing
+// sent the request with an environment API key, billing another account.
+func TestStoredOAuthRefreshRaceDoesNotFallBackToEnvironment(t *testing.T) {
+	t.Parallel()
+
+	const provider sigma.ProviderID = "stored-oauth-race"
+	expired := sigma.StoredCredential{Type: sigma.CredentialTypeOAuthToken, Value: "old", RefreshToken: "r1", Expiry: time.Now().Add(time.Second)}
+	rotated := sigma.StoredCredential{Type: sigma.CredentialTypeOAuthToken, Value: "rotated", RefreshToken: "r2", Expiry: time.Now().Add(time.Hour)}
+	tests := []struct {
+		name      string
+		current   *sigma.StoredCredential
+		wantToken string
+	}{
+		{name: "refreshed by another request", current: &rotated, wantToken: "rotated"},
+		{name: "deleted during the refresh"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry := sigma.NewRegistry()
+			if err := registry.RegisterProviderAuth(provider, sigma.ProviderAuth{OAuth: &sigma.OAuthAuth{
+				Refresh: func(context.Context, sigma.StoredCredential) (sigma.StoredCredential, error) {
+					return sigma.StoredCredential{}, errors.New("refresh must not run for a credential another request changed")
+				},
+				Credential: func(_ context.Context, _ sigma.Model, _ sigma.Options, stored sigma.StoredCredential) (sigma.Credential, error) {
+					return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: stored.Value, Expiry: stored.Expiry}, nil
+				},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			chain := sigma.ChainAuthResolver{
+				Client: sigma.StoredCredentialAuthResolver{Store: &raceStore{observed: expired, current: tt.current}, Registry: registry},
+				Environment: sigma.AuthResolverFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
+					return sigma.Credential{Type: sigma.CredentialTypeAPIKey, Value: "env-key", Source: "env:TEST_API_KEY"}, nil
+				}),
+			}
+
+			credential, err := chain.Resolve(context.Background(), sigma.Model{Provider: provider, ID: "m"}, sigma.Options{})
+			if credential.Value == "env-key" {
+				t.Fatal("Resolve fell back to the environment API key")
+			}
+			if tt.wantToken != "" {
+				if err != nil || credential.Value != tt.wantToken {
+					t.Fatalf("Resolve = %q, %v; want the credential the other request stored", credential.Value, err)
+				}
+				return
+			}
+			if !errors.Is(err, sigma.ErrCredentialUnavailable) {
+				t.Fatalf("error = %v, want one wrapping ErrCredentialUnavailable", err)
+			}
+		})
+	}
+}

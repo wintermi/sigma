@@ -235,12 +235,9 @@ func (r StoredCredentialAuthResolver) resolveStoredOAuth(
 		if oauth.Refresh == nil {
 			return AuthResolution{}, storedCredentialUnsupported(model, CredentialTypeOAuthToken)
 		}
-		post, ok, err := r.refreshStoredOAuth(ctx, model.Provider, oauth, credential, now, refreshBefore, opts.OAuthMinimumValidity)
+		post, err := r.refreshedStoredOAuth(ctx, model, oauth, credential, now, refreshBefore, opts.OAuthMinimumValidity)
 		if err != nil {
-			return AuthResolution{}, &storedOAuthError{fmt.Errorf("provider oauth: refresh %s: %w", model.Provider, err)}
-		}
-		if !ok || post.Type != CredentialTypeOAuthToken {
-			return AuthResolution{}, unavailableCredential(model, "credential-store:"+string(model.Provider))
+			return AuthResolution{}, err
 		}
 		credential = post
 		// The default window only triggers a refresh; an explicit minimum is a
@@ -264,6 +261,39 @@ func (r StoredCredentialAuthResolver) resolveStoredOAuth(
 		resolution.BaseURL = oauth.BaseURL(model, credential)
 	}
 	return resolution, nil
+}
+
+// refreshedStoredOAuth refreshes observed and returns the stored credential
+// afterwards: the refreshed one, or the one another request stored first.
+func (r StoredCredentialAuthResolver) refreshedStoredOAuth(
+	ctx context.Context,
+	model Model,
+	oauth OAuthAuth,
+	observed StoredCredential,
+	now func() time.Time,
+	refreshBefore time.Duration,
+	minimumValidity *time.Duration,
+) (StoredCredential, error) {
+	post, ok, err := r.refreshStoredOAuth(ctx, model.Provider, oauth, observed, now, refreshBefore, minimumValidity)
+	if err != nil {
+		return StoredCredential{}, &storedOAuthError{fmt.Errorf("provider oauth: refresh %s: %w", model.Provider, err)}
+	}
+	if !ok {
+		// The refresh found the credential changed by another request and
+		// left it alone; a store may report nothing then, so read what it now
+		// holds.
+		post, ok, err = r.Store.ReadCredential(ctx, model.Provider)
+		if err != nil {
+			return StoredCredential{}, &storedOAuthError{credentialStoreFailure(model.Provider, err)}
+		}
+	}
+	// The stored OAuth credential owned the provider when this request began;
+	// if it was removed meanwhile, an environment key must not silently take
+	// its place.
+	if !ok || post.Type != CredentialTypeOAuthToken {
+		return StoredCredential{}, &storedOAuthError{unavailableCredential(model, "credential-store:"+string(model.Provider))}
+	}
+	return post, nil
 }
 
 func (r StoredCredentialAuthResolver) refreshStoredOAuth(

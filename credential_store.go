@@ -43,6 +43,10 @@ type CredentialModifyFunc func(current StoredCredential, ok bool) (next StoredCr
 
 // CredentialStore stores one credential per provider.
 //
+// ModifyCredential returns the credential stored once modify returns: the one
+// modify wrote, or, when modify returns ok=false, the current credential left
+// unchanged, with ok=false only when nothing is stored.
+//
 // ModifyCredential's context bounds only the wait for the provider's lock and
 // the reads before modify is called. Once modify returns a credential to
 // store, the write must complete even if the context is canceled: sigma
