@@ -12,26 +12,9 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 	if schema == nil {
 		return nil
 	}
-	if reference, ok := schema["$ref"]; ok {
-		// Follow the reference; an unresolvable one is left for validation
-		// to report. The arguments bound the recursion, and the per-path
-		// guard stops a cycle of references that consumes none of them.
-		ref, isString := reference.(string)
-		if !isString {
-			return nil
-		}
-		target, resolved := context.referenceTarget(ref)
-		key := ref + "\x00" + path
-		if _, active := context.active[key]; !resolved || active {
-			return nil
-		}
-		context.active[key] = struct{}{}
-		err := context.normalizeOptionalNulls(value, target, path, toolName)
-		delete(context.active, key)
-		if err != nil || len(schema) == 1 {
-			return err
-		}
-		schema = schemaWithoutReference(schema)
+	schema, done, err := context.normalizeOptionalNullsThroughReference(value, schema, path, toolName)
+	if done || err != nil {
+		return err
 	}
 	if array, ok := value.([]any); ok {
 		itemSchema, _ := schema["items"].(map[string]any)
@@ -81,9 +64,32 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 	return nil
 }
 
-// referenceTarget returns the schema ref names, or false when it names none;
-// validation reports such a reference where it matters.
-func (context *validationContext) referenceTarget(ref string) (map[string]any, bool) {
-	target, err := context.resolveReference(ref)
-	return target, err == nil
+// normalizeOptionalNullsThroughReference normalizes value against the target
+// of schema's $ref, if any, and returns the sibling keywords still to apply,
+// or done when there are none. The arguments bound the recursion; a cycle of
+// references that consumes none of them, and a reference that names no
+// schema, are left for validation to reject.
+func (context *validationContext) normalizeOptionalNullsThroughReference(value any, schema map[string]any, path string, toolName string) (map[string]any, bool, error) {
+	reference, ok := schema["$ref"]
+	if !ok {
+		return schema, false, nil
+	}
+	target, ref, err := context.followReference(reference, path, toolName)
+	if err != nil {
+		if isUnresolvedReference(err) {
+			return nil, true, nil
+		}
+		return nil, true, err
+	}
+	key := referenceGuardKey(ref, path)
+	if _, active := context.active[key]; active {
+		return nil, true, nil
+	}
+	context.active[key] = struct{}{}
+	err = context.normalizeOptionalNulls(value, target, path, toolName)
+	delete(context.active, key)
+	if err != nil || len(schema) == 1 {
+		return nil, true, err
+	}
+	return schemaWithoutReference(schema), false, nil
 }

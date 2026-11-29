@@ -291,15 +291,11 @@ func (context *validationContext) validateReference(schema map[string]any, value
 	if !ok {
 		return schema, false, nil
 	}
-	ref, ok := reference.(string)
-	if !ok {
-		return nil, false, toolValidationError(toolName, path, "local JSON Pointer reference", reference, "schema is malformed", nil)
-	}
-	target, err := context.resolveReference(ref)
+	target, ref, err := context.followReference(reference, path, toolName)
 	if err != nil {
-		return nil, false, toolValidationError(toolName, path, "resolvable local JSON Pointer reference", ref, "schema is malformed", err)
+		return nil, false, err
 	}
-	key := ref + "\x00" + path
+	key := referenceGuardKey(ref, path)
 	if _, active := context.active[key]; active {
 		return nil, false, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 	}
@@ -313,6 +309,28 @@ func (context *validationContext) validateReference(schema map[string]any, value
 		return nil, true, nil
 	}
 	return schemaWithoutReference(schema), false, nil
+}
+
+// followReference resolves the $ref value reference at path to its target
+// schema. A reference that names no schema returns a malformed-schema error
+// that isUnresolvedReference reports; any other invalid reference is a
+// schema fault.
+func (context *validationContext) followReference(reference any, path string, toolName string) (map[string]any, string, error) {
+	ref, ok := reference.(string)
+	if !ok {
+		return nil, "", toolValidationError(toolName, path, "local JSON Pointer reference", reference, "schema is malformed", nil)
+	}
+	target, err := context.resolveReference(ref)
+	if err != nil {
+		return nil, "", toolValidationError(toolName, path, "resolvable local JSON Pointer reference", ref, "schema is malformed", err)
+	}
+	return target, ref, nil
+}
+
+// referenceGuardKey identifies following ref at path, so a walk can stop a
+// cycle of references that consumes none of the value.
+func referenceGuardKey(ref string, path string) string {
+	return ref + "\x00" + path
 }
 
 func (context *validationContext) validateComposedSchemas(schema map[string]any, value any, path string, toolName string) error {
@@ -561,7 +579,7 @@ func unescapeJSONPointerToken(token string) (string, error) {
 
 func jsonPointerIndex(token string, length int) (int, error) {
 	if token == "" || (len(token) > 1 && token[0] == '0') {
-		return 0, fmt.Errorf("invalid JSON Pointer array index: %w", errReferenceNotFound)
+		return 0, fmt.Errorf("invalid JSON Pointer array index")
 	}
 	index, err := strconv.Atoi(token)
 	if err != nil || index < 0 || index >= length {
@@ -586,15 +604,20 @@ func isMalformedSchemaError(err error) bool {
 }
 
 // errReferenceNotFound reports a local $ref whose pointer names no schema: a
-// missing key, an invalid or out-of-range array index, or a value that is not
-// a schema.
+// missing key, an array element that is not there, or a value that is not a
+// schema. A malformed pointer is a schema fault instead.
 var errReferenceNotFound = errors.New("reference does not resolve")
 
+// isUnresolvedReference reports whether err comes from a $ref that names no
+// schema. In an anyOf or oneOf branch it only rejects the value.
+func isUnresolvedReference(err error) bool {
+	return errors.Is(err, errReferenceNotFound)
+}
+
 // isBranchSchemaFault reports whether err from an anyOf or oneOf branch fails
-// the whole call. A branch whose $ref names nothing only rejects the value, so
-// the other branches still decide.
+// the whole call: a malformed schema other than an unresolved reference.
 func isBranchSchemaFault(err error) bool {
-	return isMalformedSchemaError(err) && !errors.Is(err, errReferenceNotFound)
+	return isMalformedSchemaError(err) && !isUnresolvedReference(err)
 }
 
 func schemaTypes(schema map[string]any) ([]string, error) {

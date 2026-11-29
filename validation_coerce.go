@@ -61,15 +61,11 @@ var jsonPointerTokenEscaper = strings.NewReplacer("~", "~0", "/", "~1")
 // coerceValue coerces value against the schema at position at.
 func (context *validationContext) coerceValue(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
 	if reference, exists := schema["$ref"]; exists {
-		ref, ok := reference.(string)
-		if !ok {
-			return nil, toolValidationError(toolName, path, "local JSON Pointer reference", reference, "schema is malformed", nil)
-		}
-		target, err := context.resolveReference(ref)
+		target, ref, err := context.followReference(reference, path, toolName)
 		if err != nil {
-			return nil, toolValidationError(toolName, path, "resolvable local JSON Pointer reference", ref, "schema is malformed", err)
+			return nil, err
 		}
-		key := ref + "\x00" + path
+		key := referenceGuardKey(ref, path)
 		if _, active := context.coercing[key]; active {
 			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 		}
@@ -184,7 +180,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("anyOf", index))
 		if err != nil {
-			if isMalformedSchemaError(err) && !isBranchSchemaFault(err) {
+			if isUnresolvedReference(err) {
 				continue
 			}
 			return nil, false, err
@@ -218,7 +214,7 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("oneOf", index))
 		if err != nil {
-			if isMalformedSchemaError(err) && !isBranchSchemaFault(err) {
+			if isUnresolvedReference(err) {
 				continue
 			}
 			return nil, false, err

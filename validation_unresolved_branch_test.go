@@ -103,25 +103,45 @@ func TestValidateToolCallUnionWithUnresolvedReferenceRejectsValue(t *testing.T) 
 	}
 }
 
-// A reference that lands on no usable schema, through an array index that is
-// not one or on a value that is not a schema, is as dangling as one naming a
-// missing key: in a union it only rejects the value.
-func TestValidateToolCallUnionBranchWithUnusableReference(t *testing.T) {
+// A reference that names no schema, through a missing key, an array index
+// that is not there, or a value that is not a schema, is unresolved: in a
+// union it only rejects the value. A reference that is itself malformed is a
+// schema fault, even in a union another branch matches.
+func TestValidateToolCallUnionBranchReferenceKinds(t *testing.T) {
 	t.Parallel()
 
-	for _, ref := range []string{"#/$defs/list/first", "#/$defs/list/01", "#/$defs/name"} {
-		t.Run(ref, func(t *testing.T) {
+	for _, tt := range []struct {
+		ref   string
+		fault bool
+	}{
+		{ref: "#/$defs/missing"},
+		{ref: "#/$defs/list/5"},
+		{ref: "#/$defs/list/first"},
+		{ref: "#/$defs/name"},
+		{ref: "#/$defs/list/01", fault: true},
+		{ref: "#/$defs/bad~2escape", fault: true},
+		{ref: "https://example.com/schema.json", fault: true},
+	} {
+		t.Run(tt.ref, func(t *testing.T) {
 			t.Parallel()
 
 			schema := sigma.Schema{
 				"type":  "object",
 				"$defs": map[string]any{"list": []any{map[string]any{"type": "integer"}}, "name": "not a schema"},
 				"properties": map[string]any{
-					"value": map[string]any{"anyOf": []any{map[string]any{"$ref": ref}, map[string]any{"type": "string"}}},
+					"value": map[string]any{"anyOf": []any{map[string]any{"$ref": tt.ref}, map[string]any{"type": "string"}}},
 				},
 			}
-			if _, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "check", InputSchema: schema}}, sigma.ToolCall{Name: "check", Arguments: `{"value":"x"}`}); err != nil {
-				t.Fatalf("ValidateToolCall returned error: %v", err)
+			_, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "check", InputSchema: schema}}, sigma.ToolCall{Name: "check", Arguments: `{"value":"x"}`})
+			if !tt.fault {
+				if err != nil {
+					t.Fatalf("ValidateToolCall returned error: %v", err)
+				}
+				return
+			}
+			var validationErr *sigma.ToolValidationError
+			if !errors.As(err, &validationErr) || validationErr.Reason != "schema is malformed" {
+				t.Fatalf("error = %v, want a malformed schema error", err)
 			}
 		})
 	}
