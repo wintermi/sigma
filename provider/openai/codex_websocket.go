@@ -764,10 +764,12 @@ func codexWebSocketInputDelta(body map[string]any, continuation *codexWebSocketC
 
 // codexRequestWithoutInput returns the request fields that must match for a
 // continuation. It shares their values with body, as it is only compared.
+// max_output_tokens may differ: OpenAI applies a changed limit to the
+// continued response.
 func codexRequestWithoutInput(body map[string]any) map[string]any {
 	fields := make(map[string]any, len(body))
 	for key, value := range body {
-		if key != "input" && key != "previous_response_id" {
+		if key != "input" && key != "previous_response_id" && key != "max_output_tokens" {
 			fields[key] = value
 		}
 	}

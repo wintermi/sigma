@@ -57,3 +57,22 @@ func TestCodexWebSocketContinuationCheckDoesNotCopyHistory(t *testing.T) {
 		t.Fatalf("continuation check made %.0f allocations for 1000 turns and %.0f for 10, want no growth with history", allocs[1000], allocs[10])
 	}
 }
+
+// OpenAI applies a changed output limit to a continued response, so a
+// different max_output_tokens, as automatic max tokens sends as the context
+// grows, must not end the continuation and resend the whole history.
+func TestCodexWebSocketContinuationAllowsChangedMaxOutputTokens(t *testing.T) {
+	t.Parallel()
+	entry, next := codexContinuationFixture(t, 3)
+	entry.continuation.lastRequestBody["max_output_tokens"] = float64(4000)
+	next["max_output_tokens"] = float64(2000)
+
+	body := cachedCodexWebSocketRequestBody(entry, next)
+	delta, _ := body["input"].([]any)
+	if body["previous_response_id"] != "resp_1" || len(delta) != 1 {
+		t.Fatalf("body = previous %v with %d input items, want the continuation with one new item", body["previous_response_id"], len(delta))
+	}
+	if got, want := body["max_output_tokens"], float64(2000); got != want {
+		t.Fatalf("max_output_tokens = %v, want the new limit %v", got, want)
+	}
+}
