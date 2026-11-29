@@ -178,7 +178,9 @@ func classifyProviderError(err error, providerErr *ProviderError) ErrorClass {
 	if bodylessCerebrasOverflow(providerErr.Provider, providerErr.StatusCode, providerErr.ProviderCode, providerErr.ProviderMessage, providerErr.BodyPreview) {
 		return ErrorClassContextOverflow
 	}
-	if status == 0 && messageIndicatesRelayedTimeout(message) {
+	// A provider error code of its own decides; the wording is trusted only
+	// for errors that carry neither a status nor such a code.
+	if status == 0 && codeIsStatusOrEmpty(code) && messageIndicatesRelayedTimeout(message) {
 		return ErrorClassTransient
 	}
 	if class, ok := classForStatus(status); ok {
@@ -530,8 +532,12 @@ func messageIndicatesTransient(message string) bool {
 // messageIndicatesRelayedTimeout reports a timeout or terminated connection a
 // gateway relays as bare text. The words are also common in validation
 // messages ("timeout must be a positive integer"), so they are only trusted
-// for errors that carry no HTTP status, and only as whole words.
+// for errors that carry no HTTP status, only as whole words, and not in
+// wording that reports an invalid value.
 func messageIndicatesRelayedTimeout(message string) bool {
+	if strings.Contains(message, "invalid") {
+		return false
+	}
 	return containsStandaloneToken(message, "timeout", isIdentifierByte) ||
 		containsStandaloneToken(message, "terminated", isIdentifierByte)
 }

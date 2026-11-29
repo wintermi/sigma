@@ -42,17 +42,27 @@ func TestClassifyErrorKeepsTimeoutWordsWithClientStatusOrInsideWords(t *testing.
 	for _, tt := range []struct {
 		name   string
 		status int
+		code   string
 		text   string
 	}{
 		{name: "timeout validation", status: 400, text: "invalid timeout"},
 		{name: "unterminated string", text: "unterminated string in JSON input"},
+		{name: "timeout validation without status", text: "Invalid value for 'timeout'"},
+		{name: "provider code decides", code: "unsupported_parameter", text: "timeout"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", tt.status, "", 0, []byte(`{"error":{"message":"`+tt.text+`"}}`), sigma.ErrProviderResponse)
+			body, _ := json.Marshal(map[string]any{"error": map[string]any{"code": tt.code, "message": tt.text}})
+			err := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", tt.status, "", 0, body, sigma.ErrProviderResponse)
 			if sigma.ClassifyError(err).RetryHint.Retryable {
-				t.Fatalf("%q with status %d classified as retryable", tt.text, tt.status)
+				t.Fatalf("%q with status %d and code %q classified as retryable", tt.text, tt.status, tt.code)
+			}
+			if tt.status == 0 && tt.code == "" {
+				stream := &sigma.Error{Code: sigma.ErrorStream, Message: "openai completions: " + tt.text}
+				if sigma.ClassifyError(stream).RetryHint.Retryable {
+					t.Fatalf("stream error %q classified as retryable", tt.text)
+				}
 			}
 		})
 	}
