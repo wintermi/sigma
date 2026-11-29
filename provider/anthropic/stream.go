@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/wintermi/sigma"
 	"github.com/wintermi/sigma/internal/jsonutil"
@@ -631,7 +629,7 @@ func decodeStreamEvent(data string, event *streamEvent) error {
 	if err := jsonutil.Decode([]byte(data), event); err == nil {
 		return nil
 	}
-	repaired := repairJSON(data)
+	repaired := jsonutil.RepairJSON(data)
 	if repaired == data {
 		return jsonutil.Decode([]byte(data), event)
 	}
@@ -640,110 +638,11 @@ func decodeStreamEvent(data string, event *streamEvent) error {
 
 func anthropicToolCall(state *streamblocks.ToolCall) sigma.ToolCall {
 	if _, ok := state.DecodeArguments(); !ok {
-		if repaired := repairJSON(state.ArgumentsText()); repaired != state.ArgumentsText() && json.Valid([]byte(repaired)) {
+		if repaired := jsonutil.RepairJSON(state.ArgumentsText()); repaired != state.ArgumentsText() && json.Valid([]byte(repaired)) {
 			state.SetArguments(repaired)
 		}
 	}
 	return state.ToolCall()
-}
-
-func repairJSON(input string) string {
-	var repaired strings.Builder
-	repaired.Grow(len(input))
-	inString := false
-
-	for index := 0; index < len(input); {
-		r, size := utf8.DecodeRuneInString(input[index:])
-		if r == utf8.RuneError && size == 1 {
-			repaired.WriteByte(input[index])
-			index++
-			continue
-		}
-
-		if !inString {
-			repaired.WriteString(input[index : index+size])
-			if r == '"' {
-				inString = true
-			}
-			index += size
-			continue
-		}
-
-		switch r {
-		case '"':
-			repaired.WriteByte('"')
-			inString = false
-			index += size
-		case '\\':
-			if index+1 >= len(input) {
-				repaired.WriteString(`\\`)
-				index += size
-				continue
-			}
-			next := input[index+1]
-			if next == 'u' && index+6 <= len(input) && isHex4(input[index+2:index+6]) {
-				repaired.WriteString(input[index : index+6])
-				index += 6
-				continue
-			}
-			if isJSONEscape(next) {
-				repaired.WriteByte('\\')
-				repaired.WriteByte(next)
-				index += 2
-				continue
-			}
-			repaired.WriteString(`\\`)
-			index += size
-		default:
-			if r >= 0 && r <= 0x1f {
-				writeEscapedControl(&repaired, r)
-			} else {
-				repaired.WriteString(input[index : index+size])
-			}
-			index += size
-		}
-	}
-
-	return repaired.String()
-}
-
-func isJSONEscape(value byte) bool {
-	switch value {
-	case '"', '\\', '/', 'b', 'f', 'n', 'r', 't':
-		return true
-	default:
-		return false
-	}
-}
-
-func isHex4(value string) bool {
-	if len(value) != 4 {
-		return false
-	}
-	for _, r := range value {
-		if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F') {
-			continue
-		}
-		return false
-	}
-	return true
-}
-
-func writeEscapedControl(builder *strings.Builder, r rune) {
-	switch r {
-	case '\b':
-		builder.WriteString(`\b`)
-	case '\f':
-		builder.WriteString(`\f`)
-	case '\n':
-		builder.WriteString(`\n`)
-	case '\r':
-		builder.WriteString(`\r`)
-	case '\t':
-		builder.WriteString(`\t`)
-	default:
-		fmt.Fprintf(builder, `\u%04x`, r)
-	}
 }
 
 func (p *streamParser) textState(index int) *streamblocks.Text {
