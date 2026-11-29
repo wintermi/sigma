@@ -1217,13 +1217,16 @@ func TestValidateToolCallLeavesUnknownFormatsAsAnnotations(t *testing.T) {
 func TestValidateToolCallRejectsInvalidOrExternalReferences(t *testing.T) {
 	t.Parallel()
 
+	// A reference that names no schema rejects the value; one sigma cannot
+	// follow at all is a malformed schema.
 	tests := []struct {
-		name string
-		ref  string
+		name   string
+		ref    string
+		reason string
 	}{
-		{name: "external", ref: "https://example.com/schema.json"},
-		{name: "missing pointer", ref: "#/$defs/missing"},
-		{name: "pointer is not schema", ref: "#/$defs/name"},
+		{name: "external", ref: "https://example.com/schema.json", reason: "schema is malformed"},
+		{name: "missing pointer", ref: "#/$defs/missing", reason: "reference names no schema"},
+		{name: "pointer is not schema", ref: "#/$defs/name", reason: "reference names no schema"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1240,8 +1243,8 @@ func TestValidateToolCallRejectsInvalidOrExternalReferences(t *testing.T) {
 				t.Fatal("ValidateToolCall returned nil error")
 			}
 			var validationErr *sigma.ToolValidationError
-			if !errors.As(err, &validationErr) || validationErr.Reason != "schema is malformed" {
-				t.Fatalf("error = %v, want malformed schema validation error", err)
+			if !errors.As(err, &validationErr) || validationErr.Reason != tt.reason {
+				t.Fatalf("error = %v, want reason %q", err, tt.reason)
 			}
 		})
 	}

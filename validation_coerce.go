@@ -170,7 +170,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 	}
 	if err := context.validateAnyOf(schema, value, path, toolName); err == nil {
 		return value, false, nil
-	} else if isBranchSchemaFault(err) {
+	} else if isMalformedSchemaError(err) {
 		return nil, false, err
 	}
 	for index, branch := range branches {
@@ -187,7 +187,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil
-		} else if isBranchSchemaFault(err) {
+		} else if isMalformedSchemaError(err) {
 			return nil, false, err
 		}
 	}
@@ -204,7 +204,7 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 	}
 	if err := context.validateOneOf(schema, value, path, toolName); err == nil {
 		return value, false, nil
-	} else if isBranchSchemaFault(err) {
+	} else if isMalformedSchemaError(err) {
 		return nil, false, err
 	}
 	for index, branch := range branches {
@@ -221,7 +221,7 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil
-		} else if isBranchSchemaFault(err) {
+		} else if isMalformedSchemaError(err) {
 			return nil, false, err
 		}
 	}

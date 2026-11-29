@@ -312,15 +312,18 @@ func (context *validationContext) validateReference(schema map[string]any, value
 }
 
 // followReference resolves the $ref value reference at path to its target
-// schema. A reference that names no schema returns a malformed-schema error
-// that isUnresolvedReference reports; any other invalid reference is a
-// schema fault.
+// schema. A reference that names no schema rejects the value, as any failed
+// subschema does, with an error isUnresolvedReference reports; a reference
+// that cannot be followed at all is a malformed schema.
 func (context *validationContext) followReference(reference any, path string, toolName string) (map[string]any, string, error) {
 	ref, ok := reference.(string)
 	if !ok {
 		return nil, "", toolValidationError(toolName, path, "local JSON Pointer reference", reference, "schema is malformed", nil)
 	}
 	target, err := context.resolveReference(ref)
+	if errors.Is(err, errReferenceNotFound) {
+		return nil, "", toolValidationError(toolName, path, "local JSON Pointer reference naming a schema", ref, "reference names no schema", err)
+	}
 	if err != nil {
 		return nil, "", toolValidationError(toolName, path, "resolvable local JSON Pointer reference", ref, "schema is malformed", err)
 	}
@@ -380,7 +383,7 @@ func (context *validationContext) validateAnyOf(schema map[string]any, value any
 			matches++
 			continue
 		}
-		if isBranchSchemaFault(err) {
+		if isMalformedSchemaError(err) {
 			return err
 		}
 	}
@@ -405,7 +408,7 @@ func (context *validationContext) validateOneOf(schema map[string]any, value any
 			matches++
 			continue
 		}
-		if isBranchSchemaFault(err) {
+		if isMalformedSchemaError(err) {
 			return err
 		}
 	}
@@ -609,15 +612,9 @@ func isMalformedSchemaError(err error) bool {
 var errReferenceNotFound = errors.New("reference does not resolve")
 
 // isUnresolvedReference reports whether err comes from a $ref that names no
-// schema. In an anyOf or oneOf branch it only rejects the value.
+// schema, which rejects the value rather than failing the call.
 func isUnresolvedReference(err error) bool {
 	return errors.Is(err, errReferenceNotFound)
-}
-
-// isBranchSchemaFault reports whether err from an anyOf or oneOf branch fails
-// the whole call: a malformed schema other than an unresolved reference.
-func isBranchSchemaFault(err error) bool {
-	return isMalformedSchemaError(err) && !isUnresolvedReference(err)
 }
 
 func schemaTypes(schema map[string]any) ([]string, error) {

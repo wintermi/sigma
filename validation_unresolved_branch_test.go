@@ -146,3 +146,25 @@ func TestValidateToolCallUnionBranchReferenceKinds(t *testing.T) {
 		})
 	}
 }
+
+// A reference that names no schema rejects the value at every composition
+// keyword, not only in unions. Before the fix one in if or not failed the
+// whole call as a malformed schema.
+func TestValidateToolCallUnresolvedReferenceInConditionalAndNot(t *testing.T) {
+	t.Parallel()
+
+	missing := map[string]any{"$ref": "#/$defs/missing"}
+	for name, value := range map[string]map[string]any{
+		"if selects else": {"if": missing, "then": map[string]any{"type": "integer"}, "else": map[string]any{"type": "string"}},
+		"not passes":      {"not": missing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			schema := sigma.Schema{"type": "object", "properties": map[string]any{"value": value}}
+			if _, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "check", InputSchema: schema}}, sigma.ToolCall{Name: "check", Arguments: `{"value":"x"}`}); err != nil {
+				t.Fatalf("ValidateToolCall returned error: %v", err)
+			}
+		})
+	}
+}
