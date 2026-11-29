@@ -91,3 +91,38 @@ func TestClaudeThinkingOmitsTemperature(t *testing.T) {
 		})
 	}
 }
+
+// While thinking, Claude accepts top_p only from 0.95 to 1, so a lower value
+// is left out and a value in range is kept.
+func TestClaudeThinkingOmitsTopPBelowMinimum(t *testing.T) {
+	t.Parallel()
+
+	maxTokens := 16000
+	claude := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	claude.ID = "anthropic.claude-sonnet-4-5-20250929-v1:0"
+	for _, tt := range []struct {
+		name  string
+		topP  float64
+		level sigma.ThinkingLevel
+		want  bool
+	}{
+		{name: "below minimum while thinking", topP: 0.9, level: sigma.ThinkingLevelHigh},
+		{name: "in range while thinking", topP: 0.95, level: sigma.ThinkingLevelHigh, want: true},
+		{name: "below minimum without thinking", topP: 0.9, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			topP := tt.topP
+			opts := sigma.Options{MaxTokens: &maxTokens, ReasoningLevel: tt.level, BedrockOptions: &sigma.BedrockOptions{TopP: &topP}}
+			payload, err := conversePayload(claude, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, opts, Config{})
+			if err != nil {
+				t.Fatalf("conversePayload returned error: %v", err)
+			}
+			got := payload.InferenceConfig != nil && payload.InferenceConfig.TopP != nil
+			if got != tt.want {
+				t.Fatalf("topP sent = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}

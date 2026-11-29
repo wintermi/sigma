@@ -243,12 +243,26 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 			}
 			payload.AdditionalModelRequestFields[key] = value
 		}
-		// Claude rejects temperature while thinking.
-		if isClaudeBedrockModel(model) && claudeThinkingEnabled(thinkingFields) && payload.InferenceConfig != nil {
-			payload.InferenceConfig.Temperature = nil
+		if isClaudeBedrockModel(model) && claudeThinkingEnabled(thinkingFields) {
+			omitClaudeThinkingSampling(payload.InferenceConfig)
 		}
 	}
 	return payload, nil
+}
+
+// claudeThinkingMinTopP is the lowest top_p Claude accepts while thinking.
+const claudeThinkingMinTopP = 0.95
+
+// omitClaudeThinkingSampling removes the sampling settings Claude rejects
+// while thinking: any temperature, and a top_p below claudeThinkingMinTopP.
+func omitClaudeThinkingSampling(config *ConverseInferenceConfig) {
+	if config == nil {
+		return
+	}
+	config.Temperature = nil
+	if config.TopP != nil && *config.TopP < claudeThinkingMinTopP {
+		config.TopP = nil
+	}
 }
 
 // claudeThinkingEnabled reports whether Claude thinking fields turn thinking on.
