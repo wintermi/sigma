@@ -558,7 +558,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 					"input":                   input,
 					"status":                  responsesReplayedItemStatus(message),
 				}
-				if !reasoningDropped {
+				if !omitToolItemID && !reasoningDropped {
 					item["id"] = itemID
 				}
 				if replaySignatures && block.ProviderSignature != "" {

@@ -2864,6 +2864,68 @@ func TestResponsesReplayOmitsToolItemIDForSameProviderDifferentModel(t *testing.
 	}
 }
 
+// A grammar tool call's item ID pairs with the reasoning of the model that
+// made it, which is not replayed to another model, so it is omitted like a
+// function call's.
+func TestResponsesReplayOmitsGrammarToolItemIDForSameProviderDifferentModel(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		writeResponsesSSE(t, w, responsesCompletedEvent)
+	}))
+	t.Cleanup(server.Close)
+
+	providerID := sigma.ProviderID("responses-grammar-replay-handoff-test")
+	model := responsesTestModel(providerID)
+	model.OpenAIResponsesCompat = &sigma.OpenAIResponsesCompat{SupportsGrammarTools: true}
+	client := responsesTestClient(t, providerID, model, server.URL)
+	parseCall := sigma.ToolCallBlock("call_parse", "parse", map[string]any{"command": "go test"})
+	parseCall.ProviderMetadata = map[string]any{"id": "ctc_parse"}
+
+	_, err := client.Complete(
+		context.Background(),
+		model,
+		sigma.Request{
+			Tools: []sigma.Tool{responsesGrammarTool("parse", sigma.OpenAIGrammarRegex, ".+")},
+			Messages: []sigma.Message{
+				sigma.UserText("start"),
+				{
+					Role:     sigma.RoleAssistant,
+					Provider: providerID,
+					API:      sigma.APIOpenAIResponses,
+					Model:    "different-responses-model",
+					Content:  []sigma.ContentBlock{parseCall},
+				},
+				{Role: sigma.RoleTool, ToolCallID: "call_parse", Content: []sigma.ContentBlock{sigma.Text("ok")}},
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("Complete returned error: %v", err)
+	}
+
+	payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
+	sawCustomCall := false
+	for _, item := range payload["input"].([]any) {
+		typed := item.(map[string]any)
+		if typed["type"] != "custom_tool_call" {
+			continue
+		}
+		sawCustomCall = true
+		if got, want := typed["call_id"], "call_parse"; got != want {
+			t.Fatalf("call_id = %v, want %q", got, want)
+		}
+		if _, ok := typed["id"]; ok {
+			t.Fatalf("custom_tool_call.id was sent for same-provider different-model replay: %#v", typed)
+		}
+	}
+	if !sawCustomCall {
+		t.Fatalf("payload input = %#v, want a custom_tool_call item", payload["input"])
+	}
+}
+
 func TestResponsesStreamingParsesImageGenerationOutput(t *testing.T) {
 	t.Parallel()
 
