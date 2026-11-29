@@ -368,11 +368,12 @@ func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Optio
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	sources := r.EnvVars(model)
-	for _, source := range sources {
+	var checked []string
+	for _, source := range r.EnvVars(model) {
 		if awsSigningEnvVars[source] {
 			continue
 		}
+		checked = append(checked, source)
 		value, ok := lookup(source)
 		if ok && value != "" {
 			return Credential{
@@ -382,7 +383,7 @@ func (r EnvironmentAuthResolver) Resolve(_ context.Context, model Model, _ Optio
 			}, nil
 		}
 	}
-	return Credential{}, unavailableCredential(model, prefixSources("env:", sources)...)
+	return Credential{}, unavailableCredential(model, prefixSources("env:", checked)...)
 }
 
 // ChainAuthResolver resolves credentials through sigma's standard precedence.

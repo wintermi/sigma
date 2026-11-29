@@ -609,3 +609,27 @@ func TestEnvironmentAuthResolverVertexIgnoresGeminiAPIKey(t *testing.T) {
 		}
 	}
 }
+
+// AWS signing variables are skipped, so a failed lookup must not report them
+// as checked: that reads as if the keys were tried and rejected.
+func TestEnvironmentAuthResolverUnavailableOmitsSkippedAWSVariables(t *testing.T) {
+	t.Parallel()
+
+	resolver := sigma.EnvironmentAuthResolver{LookupEnv: func(name string) (string, bool) {
+		if name == "AWS_ACCESS_KEY_ID" {
+			return "AKIAEXAMPLE", true
+		}
+		return "", false
+	}}
+	model := sigma.Model{ID: "model", Provider: sigma.ProviderAmazonBedrock, ProviderMetadata: map[string]any{
+		sigma.MetadataAPIKeyEnvVars: []string{"AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
+	}}
+	_, err := resolver.Resolve(context.Background(), model, sigma.Options{})
+	var unavailable *sigma.CredentialUnavailableError
+	if !errors.As(err, &unavailable) {
+		t.Fatalf("error = %v, want CredentialUnavailableError", err)
+	}
+	if got, want := unavailable.Sources, []string{"env:AWS_BEARER_TOKEN_BEDROCK"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("sources = %#v, want %#v", got, want)
+	}
+}
