@@ -22,10 +22,10 @@ func TestNilClientRefreshUpdatesDefaultRegistry(t *testing.T) {
 	source := sigma.TextModelSourceFunc(func(context.Context) ([]sigma.Model, error) {
 		return []sigma.Model{{Provider: provider, ID: id, API: sigmatest.TextAPI}}, nil
 	})
-	if err := sigma.RegisterDefaultTextProvider(provider, sigmatest.NewFauxProvider()); err != nil {
+	if err := sigma.RegisterDefaultTextProvider(provider, sigmatest.NewFauxProvider(), sigma.WithOverride()); err != nil {
 		t.Fatal(err)
 	}
-	if err := sigma.RegisterDefaultTextModelSource(provider, source); err != nil {
+	if err := sigma.RegisterDefaultTextModelSource(provider, source, sigma.WithOverride()); err != nil {
 		t.Fatal(err)
 	}
 
