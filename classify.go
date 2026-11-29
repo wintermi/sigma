@@ -535,9 +535,6 @@ func messageIndicatesTransient(message string) bool {
 // terminated by content policy"), so only relayed phrasings count, or a
 // message that is nothing but "terminated" after the adapter's prefix.
 func messageIndicatesRelayedTimeout(message string) bool {
-	if strings.Contains(message, "invalid") {
-		return false
-	}
 	return strings.Contains(message, "request timeout") ||
 		strings.Contains(message, "upstream timeout") ||
 		strings.Contains(message, "timeout while waiting") ||

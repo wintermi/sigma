@@ -18,7 +18,7 @@ import (
 func TestClassifyErrorRetriesRelayedTimeoutsWithoutStatus(t *testing.T) {
 	t.Parallel()
 
-	for _, message := range []string{"Request timeout", "upstream timeout", "Timeout while waiting for upstream", "terminated"} {
+	for _, message := range []string{"Request timeout", "upstream timeout", "Timeout while waiting for upstream", "terminated", "upstream timeout: invalid upstream response"} {
 		t.Run(message, func(t *testing.T) {
 			t.Parallel()
 
