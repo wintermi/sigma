@@ -55,3 +55,76 @@ func TestValidateToolCallKeepsNullsAcceptedThroughReferences(t *testing.T) {
 		t.Fatalf("args = %#v, want cursor kept as null", args)
 	}
 }
+
+// Schema generators commonly reach properties through references: zod with a
+// name emits a root $ref, and Pydantic refers to nested models. Before the fix
+// a null for an optional property behind a $ref was not treated as omitted,
+// so the call failed where the same schema written inline passed.
+func TestValidateToolCallDropsOptionalNullsBehindReferences(t *testing.T) {
+	t.Parallel()
+
+	args := map[string]any{"type": "object", "properties": map[string]any{
+		"q":     map[string]any{"type": "string"},
+		"limit": map[string]any{"type": "integer"},
+	}, "required": []any{"q"}}
+	for _, tt := range []struct {
+		name      string
+		schema    sigma.Schema
+		arguments string
+		dropped   func(map[string]any) bool
+	}{
+		{
+			name:      "root reference",
+			schema:    sigma.Schema{"$ref": "#/$defs/Args", "$defs": map[string]any{"Args": args}},
+			arguments: `{"q":"x","limit":null}`,
+			dropped:   func(got map[string]any) bool { _, ok := got["limit"]; return !ok },
+		},
+		{
+			name: "nested model reference",
+			schema: sigma.Schema{
+				"type":       "object",
+				"properties": map[string]any{"args": map[string]any{"$ref": "#/$defs/Args"}},
+				"required":   []any{"args"},
+				"$defs":      map[string]any{"Args": args},
+			},
+			arguments: `{"args":{"q":"x","limit":null}}`,
+			dropped: func(got map[string]any) bool {
+				_, ok := got["args"].(map[string]any)["limit"]
+				return !ok
+			},
+		},
+		{
+			name: "optional model reference",
+			schema: sigma.Schema{
+				"type":       "object",
+				"properties": map[string]any{"q": map[string]any{"type": "string"}, "address": map[string]any{"$ref": "#/$defs/Address"}},
+				"required":   []any{"q"},
+				"$defs":      map[string]any{"Address": map[string]any{"type": "object"}},
+			},
+			arguments: `{"q":"x","address":null}`,
+			dropped:   func(got map[string]any) bool { _, ok := got["address"]; return !ok },
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "search", InputSchema: tt.schema}}, sigma.ToolCall{Name: "search", Arguments: tt.arguments})
+			if err != nil {
+				t.Fatalf("ValidateToolCall returned error: %v", err)
+			}
+			if !tt.dropped(got) {
+				t.Fatalf("args = %#v, want the null optional property dropped", got)
+			}
+		})
+	}
+}
+
+// A reference cycle that consumes no arguments must not loop forever.
+func TestValidateToolCallOptionalNullsWithCyclicReference(t *testing.T) {
+	t.Parallel()
+
+	schema := sigma.Schema{"$ref": "#/$defs/a", "$defs": map[string]any{"a": map[string]any{"$ref": "#/$defs/a"}}}
+	if _, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "loop", InputSchema: schema}}, sigma.ToolCall{Name: "loop", Arguments: `{"x":null}`}); err == nil {
+		t.Fatal("ValidateToolCall accepted a cyclic schema")
+	}
+}

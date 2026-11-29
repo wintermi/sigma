@@ -29,6 +29,7 @@ See [release notes](docs/release-notes-v1.1.0.md).
 
 ### Fixed
 
+- Tool-call validation treats a null for an optional property as omitted when the property is reached through a `$ref`, as it already did for schemas written inline. Schemas with a root `$ref`, as zod emits for a named schema, or with properties that refer to nested models, as Pydantic emits, rejected such calls with a type error.
 - A stored OAuth credential refreshed by another request at the same time no longer lets the request fall back to an environment API key. The losing refresh leaves the stored credential alone, and a `CredentialStore` that then returned no credential from `ModifyCredential` made the resolver report the stored credential unavailable, so `ChainAuthResolver` sent the request with an environment key, billed to a different account. The resolver now reads the credential the other request stored, and if the credential was deleted meanwhile it reports it unavailable without falling back. `CredentialStore` now documents what `ModifyCredential` returns.
 - Amazon Bedrock no longer sends `temperature` to Claude while thinking is enabled, which Claude rejects. The direct Anthropic Messages adapter already left it out.
 - Amazon Bedrock replays Claude's signed thinking blocks that have no text, as `BedrockThinkingDisplayOmitted` produces. They were dropped, so the replayed assistant turn began with its tool use and Claude rejected the next request in a tool loop.

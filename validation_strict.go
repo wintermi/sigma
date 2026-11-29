@@ -12,8 +12,26 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 	if schema == nil {
 		return nil
 	}
-	if _, referencesAnotherSchema := schema["$ref"]; referencesAnotherSchema {
-		return nil
+	if reference, ok := schema["$ref"]; ok {
+		// Follow the reference; an unresolvable one is left for validation
+		// to report. The arguments bound the recursion, and the per-path
+		// guard stops a cycle of references that consumes none of them.
+		ref, isString := reference.(string)
+		if !isString {
+			return nil
+		}
+		target, resolved := context.referenceTarget(ref)
+		key := ref + "\x00" + path
+		if _, active := context.active[key]; !resolved || active {
+			return nil
+		}
+		context.active[key] = struct{}{}
+		err := context.normalizeOptionalNulls(value, target, path, toolName)
+		delete(context.active, key)
+		if err != nil || len(schema) == 1 {
+			return err
+		}
+		schema = schemaWithoutReference(schema)
 	}
 	if array, ok := value.([]any); ok {
 		itemSchema, _ := schema["items"].(map[string]any)
@@ -46,9 +64,7 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 			continue
 		}
 		propertyPath := joinPath(path, name)
-		// A property that is itself a reference is left to validation.
-		_, isReference := property["$ref"]
-		if propertyValue == nil && !required[name] && !isReference {
+		if propertyValue == nil && !required[name] {
 			err := context.validateValue(property, nil, propertyPath, toolName)
 			if isMalformedSchemaError(err) {
 				return err
@@ -63,4 +79,11 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 		}
 	}
 	return nil
+}
+
+// referenceTarget returns the schema ref names, or false when it names none;
+// validation reports such a reference where it matters.
+func (context *validationContext) referenceTarget(ref string) (map[string]any, bool) {
+	target, err := context.resolveReference(ref)
+	return target, err == nil
 }
