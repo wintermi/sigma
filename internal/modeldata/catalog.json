@@ -4056,6 +4056,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4104,6 +4106,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4154,6 +4158,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4193,6 +4199,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4232,6 +4240,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4272,6 +4282,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4312,6 +4324,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4355,6 +4369,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4399,6 +4415,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4443,6 +4461,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4489,6 +4509,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4543,6 +4565,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4583,6 +4607,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4623,6 +4649,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -4666,6 +4694,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -19469,6 +19499,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -19523,6 +19555,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",
@@ -19582,6 +19616,8 @@
         "anthropic-version": "2023-06-01"
       },
       "authEnvNames": [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY"
       ],
       "defaultTransport": "sse",

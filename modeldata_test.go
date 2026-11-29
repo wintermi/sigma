@@ -242,7 +242,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 	if fable.ContextWindow != 1000000 || fable.MaxOutputTokens != 128000 {
 		t.Fatalf("Claude Fable 5 limits = context %d max %d, want 1000000/128000", fable.ContextWindow, fable.MaxOutputTokens)
 	}
-	assertMetadataStrings(t, fable.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_API_KEY"})
+	assertMetadataStrings(t, fable.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"})
 	opus, ok := registry.Model(ProviderAnthropic, "claude-opus-4-8")
 	if !ok {
 		t.Fatal("fresh registry missing generated Claude Opus 4.8 model")
@@ -285,7 +285,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		opus5.CacheReadInputCostPerMillion != 0.5 || opus5.CacheWriteInputCostPerMillion != 6.25 {
 		t.Fatalf("Claude Opus 5 metadata = %+v, want reviewed limits and costs", opus5)
 	}
-	assertMetadataStrings(t, opus5.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_API_KEY"})
+	assertMetadataStrings(t, opus5.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"})
 	sonnet, ok := registry.Model(ProviderAnthropic, "claude-sonnet-4-6")
 	if !ok {
 		t.Fatal("fresh registry missing generated Claude Sonnet 4.6 model")
@@ -314,8 +314,8 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 			sonnet5.CacheReadInputCostPerMillion,
 			sonnet5.CacheWriteInputCostPerMillion)
 	}
-	assertMetadataStrings(t, sonnet5.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_API_KEY"})
-	assertMetadataStrings(t, opus.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_API_KEY"})
+	assertMetadataStrings(t, sonnet5.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"})
+	assertMetadataStrings(t, opus.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"})
 
 	reasoning, ok := registry.Model(ProviderOpenAI, "o3")
 	if !ok {

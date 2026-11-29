@@ -405,7 +405,8 @@ registry := sigma.NewRegistry()
 _ = anthropic.Register(registry, sigma.ProviderAnthropic)
 ```
 
-Environment: `ANTHROPIC_API_KEY`.
+Environment: `ANTHROPIC_AUTH_TOKEN` (sent as a bearer token), then
+`ANTHROPIC_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY`.
 
 Claude Pro/Max subscriptions can authenticate with OAuth instead of an API
 key. Use `anthropic.LoginAnthropicBrowser`, `anthropic.RefreshAnthropicToken`,

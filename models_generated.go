@@ -4697,7 +4697,7 @@ func builtinTextModels() []Model {
 				},
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4736,7 +4736,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4775,7 +4775,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4805,7 +4805,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4835,7 +4835,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4881,7 +4881,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4912,7 +4912,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4943,7 +4943,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -4977,7 +4977,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5012,7 +5012,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5047,7 +5047,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5084,7 +5084,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5126,7 +5126,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5157,7 +5157,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5188,7 +5188,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5222,7 +5222,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5258,7 +5258,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",
@@ -5300,7 +5300,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
 				"baseURL":             "https://api.anthropic.com/v1",
 				"headers":             map[string]string{"anthropic-version": "2023-06-01"},
 				"modelFamily":         "claude",

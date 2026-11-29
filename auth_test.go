@@ -214,7 +214,6 @@ func TestEnvironmentAuthResolverPrefersQwenPlanKeys(t *testing.T) {
 func TestEnvironmentAuthResolverAnthropicCredentialOrder(t *testing.T) {
 	t.Parallel()
 
-	model := sigma.Model{ID: "claude-test", Provider: sigma.ProviderAnthropic}
 	resolver := sigma.EnvironmentAuthResolver{
 		LookupEnv: func(name string) (string, bool) {
 			values := map[string]string{
@@ -227,18 +226,24 @@ func TestEnvironmentAuthResolverAnthropicCredentialOrder(t *testing.T) {
 		},
 	}
 
-	if got, want := resolver.EnvVars(model), []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("EnvVars() = %#v, want %#v", got, want)
+	// Catalog models carry their own credential environment metadata, which
+	// takes precedence over the provider defaults; both must keep the order.
+	models := sigma.Models(func(model sigma.Model) bool { return model.Provider == sigma.ProviderAnthropic })
+	if len(models) == 0 {
+		t.Fatal("catalog has no Anthropic models")
 	}
-	credential, err := resolver.Resolve(context.Background(), model, sigma.Options{})
-	if err != nil {
-		t.Fatalf("Resolve returned error: %v", err)
-	}
-	if got, want := credential.Value, "gateway-token"; got != want {
-		t.Fatalf("credential value = %q, want %q", got, want)
-	}
-	if got, want := credential.Source, "env:ANTHROPIC_AUTH_TOKEN"; got != want {
-		t.Fatalf("credential source = %q, want %q", got, want)
+	models = append(models, sigma.Model{ID: "claude-test", Provider: sigma.ProviderAnthropic})
+	for _, model := range models {
+		if got, want := resolver.EnvVars(model), []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: EnvVars() = %#v, want %#v", model.ID, got, want)
+		}
+		credential, err := resolver.Resolve(context.Background(), model, sigma.Options{})
+		if err != nil {
+			t.Fatalf("%s: Resolve returned error: %v", model.ID, err)
+		}
+		if got, want := credential.Source, "env:ANTHROPIC_AUTH_TOKEN"; got != want {
+			t.Fatalf("%s: credential source = %q, want %q", model.ID, got, want)
+		}
 	}
 }
 
