@@ -356,18 +356,25 @@ func (context *validationContext) validateAnyOf(schema map[string]any, value any
 		return nil
 	}
 	matches := 0
+	var unresolved error
 	for _, branch := range branches {
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
 			matches++
 			continue
 		}
-		if isMalformedSchemaError(err) {
+		if isBranchSchemaFault(err) {
 			return err
+		}
+		if isMalformedSchemaError(err) {
+			unresolved = err
 		}
 	}
 	if matches > 0 {
 		return nil
+	}
+	if unresolved != nil {
+		return unresolved
 	}
 	return toolValidationError(toolName, path, "at least one matching schema", value, "anyOf violation", nil)
 }
@@ -381,15 +388,22 @@ func (context *validationContext) validateOneOf(schema map[string]any, value any
 		return nil
 	}
 	matches := 0
+	var unresolved error
 	for _, branch := range branches {
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
 			matches++
 			continue
 		}
-		if isMalformedSchemaError(err) {
+		if isBranchSchemaFault(err) {
 			return err
 		}
+		if isMalformedSchemaError(err) {
+			unresolved = err
+		}
+	}
+	if matches == 0 && unresolved != nil {
+		return unresolved
 	}
 	if matches != 1 {
 		return toolValidationError(toolName, path, "exactly one matching schema", value, "oneOf violation", nil)
@@ -516,7 +530,7 @@ func (context *validationContext) resolvePointer(pointer string) (map[string]any
 			var ok bool
 			current, ok = value[decoded]
 			if !ok {
-				return nil, fmt.Errorf("reference does not resolve")
+				return nil, errReferenceNotFound
 			}
 		case []any:
 			index, err := jsonPointerIndex(decoded, len(value))
@@ -525,7 +539,7 @@ func (context *validationContext) resolvePointer(pointer string) (map[string]any
 			}
 			current = value[index]
 		default:
-			return nil, fmt.Errorf("reference does not resolve")
+			return nil, errReferenceNotFound
 		}
 	}
 
@@ -565,7 +579,7 @@ func jsonPointerIndex(token string, length int) (int, error) {
 	}
 	index, err := strconv.Atoi(token)
 	if err != nil || index < 0 || index >= length {
-		return 0, fmt.Errorf("reference does not resolve")
+		return 0, errReferenceNotFound
 	}
 	return index, nil
 }
@@ -583,6 +597,16 @@ func schemaWithoutReference(schema map[string]any) map[string]any {
 func isMalformedSchemaError(err error) bool {
 	var validationErr *ToolValidationError
 	return errors.As(err, &validationErr) && validationErr.Reason == "schema is malformed"
+}
+
+// errReferenceNotFound reports a local $ref whose pointer names nothing.
+var errReferenceNotFound = errors.New("reference does not resolve")
+
+// isBranchSchemaFault reports whether err from an anyOf or oneOf branch fails
+// the whole call. A branch whose $ref names nothing only rejects the value, so
+// the other branches still decide.
+func isBranchSchemaFault(err error) bool {
+	return isMalformedSchemaError(err) && !errors.Is(err, errReferenceNotFound)
 }
 
 func schemaTypes(schema map[string]any) ([]string, error) {

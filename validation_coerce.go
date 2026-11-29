@@ -174,7 +174,7 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 	}
 	if err := context.validateAnyOf(schema, value, path, toolName); err == nil {
 		return value, false, nil
-	} else if isMalformedSchemaError(err) {
+	} else if isBranchSchemaFault(err) {
 		return nil, false, err
 	}
 	for index, branch := range branches {
@@ -184,11 +184,14 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("anyOf", index))
 		if err != nil {
+			if isMalformedSchemaError(err) && !isBranchSchemaFault(err) {
+				continue
+			}
 			return nil, false, err
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil
-		} else if isMalformedSchemaError(err) {
+		} else if isBranchSchemaFault(err) {
 			return nil, false, err
 		}
 	}
@@ -205,7 +208,7 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 	}
 	if err := context.validateOneOf(schema, value, path, toolName); err == nil {
 		return value, false, nil
-	} else if isMalformedSchemaError(err) {
+	} else if isBranchSchemaFault(err) {
 		return nil, false, err
 	}
 	for index, branch := range branches {
@@ -215,11 +218,14 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("oneOf", index))
 		if err != nil {
+			if isMalformedSchemaError(err) && !isBranchSchemaFault(err) {
+				continue
+			}
 			return nil, false, err
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil
-		} else if isMalformedSchemaError(err) {
+		} else if isBranchSchemaFault(err) {
 			return nil, false, err
 		}
 	}
