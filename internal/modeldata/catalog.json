@@ -8573,8 +8573,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8607,8 +8606,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8649,8 +8647,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8697,8 +8694,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8737,8 +8733,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8771,8 +8766,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8805,8 +8799,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8847,8 +8840,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8890,8 +8882,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8940,8 +8931,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -8990,8 +8980,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9028,8 +9017,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9066,8 +9054,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9107,8 +9094,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9149,8 +9135,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9191,8 +9176,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9242,8 +9226,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9293,8 +9276,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9331,8 +9313,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9372,8 +9353,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -9421,8 +9401,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10008,8 +9987,7 @@
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10041,8 +10019,7 @@
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10096,8 +10073,7 @@
       "maxOutputTokens": 30000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10139,8 +10115,7 @@
       "maxOutputTokens": 30000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10191,8 +10166,7 @@
       "maxOutputTokens": 30000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10244,8 +10218,7 @@
       "maxOutputTokens": 500000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -10288,8 +10261,7 @@
       "maxOutputTokens": 64000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22058,8 +22030,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22141,8 +22112,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22224,8 +22194,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22307,8 +22276,7 @@
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22406,8 +22374,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -22457,8 +22424,7 @@
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
@@ -26786,8 +26752,7 @@
       },
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "providerMetadata": {
         "modelFamily": "gemini-image",
@@ -26831,8 +26796,7 @@
       },
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "providerMetadata": {
         "modelFamily": "gemini-image",
@@ -26875,8 +26839,7 @@
       },
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "providerMetadata": {
         "modelFamily": "gemini-image",
@@ -28931,8 +28894,7 @@
       "currency": "USD",
       "headers": {},
       "authEnvNames": [
-        "GOOGLE_CLOUD_API_KEY",
-        "GOOGLE_API_KEY"
+        "GOOGLE_CLOUD_API_KEY"
       ],
       "providerMetadata": {
         "modelFamily": "gemini-embedding",

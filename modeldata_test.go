@@ -2495,7 +2495,7 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 		t.Fatalf("Vertex model capabilities were not generated: %+v", vertex)
 	}
 	assertMetadataString(t, vertex.ProviderMetadata, "vertexPublisher", "google")
-	assertMetadataStrings(t, vertex.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"})
+	assertMetadataStrings(t, vertex.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY"})
 	for _, provider := range []ProviderID{ProviderGoogle} {
 		for _, tt := range []struct {
 			id       ModelID
@@ -2562,7 +2562,7 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 			}
 		}
 		assertMetadataString(t, model.ProviderMetadata, "vertexPublisher", "google")
-		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"})
+		assertMetadataStrings(t, model.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY"})
 	}
 	for _, modelID := range []ModelID{"gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools"} {
 		vertexPro, ok := registry.Model(ProviderGoogleVertex, modelID)
@@ -2624,7 +2624,7 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 		t.Fatalf("Vertex Claude compat = %#v, want budget thinking", vertexClaude.AnthropicMessagesCompat)
 	}
 	assertMetadataString(t, vertexClaude.ProviderMetadata, "vertexPublisher", "anthropic")
-	assertMetadataStrings(t, vertexClaude.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"})
+	assertMetadataStrings(t, vertexClaude.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY"})
 
 	for _, modelID := range []ModelID{"claude-opus-4-8", "claude-sonnet-4-6"} {
 		latestClaude, ok := registry.Model(ProviderGoogleVertexAnthropic, modelID)
@@ -2639,7 +2639,7 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 			t.Fatalf("latest Vertex Claude compat for %s = %#v, want adaptive thinking", modelID, latestClaude.AnthropicMessagesCompat)
 		}
 		assertMetadataString(t, latestClaude.ProviderMetadata, "vertexPublisher", "anthropic")
-		assertMetadataStrings(t, latestClaude.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"})
+		assertMetadataStrings(t, latestClaude.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY"})
 	}
 
 	vertexLlama, ok := registry.Model(ProviderGoogleVertexOpenAI, "meta/llama-4-maverick-17b-128e-instruct-maas")
@@ -2657,7 +2657,7 @@ func assertGeneratedVertexMetadata(t *testing.T, registry *Registry) {
 	if got, ok := vertexLlama.ProviderMetadata["vertexOpenAICompatible"].(bool); !ok || !got {
 		t.Fatalf("vertexOpenAICompatible metadata = %v, %v; want true, true", got, ok)
 	}
-	assertMetadataStrings(t, vertexLlama.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"})
+	assertMetadataStrings(t, vertexLlama.ProviderMetadata, MetadataAPIKeyEnvVars, []string{"GOOGLE_CLOUD_API_KEY"})
 }
 
 func TestGeneratedModelMetadataOrder(t *testing.T) {

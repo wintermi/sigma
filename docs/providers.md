@@ -665,9 +665,9 @@ _ = google.RegisterVertex(registry, sigma.ProviderGoogleVertex,
 
 Applications commonly resolve routing from `GOOGLE_CLOUD_PROJECT` and
 `GOOGLE_CLOUD_LOCATION` or `GOOGLE_CLOUD_REGION`, then pass it through
-`VertexConfig` or provider options. API-key auth can use `GOOGLE_API_KEY` or
-`GOOGLE_CLOUD_API_KEY`; ADC/OAuth auth should be supplied with
-`google.WithVertexTokenProvider`. Native Gemini text requests that use an API
+`VertexConfig` or provider options. API-key auth reads `GOOGLE_CLOUD_API_KEY`;
+`GOOGLE_API_KEY`, the Gemini API key, is not read for Vertex. ADC/OAuth auth
+should be supplied with `google.WithVertexTokenProvider`. Native Gemini text requests that use an API
 key without a project use Vertex express mode, which routes to
 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}`.
 OAuth credentials still require a project and location.

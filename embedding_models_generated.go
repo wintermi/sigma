@@ -146,7 +146,7 @@ func builtinEmbeddingModels() []EmbeddingModel {
 			InputCostPerMillion: 0.15,
 			CostCurrency:        "USD",
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com/v1",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini-embedding",

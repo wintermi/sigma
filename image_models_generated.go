@@ -104,7 +104,7 @@ func builtinImageModels() []ImageModel {
 			SupportedSizes:   []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"},
 			SupportedFormats: []string{"image/png"},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com/v1",
 				"cost":                map[string]any{"currency": "USD", "unit": "image", "values": map[string]float64{"image": 0.039}},
 				"headers":             map[string]string{},
@@ -122,7 +122,7 @@ func builtinImageModels() []ImageModel {
 			SupportedSizes:   []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "1:4", "4:1", "1:8", "8:1", "9:21"},
 			SupportedFormats: []string{"image/png"},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com/v1",
 				"cost":                map[string]any{"currency": "USD", "unit": "image", "values": map[string]float64{"image": 0.134}},
 				"headers":             map[string]string{},
@@ -140,7 +140,7 @@ func builtinImageModels() []ImageModel {
 			SupportedSizes:   []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "1:4", "4:1", "1:8", "8:1"},
 			SupportedFormats: []string{"image/png"},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com/v1",
 				"cost":                map[string]any{"currency": "USD", "unit": "image", "values": map[string]float64{"image": 0.067}},
 				"headers":             map[string]string{},

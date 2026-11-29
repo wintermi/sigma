@@ -17,7 +17,11 @@ and change behavior, but it must not break the stable API defined in
 
 ## Compatibility
 
-- No compatibility changes yet.
+- Google Vertex AI providers no longer read `GOOGLE_API_KEY`, the Gemini API
+  key. Applications that authenticate Vertex with an API key from the
+  environment must set `GOOGLE_CLOUD_API_KEY`. ADC through
+  `google.WithVertexTokenProvider` is no longer overridden by a Gemini key in
+  the environment.
 
 ## Deferred work
 

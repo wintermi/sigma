@@ -52,7 +52,7 @@ const (
 // Applications that load environment configuration should resolve project and
 // location outside the provider, then pass them here. Common environment names
 // are GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION or GOOGLE_CLOUD_REGION for
-// routing, GOOGLE_API_KEY or GOOGLE_CLOUD_API_KEY for API-key auth, and
+// routing, GOOGLE_CLOUD_API_KEY for API-key auth, and
 // GOOGLE_APPLICATION_CREDENTIALS for ADC-backed token providers.
 type VertexConfig struct {
 	ProjectID      string

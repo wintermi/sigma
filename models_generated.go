@@ -9504,7 +9504,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9528,7 +9528,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9565,7 +9565,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9602,7 +9602,7 @@ func builtinTextModels() []Model {
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9626,7 +9626,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9650,7 +9650,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9679,7 +9679,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9708,7 +9708,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9737,7 +9737,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9766,7 +9766,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9795,7 +9795,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9824,7 +9824,7 @@ func builtinTextModels() []Model {
 			CostCurrency:                 "USD",
 			DefaultTransport:             Transport("sse"),
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "gemini",
@@ -9863,7 +9863,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -9902,7 +9902,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -9941,7 +9941,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -9971,7 +9971,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10020,7 +10020,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10050,7 +10050,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10083,7 +10083,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10117,7 +10117,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10151,7 +10151,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10191,7 +10191,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10231,7 +10231,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10261,7 +10261,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("budget"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10294,7 +10294,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10333,7 +10333,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10373,7 +10373,7 @@ func builtinTextModels() []Model {
 				ThinkingFormat:                  AnthropicThinkingFormat("adaptive"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars: []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":             "https://{location}-aiplatform.googleapis.com",
 				"headers":             map[string]string{},
 				"modelFamily":         "claude",
@@ -10398,7 +10398,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "llama",
@@ -10431,7 +10431,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("supported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "gpt-oss",
@@ -10465,7 +10465,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "grok",
@@ -10501,7 +10501,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "grok",
@@ -10537,7 +10537,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "grok",
@@ -10574,7 +10574,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "grok",
@@ -10603,7 +10603,7 @@ func builtinTextModels() []Model {
 				SupportsReasoningEffort: OpenAICompatSupport("unsupported"),
 			},
 			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY", "GOOGLE_API_KEY"},
+				MetadataAPIKeyEnvVars:    []string{"GOOGLE_CLOUD_API_KEY"},
 				"baseURL":                "https://{location}-aiplatform.googleapis.com",
 				"headers":                map[string]string{},
 				"modelFamily":            "glm",

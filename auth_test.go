@@ -557,3 +557,55 @@ func TestClientDefaultProviderCallbackDoesNotOverrideClientResolver(t *testing.T
 		t.Fatalf("request-scoped credential = %q, want %q", got, want)
 	}
 }
+
+// Vertex AI takes Google Cloud API keys or ADC. GOOGLE_API_KEY is the Gemini
+// API key convention; read for Vertex it was sent ahead of a configured ADC
+// token provider and rejected.
+func TestEnvironmentAuthResolverVertexIgnoresGeminiAPIKey(t *testing.T) {
+	t.Parallel()
+
+	resolver := sigma.EnvironmentAuthResolver{
+		LookupEnv: func(name string) (string, bool) {
+			if name == "GOOGLE_API_KEY" {
+				return "gemini-key", true
+			}
+			return "", false
+		},
+	}
+	vertex := func(provider sigma.ProviderID) bool {
+		return provider == sigma.ProviderGoogleVertex ||
+			provider == sigma.ProviderGoogleVertexOpenAI ||
+			provider == sigma.ProviderGoogleVertexAnthropic
+	}
+	var models []sigma.Model
+	registry := sigma.DefaultRegistry()
+	for _, model := range registry.ListModels() {
+		if vertex(model.Provider) {
+			models = append(models, model)
+		}
+	}
+	for _, model := range registry.ListImageModels() {
+		if vertex(model.Provider) {
+			models = append(models, sigma.Model{ID: model.ID, Provider: model.Provider, ProviderMetadata: model.ProviderMetadata})
+		}
+	}
+	for _, model := range registry.ListEmbeddingModels() {
+		if vertex(model.Provider) {
+			models = append(models, sigma.Model{ID: model.ID, Provider: model.Provider, ProviderMetadata: model.ProviderMetadata})
+		}
+	}
+	if len(models) == 0 {
+		t.Fatal("catalog has no Vertex models")
+	}
+	for _, provider := range []sigma.ProviderID{sigma.ProviderGoogleVertex, sigma.ProviderGoogleVertexOpenAI, sigma.ProviderGoogleVertexAnthropic} {
+		models = append(models, sigma.Model{ID: "model", Provider: provider})
+	}
+	for _, model := range models {
+		if got, want := resolver.EnvVars(model), []string{"GOOGLE_CLOUD_API_KEY"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s/%s: EnvVars() = %#v, want %#v", model.Provider, model.ID, got, want)
+		}
+		if credential, err := resolver.Resolve(context.Background(), model, sigma.Options{}); !errors.Is(err, sigma.ErrCredentialUnavailable) {
+			t.Fatalf("%s/%s: Resolve = %q, %v; want credential unavailable", model.Provider, model.ID, credential.Source, err)
+		}
+	}
+}
