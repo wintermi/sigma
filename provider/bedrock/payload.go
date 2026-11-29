@@ -561,7 +561,11 @@ func converseAssistantContent(model sigma.Model, blocks []sigma.ContentBlock) ([
 			content = append(content, ConverseContentBlock{Type: converseBlockText, Text: text})
 		case sigma.ContentBlockThinking:
 			thinkingText := providertext.Clean(block.ThinkingText)
-			if strings.TrimSpace(thinkingText) == "" && !block.Redacted {
+			// Claude streams signed thinking without text when its display is
+			// omitted, and requires the signed block back before the tool use
+			// that followed it.
+			signedClaude := isClaudeBedrockModel(model) && strings.TrimSpace(block.Signature) != ""
+			if strings.TrimSpace(thinkingText) == "" && !block.Redacted && !signedClaude {
 				continue
 			}
 			signature := block.Signature
