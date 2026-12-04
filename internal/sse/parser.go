@@ -18,6 +18,9 @@ import (
 const (
 	defaultMaxLineBytes  = 16 << 20
 	defaultMaxEventBytes = 16 << 20
+	// maxRetainedLineBytes bounds the line buffer kept between lines, so one
+	// very long line does not hold its buffer for the rest of the stream.
+	maxRetainedLineBytes = 64 << 10
 )
 
 var (
@@ -268,6 +271,9 @@ func dispatch(ctx context.Context, builder *eventBuilder, handle Handler) error 
 type lineReader struct {
 	reader *bufio.Reader
 	skipLF bool
+	// line is reused by next, so a returned line is valid only until the
+	// following call.
+	line []byte
 }
 
 // next returns the next line, scanning the buffered window in bulk rather than
@@ -275,7 +281,14 @@ type lineReader struct {
 // '\n' half of a CRLF split across reads is consumed lazily on the following
 // call — so a CR-terminated event is dispatched even while the stream idles.
 func (r *lineReader) next(maxLineBytes int) ([]byte, error) {
-	var line []byte
+	line := r.line[:0]
+	defer func() {
+		if cap(line) <= maxRetainedLineBytes {
+			r.line = line
+		} else {
+			r.line = nil
+		}
+	}()
 	for {
 		window, err := r.peekWindow()
 		if err != nil {
