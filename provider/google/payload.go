@@ -901,14 +901,19 @@ func geminiMajorVersion(modelID sigma.ModelID) (int, bool) {
 	return major, true
 }
 
+// gemini3ProPattern and gemini3FlashPattern match Gemini 3 IDs with or
+// without a minor version, anywhere in the ID, as geminiVersionPattern does.
+var (
+	gemini3ProPattern   = regexp.MustCompile(`gemini-3(?:\.\d+)?-pro`)
+	gemini3FlashPattern = regexp.MustCompile(`gemini-3(?:\.\d+)?-flash`)
+)
+
 func isGemini3ProModel(modelID sigma.ModelID) bool {
-	id := strings.ToLower(string(modelID))
-	return strings.HasPrefix(id, "gemini-3") && strings.Contains(id, "-pro")
+	return gemini3ProPattern.MatchString(strings.ToLower(string(modelID)))
 }
 
 func isGemini3FlashModel(modelID sigma.ModelID) bool {
-	id := strings.ToLower(string(modelID))
-	return strings.HasPrefix(id, "gemini-3") && strings.Contains(id, "-flash")
+	return gemini3FlashPattern.MatchString(strings.ToLower(string(modelID)))
 }
 
 func isGemma4Model(modelID sigma.ModelID) bool {

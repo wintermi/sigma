@@ -543,6 +543,8 @@ func TestDisabledThinkingPayloadsForGeminiFamilies(t *testing.T) {
 		{name: "gemini 2", modelID: "gemini-2.5-flash", wantKey: "thinkingBudget", wantValue: float64(0)},
 		{name: "gemini 3 pro", modelID: "gemini-3.1-pro", wantKey: "thinkingLevel", wantValue: "LOW"},
 		{name: "gemini 3 flash", modelID: "gemini-3-flash", wantKey: "thinkingLevel", wantValue: "MINIMAL"},
+		{name: "path prefixed gemini 3 pro", modelID: "models/gemini-3-pro-preview", wantKey: "thinkingLevel", wantValue: "LOW"},
+		{name: "vendor prefixed gemini 3.1 flash", modelID: "vendor-gemini-3.1-flash-lite", wantKey: "thinkingLevel", wantValue: "MINIMAL"},
 		{name: "gemma 4", modelID: "gemma-4-preview", wantKey: "thinkingLevel", wantValue: "MINIMAL"},
 	}
 	for _, tt := range tests {
