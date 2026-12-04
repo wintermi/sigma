@@ -434,6 +434,14 @@ cancellation/error coverage (see the coverage standards in
 
 - [ ] Decide whether image generation graduates from preview into the MVP
       boundary and update release docs accordingly.
+- [ ] Add an adapter for OpenRouter's `POST /images` endpoint, and choose it or
+      `/chat/completions` per model from the `endpoints` OpenRouter lists for
+      it. Image models served only on `/images`, such as the FLUX.2, Seedream,
+      Recraft, and GPT Image 2 rows, fail today because every OpenRouter image
+      request goes to `/chat/completions`.
+- [ ] Price image output separately from text output. `ImageModel` has no
+      pricing fields, and OpenRouter image rows take their output price from
+      the text completion rate, so image costs are under-reported.
 - [x] Add focused Google Gemini API and Vertex AI image generation adapters for
       Imagen/Gemini image output through the provider-neutral image surface.
 - [x] Add provider-scoped runtime image model sources and refresh helpers so
