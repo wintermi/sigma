@@ -964,11 +964,16 @@ func (p *responsesStreamParser) finishText(outputIndex int, contentIndex int, it
 }
 
 // finishThinking takes the text of one summary part. It holds only that part,
-// so it is appended, and only when the part did not stream as deltas.
+// so it is appended, and only when the part did not stream as deltas. A
+// streamed part ends with the separator its part.done event adds; a part that
+// did not stream gets one here.
 func (p *responsesStreamParser) finishThinking(outputIndex int, itemID string, text string) {
 	state := p.thinkingState(outputIndex)
 	state.itemID = firstNonEmpty(state.itemID, itemID)
 	if text != "" && !state.partStreamed {
+		if previous := state.String(); previous != "" && !strings.HasSuffix(previous, "\n\n") {
+			state.Append("\n\n")
+		}
 		state.Append(providerText(text))
 	}
 }
