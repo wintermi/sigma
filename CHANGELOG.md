@@ -12,9 +12,13 @@ out in release notes.
 
 See [release notes](docs/release-notes-v1.2.0.md).
 
+### Added
+
+- The catalog adds 29 models: OpenCode Go `beam-contributor`, `glm-5.4`, `hy4-flash`, `minimax-m4`, and `step-5`; OpenCode Zen `kimi-k3.1-pro` and `seaglass-alpha-free`; Moonshot and Moonshot CN `kimi-k3`, `kimi-k3.1-pro`, and `kimi-k3.1-pro-highspeed`; MiniMax and MiniMax CN `MiniMax-M4`; Z.ai and Z.ai Coding CN `glm-5.4`; Xiaomi `mimo-v2.6-pro-ultraspeed`; Google and Vertex AI `gemini-robotics-er-2-preview`; and OpenAI `chat-latest`, `gpt-5.6-cyber`, `gpt-6-cyber`, `gpt-6-astra-healthcare`, `gpt-6.1-sol-healthcare`, `gpt-6.2-astra-healthcare`, `gpt-6.2-sol-healthcare`, `gpt-daybreak-blue-latest`, and `gpt-daybreak-red-latest`.
+
 ### Changed
 
-- The catalog drops models their providers have retired or no longer serve: OpenCode Go `beam-free`, `hy4-flash-free`, `kimi-k2.7-code`, and `step-5-preview`; OpenCode Zen `beam-free` and `kimi-k2.7-code`; and Qwen Token Plan and Qwen Token Plan CN `MiniMax-M2.5`, `glm-5`, and `kimi-k2.5`. Every request to OpenCode Go `beam-free` returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement.
+- The catalog drops models their providers have retired or no longer serve: OpenCode Go `beam-free`, `hy4-flash-free`, `kimi-k2.7-code`, and `step-5-preview`; OpenCode Zen `beam-free` and `kimi-k2.7-code`; and Qwen Token Plan and Qwen Token Plan CN `MiniMax-M2.5`, `glm-5`, and `kimi-k2.5`. Every request to OpenCode Go `beam-free` returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement; OpenCode Go `hy4-flash` and `step-5` replace the other retired Go rows.
 
 ### Fixed
 
