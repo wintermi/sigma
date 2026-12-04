@@ -37,6 +37,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Radius sends the requested thinking level as `reasoning`, and no `reasoning` when thinking is off, as the gateway's message protocol expects; the gateway maps the level with its own catalog. Sigma sent the value the gateway catalog maps the level to, such as `thorough` for `high`, and the literal `off`, so the gateway received values outside the levels it accepts.
 - Gemini image results with no image return a provider error alongside the result, with the `error` stop reason, unless a safety stop or token limit explains the missing image. A text-only refusal ending in `STOP`, or a finish reason such as `OTHER` or `MALFORMED_RESPONSE`, returned a nil error, so callers treated a failed generation as a success.
 - OpenAI image generation returns a provider error alongside the result, with the `error` stop reason, when a non-streaming response has no images, such as `data: []`. It returned `end-turn` and a nil error.
+- OpenRouter image generation returns a provider error alongside the result, with the `error` stop reason, when a response has no image and no content filter or token limit explains it, as when the model answers `stop` with only a refusal in text. It returned a nil error.
 
 ## [1.1.0] - 2026-11-29
 

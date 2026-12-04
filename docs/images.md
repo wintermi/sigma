@@ -164,6 +164,11 @@ Generated metadata includes a Grok Imagine route through OpenRouter; it
 uses `OPENROUTER_API_KEY` and the existing `openrouter-images` adapter rather
 than a direct xAI image provider.
 
+A response with no image returns a provider error alongside the result, with
+the `error` stop reason, unless its finish reason is `content_filter` or
+`length`, which stay results with the `content-filter` or `max-tokens` stop
+reason.
+
 ## OpenAI Images
 
 `ImageAPIOpenAIImages` uses OpenAI's dedicated image generation, edit, and

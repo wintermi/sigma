@@ -306,7 +306,7 @@ func TestScopedRequestAuthResolution(t *testing.T) {
 					case "imagen images":
 						responseBody = `{"predictions":[{"bytesBase64Encoded":"aW1hZ2U="}]}`
 					case "openrouter images":
-						responseBody = `{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}`
+						responseBody = `{"choices":[{"finish_reason":"stop","message":{"content":"ok","images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aW1hZ2U="}}]}}]}`
 					}
 					if nativeSurface == "openai" {
 						responseBody = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"

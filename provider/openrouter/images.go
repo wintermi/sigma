@@ -539,6 +539,13 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	if images.StopReason == "" {
 		images.StopReason = sigma.StopReasonEndTurn
 	}
+	// A content filter or token limit explains a missing image. Any other
+	// finish, such as stop with only a refusal in text, did not produce the
+	// image that was asked for.
+	if !hasImage(images.Images) && (images.StopReason == sigma.StopReasonEndTurn || images.StopReason == sigma.StopReasonUnknown) {
+		images.StopReason = sigma.StopReasonError
+		return images, sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenRouterImages), model.ID, http.StatusOK, "", 0, body, fmt.Errorf("openrouter images: response has no images: %w", sigma.ErrProviderResponse))
+	}
 	return images, nil
 }
 
@@ -569,6 +576,15 @@ func failedGeneration(model sigma.ImageModel, body []byte, failure responseError
 		err.ProviderMessage = redact.String(failure.Message)
 	}
 	return images, err
+}
+
+func hasImage(outputs []sigma.ImageInput) bool {
+	for _, output := range outputs {
+		if output.Type == sigma.ImageInputImage {
+			return true
+		}
+	}
+	return false
 }
 
 func providerModel(providerModel string, fallback sigma.ModelID) sigma.ModelID {
