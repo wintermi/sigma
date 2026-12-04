@@ -48,3 +48,32 @@ func TestConverseMergesConsecutiveTurnsOfOneRole(t *testing.T) {
 		t.Fatalf("last user turn = %+v, want the tool result then the text", last)
 	}
 }
+
+// Claude with thinking enabled rejects an assistant turn that does not start
+// with its reasoning, so a kept partial turn merged ahead of a signed turn
+// must not lead the merged turn with its text.
+func TestConverseMergedAssistantTurnLeadsWithReasoning(t *testing.T) {
+	t.Parallel()
+
+	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	req := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("go"),
+		{Role: sigma.RoleAssistant, StopReason: sigma.StopReasonAborted, Content: []sigma.ContentBlock{sigma.Text("partial")}},
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{
+			sigma.Thinking("plan", "sig_1"),
+			sigma.ToolCallBlock("call_1", "lookup", map[string]any{}),
+		}},
+		sigma.ToolResult("call_1", "done"),
+	}}
+	payload, err := conversePayload(model, req, sigma.Options{}, Config{Region: "us-east-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Messages) != 3 {
+		t.Fatalf("messages = %+v, want user, assistant, user", payload.Messages)
+	}
+	assistant := payload.Messages[1].Content
+	if len(assistant) != 3 || assistant[0].Reasoning == nil || assistant[1].Text != "partial" || assistant[2].ToolUse == nil {
+		t.Fatalf("merged assistant turn = %+v, want reasoning, the kept text, then the tool use", assistant)
+	}
+}
