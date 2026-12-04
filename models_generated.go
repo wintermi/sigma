@@ -19659,7 +19659,7 @@ func builtinTextModels() []Model {
 			Name:                         "GLM 5.1",
 			ContextWindow:                202800,
 			MaxOutputTokens:              64000,
-			SupportedInputs:              []ContentBlockType{ContentBlockType("text"), ContentBlockType("image")},
+			SupportedInputs:              []ContentBlockType{ContentBlockType("text")},
 			SupportsTools:                true,
 			SupportsThinking:             true,
 			InputCostPerMillion:          1.4,

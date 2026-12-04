@@ -18685,8 +18685,7 @@
       "api": "anthropic-messages",
       "baseURL": "https://ai-gateway.vercel.sh/v1",
       "supportedInputs": [
-        "text",
-        "image"
+        "text"
       ],
       "supportsTools": true,
       "supportsThinking": true,

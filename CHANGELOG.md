@@ -57,6 +57,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Together `Qwen/Qwen3.6-Plus` and `Qwen/Qwen3.7-Max` have 65,536- and 131,072-token output limits. Both rows had 500,000, more than either model can produce.
 - xAI `grok-4.5` cached input costs $0.30 per million tokens below 200K prompt tokens. The row had $0.50, so cached-input cost estimates were too high.
 - Cloudflare Workers AI `@cf/mistralai/mistral-small-3.1-24b-instruct` accepts image input, which Cloudflare documents for the model. The row listed text only, so images were replaced with placeholder text before reaching the model.
+- Vercel AI Gateway `zai/glm-5.1` accepts text only, as Z.ai documents GLM-5.1. The row listed image input, so images were sent to the model instead of being replaced with placeholder text.
 
 ## [1.1.0] - 2026-11-29
 
