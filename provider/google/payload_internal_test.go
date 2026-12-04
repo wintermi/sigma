@@ -119,3 +119,49 @@ func googleReplayBlock(block sigma.ContentBlock, signature string) sigma.Content
 	block.ProviderSignature = signature
 	return block
 }
+
+func TestValidThoughtSignatureAcceptsBothBase64Alphabets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		signature string
+		want      bool
+	}{
+		{signature: "ab+/cd==", want: true},
+		{signature: "ab-_cd==", want: true},
+		{signature: "AAAAAAAAAAAAAAAAAAAAAA==", want: true},
+		{signature: "", want: false},
+		{signature: "ab-_cd", want: false},
+		{signature: "ab+_cd==", want: false},
+		{signature: "a=b-cd==", want: false},
+		{signature: "not base64!", want: false},
+	}
+	for _, tt := range tests {
+		if got := validThoughtSignature(tt.signature); got != tt.want {
+			t.Errorf("validThoughtSignature(%q) = %v, want %v", tt.signature, got, tt.want)
+		}
+	}
+}
+
+func TestGoogleAssistantPartsReplayURLSafeSignatures(t *testing.T) {
+	t.Parallel()
+
+	const signature = "ab-_cd=="
+	model := sigma.Model{ID: "gemini-3-test", Provider: sigma.ProviderGoogle, API: sigma.APIGoogleGenerativeAI}
+	message := sigma.Message{
+		Role:     sigma.RoleAssistant,
+		Provider: model.Provider,
+		API:      model.API,
+		Model:    model.ID,
+		Content: []sigma.ContentBlock{
+			googleReplayBlock(sigma.ToolCallBlock("call_1", "lookup", map[string]any{"city": "Melbourne"}), signature),
+		},
+	}
+	parts, err := googleAssistantParts(model, message, newGoogleToolCallIDNormalizer(model))
+	if err != nil {
+		t.Fatalf("googleAssistantParts returned error: %v", err)
+	}
+	if len(parts) != 1 || parts[0]["thoughtSignature"] != signature {
+		t.Fatalf("parts = %#v, want the function call with its URL-safe signature", parts)
+	}
+}

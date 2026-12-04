@@ -692,11 +692,17 @@ func replayThoughtSignature(model sigma.Model, message sigma.Message, signature 
 	return signature
 }
 
+// validThoughtSignature reports whether signature is padded base64. Google
+// reads signatures as proto bytes, which accept the standard and URL-safe
+// alphabets, and some Gemini-compatible hosts return URL-safe signatures.
 func validThoughtSignature(signature string) bool {
 	if signature == "" || len(signature)%4 != 0 {
 		return false
 	}
-	_, err := base64.StdEncoding.DecodeString(signature)
+	if _, err := base64.StdEncoding.DecodeString(signature); err == nil {
+		return true
+	}
+	_, err := base64.URLEncoding.DecodeString(signature)
 	return err == nil
 }
 
