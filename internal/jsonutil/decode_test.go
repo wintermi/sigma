@@ -12,29 +12,37 @@ import (
 
 func TestDecodePreservesNumbersAndRejectsTrailingValues(t *testing.T) {
 	t.Parallel()
-	for _, number := range []string{"9007199254740991", "9007199254740993", "9223372036854775807", "-9223372036854775808", "0.1234567890123456789", "1.234567890123456789e+20"} {
-		t.Run(number, func(t *testing.T) {
+	for name, decode := range map[string]func(string, any) error{
+		"bytes":  func(raw string, out any) error { return Decode([]byte(raw), out) },
+		"string": DecodeString,
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			raw := `{"nested":[` + number + `]}`
-			var value map[string]any
-			if err := Decode([]byte(raw), &value); err != nil {
-				t.Fatal(err)
+			for _, number := range []string{"9007199254740991", "9007199254740993", "9223372036854775807", "-9223372036854775808", "0.1234567890123456789", "1.234567890123456789e+20"} {
+				t.Run(number, func(t *testing.T) {
+					t.Parallel()
+					raw := `{"nested":[` + number + `]}`
+					var value map[string]any
+					if err := decode(raw, &value); err != nil {
+						t.Fatal(err)
+					}
+					got := value["nested"].([]any)[0]
+					if got != json.Number(number) {
+						t.Fatalf("number = %#v", got)
+					}
+					encoded, err := json.Marshal(value)
+					if err != nil || string(encoded) != raw {
+						t.Fatalf("round trip = %s, %v", encoded, err)
+					}
+				})
 			}
-			got := value["nested"].([]any)[0]
-			if got != json.Number(number) {
-				t.Fatalf("number = %#v", got)
-			}
-			encoded, err := json.Marshal(value)
-			if err != nil || string(encoded) != raw {
-				t.Fatalf("round trip = %s, %v", encoded, err)
+			for _, raw := range []string{`{} {}`, `{} null`, `{} garbage`, `{"n":`} {
+				var value any
+				if decode(raw, &value) == nil {
+					t.Errorf("accepted %q", raw)
+				}
 			}
 		})
-	}
-	for _, raw := range []string{`{} {}`, `{} null`, `{} garbage`, `{"n":`} {
-		var value any
-		if Decode([]byte(raw), &value) == nil {
-			t.Errorf("accepted %q", raw)
-		}
 	}
 }
 

@@ -22,6 +22,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Gemini API and Vertex AI streams account usage once, when the stream ends, rather than on every chunk that reports it. Gemini reports usage on most chunks, and each accounting re-encoded the raw usage, so a 400-chunk response now streams in about a third less time with 42% fewer allocations.
 - Gemini API and Vertex AI copy tool schemas directly instead of encoding and decoding each one as JSON on every request. Building a request with 20 tools takes about 110 µs, down from 180 µs, with 40% fewer allocations.
 - Server-sent event streams reuse one line buffer instead of allocating a new one for each line, so parsing a stream takes about a sixth less time and a third less memory. Every provider that streams over server-sent events benefits.
+- Anthropic, Gemini API, Vertex AI, and Radius stream events, and streamed tool-call arguments, are decoded without first copying the JSON text. Together with the line buffer change, a 400-chunk Gemini response streams with 19% less memory.
 
 ### Fixed
 

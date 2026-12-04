@@ -140,7 +140,7 @@ func parseGenerativeStream(ctx context.Context, r io.Reader, writer sigma.Stream
 
 func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	var response generateContentResponse
-	if err := jsonutil.Decode([]byte(event.Data), &response); err != nil {
+	if err := jsonutil.DecodeString(event.Data, &response); err != nil {
 		return fmt.Errorf("google generative ai: decode stream event: %w", err)
 	}
 	if response.Error != nil {

@@ -12,11 +12,21 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	"strings"
 )
 
 // Decode reads exactly one JSON value, preserving untyped numbers as json.Number.
 func Decode(data []byte, out any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
+	return decode(bytes.NewReader(data), out)
+}
+
+// DecodeString is Decode for a string, which it reads without copying.
+func DecodeString(data string, out any) error {
+	return decode(strings.NewReader(data), out)
+}
+
+func decode(r io.Reader, out any) error {
+	decoder := json.NewDecoder(r)
 	decoder.UseNumber()
 	if err := decoder.Decode(out); err != nil {
 		return err

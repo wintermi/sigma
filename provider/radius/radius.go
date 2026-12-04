@@ -819,7 +819,7 @@ func parseStream(ctx context.Context, body io.Reader, writer sigma.StreamWriter,
 			return nil
 		}
 		var event radiusEvent
-		if err := jsonutil.Decode([]byte(frame.Data), &event); err != nil {
+		if err := jsonutil.DecodeString(frame.Data, &event); err != nil {
 			return fmt.Errorf("radius messages: decode stream event: %w", err)
 		}
 		if err := accumulator.apply(ctx, writer, event); err != nil {
@@ -987,7 +987,7 @@ func decodeToolArguments(arguments string) any {
 		return map[string]any{}
 	}
 	var decoded any
-	if err := jsonutil.Decode([]byte(arguments), &decoded); err == nil {
+	if err := jsonutil.DecodeString(arguments, &decoded); err == nil {
 		return decoded
 	}
 	return arguments

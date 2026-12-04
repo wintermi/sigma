@@ -84,6 +84,7 @@ linters:
         - Marshal(
         - Unmarshal(
         - Decode(
+        - DecodeString(
         - Getwd(
         - Open(
         - ConverseStream

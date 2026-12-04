@@ -626,14 +626,14 @@ func isAnthropicStreamEvent(name string) bool {
 }
 
 func decodeStreamEvent(data string, event *streamEvent) error {
-	if err := jsonutil.Decode([]byte(data), event); err == nil {
+	if err := jsonutil.DecodeString(data, event); err == nil {
 		return nil
 	}
 	repaired := jsonutil.RepairJSON(data)
 	if repaired == data {
-		return jsonutil.Decode([]byte(data), event)
+		return jsonutil.DecodeString(data, event)
 	}
-	return jsonutil.Decode([]byte(repaired), event)
+	return jsonutil.DecodeString(repaired, event)
 }
 
 func anthropicToolCall(state *streamblocks.ToolCall) sigma.ToolCall {

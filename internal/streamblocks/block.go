@@ -229,13 +229,13 @@ func (c *ToolCall) DecodeArguments() (any, bool) {
 		return c.decoded, c.decodedOK
 	}
 	var decoded any
-	err := jsonutil.Decode([]byte(arguments), &decoded)
+	err := jsonutil.DecodeString(arguments, &decoded)
 	if err != nil {
 		// Repair invalid escapes and raw control characters inside strings
 		// without completing truncated JSON.
 		if repaired := jsonutil.RepairJSON(arguments); repaired != arguments {
 			decoded = nil
-			err = jsonutil.Decode([]byte(repaired), &decoded)
+			err = jsonutil.DecodeString(repaired, &decoded)
 		}
 	}
 	c.decodedText = arguments
@@ -296,7 +296,7 @@ func (c *ToolCall) decodeOpenArguments(arguments string) (any, bool) {
 		}
 	}
 	var decoded any
-	if err := jsonutil.Decode([]byte(completed), &decoded); err != nil {
+	if err := jsonutil.DecodeString(completed, &decoded); err != nil {
 		return nil, false
 	}
 	return decoded, true
