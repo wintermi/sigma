@@ -631,9 +631,9 @@ metadata, and usage in fixture-tested paths.
 
 ### Google Vertex AI
 
-The generated catalog includes 14 native Gemini text models, three Gemini image
+The generated catalog includes 12 native Gemini text models, three Gemini image
 models, and one embedding model under `google-vertex`. Separate registrations
-provide 17 Claude models under `google-vertex-anthropic` and eight
+provide 15 Claude models under `google-vertex-anthropic` and seven
 OpenAI-compatible MaaS models under `google-vertex-openai`, including Llama,
 GPT-OSS, Grok, and GLM. Use `anthropic.RegisterVertex` or `openai.RegisterVertex`
 for those text routes; native text registration does not register MaaS adapters.
