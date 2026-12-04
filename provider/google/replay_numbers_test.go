@@ -8,6 +8,8 @@ package google
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/wintermi/sigma"
 )
 
 func TestReplayJSONNumbers(t *testing.T) {
@@ -22,6 +24,9 @@ func TestReplayJSONNumbers(t *testing.T) {
 		{name: "raw", value: json.RawMessage(raw), want: raw},
 		{name: "bytes", value: []byte(raw), want: raw},
 		{name: "numbers", value: map[string]any{"decimal": json.Number("0.123456789012345678901"), "exponent": json.Number("1.234567890123456789e+42"), "integer": json.Number("9007199254740993")}, want: raw},
+		{name: "schema", value: sigma.Schema{"type": "object", "properties": map[string]any{"n": map[string]any{"type": "integer", "maximum": json.Number("9007199254740993")}}, "required": []any{"n"}}, want: `{"properties":{"n":{"maximum":9007199254740993,"type":"integer"}},"required":["n"],"type":"object"}`},
+		{name: "schema with Go numbers", value: sigma.Schema{"minimum": 1, "multipleOf": 0.5}, want: `{"minimum":1,"multipleOf":0.5}`},
+		{name: "nil schema", value: sigma.Schema(nil), want: "null"},
 		{name: "string", value: raw, want: `"{\"decimal\":0.123456789012345678901,\"exponent\":1.234567890123456789e+42,\"integer\":9007199254740993}"`},
 		{name: "nil", want: "null"},
 		{name: "invalid raw", value: json.RawMessage(`{"x":`), invalid: true},

@@ -1012,6 +1012,9 @@ func jsonValue(value any) (any, error) {
 			return nil, err
 		}
 		return out, nil
+	case sigma.Schema:
+		// The fast copy path below only recognizes the unnamed map type.
+		return jsonValue(map[string]any(v))
 	default:
 		// Arguments decoded from a provider response only need a copy.
 		if cloned, ok := jsonutil.CloneDecoded(value); ok {

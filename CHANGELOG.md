@@ -20,6 +20,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 
 - The catalog drops models their providers have retired or no longer serve: OpenCode Go `beam-free`, `hy4-flash-free`, `kimi-k2.7-code`, and `step-5-preview`; OpenCode Zen `beam-free` and `kimi-k2.7-code`; and Qwen Token Plan and Qwen Token Plan CN `MiniMax-M2.5`, `glm-5`, and `kimi-k2.5`. Every request to OpenCode Go `beam-free` returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement; OpenCode Go `hy4-flash` and `step-5` replace the other retired Go rows.
 - Gemini API and Vertex AI streams account usage once, when the stream ends, rather than on every chunk that reports it. Gemini reports usage on most chunks, and each accounting re-encoded the raw usage, so a 400-chunk response now streams in about a third less time with 42% fewer allocations.
+- Gemini API and Vertex AI copy tool schemas directly instead of encoding and decoding each one as JSON on every request. Building a request with 20 tools takes about 110 µs, down from 180 µs, with 40% fewer allocations.
 
 ### Fixed
 
