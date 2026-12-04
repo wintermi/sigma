@@ -1448,6 +1448,28 @@ should still come through the catalog refresh workflow.
       each provider family has explicit request, response, and fallback
       semantics.
 
+## Public API consistency
+
+These change exported signatures, so they wait for a major release or a
+deprecation cycle.
+
+- [ ] Make `opencode.RegisterDefault` register into the default registry like
+      every other provider package's `RegisterDefault`. It takes a
+      `*sigma.Registry` and registers both Zen and Go into it, so a caller
+      expecting the default registry gets a compile error, and there is no
+      single call that registers both on the default registry.
+- [ ] Pick one naming order for default-registry variants. Packages mix
+      `RegisterDefault<Variant>` (`moonshot.RegisterDefaultCN`,
+      `qwen.RegisterDefaultCN`, `nvidia.RegisterDefaultEmbeddings`,
+      `githubcopilot.RegisterDefaultAnthropic`,
+      `fireworks.RegisterDefaultAnthropic`) with `Register<Variant>Default`
+      (`minimax.RegisterCNDefault`, `openai.RegisterEmbeddingsDefault`,
+      `RegisterResponsesDefault`), so callers have to look each one up.
+- [ ] Replace the exported mutable `Tools` struct variables in the `openai`,
+      `anthropic`, `google`, and `mistral` packages with functions or an
+      immutable value. Any package can reassign a factory today, which changes
+      the tools every other caller builds.
+
 ## Platform reach
 
 - [ ] Add browser-specific behavior support (the MVP package stays server/CLI
