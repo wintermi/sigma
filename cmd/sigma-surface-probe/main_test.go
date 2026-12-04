@@ -526,24 +526,33 @@ func TestOpenCodeGoKimiProbeCasesMatchReasoningFormat(t *testing.T) {
 	t.Parallel()
 
 	route := routes["go"]
-	kimiCode := route.Model(route, "kimi-k2.7-code")
-	codeCases := openAICompatibleProbeCases(route, kimiCode)
+	kimiPro := route.Model(route, "kimi-k3.1-pro")
+	proCases := openAICompatibleProbeCases(route, kimiPro)
 	for _, name := range []string{"thinking_string_none", "thinking_object_disabled", "thinking_bool_false", "enable_thinking_false"} {
-		if hasRepairVariant(codeCases, name) {
-			t.Fatalf("OpenCode Go Kimi K2.7 Code should not probe raw thinking control %q", name)
+		if hasRepairVariant(proCases, name) {
+			t.Fatalf("OpenCode Go Kimi K3.1 Pro should not probe raw thinking control %q", name)
 		}
 	}
-	if !hasRepairVariant(codeCases, "reasoning_effort_high") {
-		t.Fatal("OpenCode Go Kimi K2.7 Code should probe reasoning_effort")
+	if !hasRepairVariant(proCases, "reasoning_effort_high") {
+		t.Fatal("OpenCode Go Kimi K3.1 Pro should probe reasoning_effort")
 	}
-	if !hasRepairVariant(codeCases, "logprobs") {
-		t.Fatal("OpenCode Go Kimi K2.7 Code should retain the logprobs probe")
+	if !hasRepairVariant(proCases, "logprobs") {
+		t.Fatal("OpenCode Go Kimi K3.1 Pro should retain the logprobs probe")
 	}
-	if hasRepairVariant(codeCases, "tool_required_file_read") {
-		t.Fatal("OpenCode Go Kimi K2.7 Code should not probe unsupported required tool choice")
+	if !hasRepairVariant(proCases, "tool_required_file_read") {
+		t.Fatal("OpenCode Go Kimi K3.1 Pro should probe required tool choice")
 	}
-	if hasRepairVariant(codeCases, "strict_tool_required_write") {
-		t.Fatal("OpenCode Go Kimi K2.7 Code should not probe unsupported strict required tool choice")
+
+	noRequired := kimiPro
+	compat := *kimiPro.OpenAICompletionsCompat
+	compat.SupportsRequiredToolChoice = sigma.OpenAICompatUnsupported
+	noRequired.OpenAICompletionsCompat = &compat
+	noRequiredCases := openAICompatibleProbeCases(route, noRequired)
+	if hasRepairVariant(noRequiredCases, "tool_required_file_read") {
+		t.Fatal("OpenCode Go Kimi without required tool choice should not probe it")
+	}
+	if hasRepairVariant(noRequiredCases, "strict_tool_required_write") {
+		t.Fatal("OpenCode Go Kimi without required tool choice should not probe strict required tool choice")
 	}
 
 	kimiK3 := route.Model(route, "kimi-k3")

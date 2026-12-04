@@ -12891,52 +12891,6 @@
       ]
     },
     {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "provider": "opencode-go",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/go/openai/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "thinkingLevelMap": {
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high"
-      },
-      "unsupportedThinkingLevels": [
-        "xhigh",
-        "max"
-      ],
-      "cost": {
-        "inputPerMillion": 0.95,
-        "outputPerMillion": 4,
-        "cacheReadInputPerMillion": 0.19,
-        "currency": "USD"
-      },
-      "contextWindow": 262144,
-      "maxOutputTokens": 262144,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "kimi"
-      },
-      "openAICompletionsCompat": {
-        "reasoningFormat": "reasoning_effort",
-        "supportsRequiredToolChoice": "unsupported",
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      }
-    },
-    {
       "id": "kimi-k3",
       "name": "Kimi K3",
       "provider": "opencode-go",
@@ -15562,50 +15516,6 @@
       }
     },
     {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "provider": "opencode",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/openai/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "thinkingLevelMap": {
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high"
-      },
-      "unsupportedThinkingLevels": [
-        "xhigh",
-        "max"
-      ],
-      "cost": {
-        "inputPerMillion": 0.95,
-        "outputPerMillion": 4,
-        "cacheReadInputPerMillion": 0.19,
-        "currency": "USD"
-      },
-      "contextWindow": 262144,
-      "maxOutputTokens": 262144,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "kimi"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      }
-    },
-    {
       "id": "mimo-v2.6-flash-free",
       "name": "MiMo-V2.6-Flash Free",
       "provider": "opencode",
@@ -16366,49 +16276,6 @@
       "thinkingLevelMap": {
         "xhigh": "xhigh"
       }
-    },
-    {
-      "id": "beam-free",
-      "name": "Beam Free",
-      "provider": "opencode",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/openai/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 131072,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "beam"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      },
-      "thinkingLevelMap": {
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": "xhigh",
-        "max": "max"
-      },
-      "unsupportedThinkingLevels": [
-        "off",
-        "minimal"
-      ]
     },
     {
       "id": "claude-fable-5-2",
@@ -23356,40 +23223,6 @@
       ]
     },
     {
-      "id": "MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "provider": "qwen-token-plan",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 196608,
-      "maxOutputTokens": 32768,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_API_KEY",
-        "QWEN_TOKEN_PLAN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "minimax"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "unsupported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
       "id": "deepseek-v4-flash-0731",
       "name": "DeepSeek V4 Flash 0731",
       "provider": "qwen-token-plan",
@@ -23612,50 +23445,6 @@
       }
     },
     {
-      "id": "glm-5",
-      "name": "GLM-5",
-      "provider": "qwen-token-plan",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "thinkingLevelMap": {
-        "high": "high",
-        "max": "max"
-      },
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 202752,
-      "maxOutputTokens": 16384,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_API_KEY",
-        "QWEN_TOKEN_PLAN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "glm"
-      },
-      "unsupportedThinkingLevels": [
-        "minimal",
-        "low",
-        "medium",
-        "xhigh"
-      ],
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "supported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
       "id": "glm-5.1",
       "name": "GLM-5.1",
       "provider": "qwen-token-plan",
@@ -23784,41 +23573,6 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "supported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
-      "id": "kimi-k2.5",
-      "name": "Kimi K2.5",
-      "provider": "qwen-token-plan",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 262144,
-      "maxOutputTokens": 98304,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_API_KEY",
-        "QWEN_TOKEN_PLAN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "kimi"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "unsupported",
         "reasoningFormat": "qwen"
       }
     },
@@ -24042,40 +23796,6 @@
       }
     },
     {
-      "id": "MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "provider": "qwen-token-plan-cn",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 196608,
-      "maxOutputTokens": 32768,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY",
-        "QWEN_TOKEN_PLAN_CN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "minimax"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "unsupported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
       "id": "deepseek-v4-flash-0731",
       "name": "DeepSeek V4 Flash 0731",
       "provider": "qwen-token-plan-cn",
@@ -24298,50 +24018,6 @@
       }
     },
     {
-      "id": "glm-5",
-      "name": "GLM-5",
-      "provider": "qwen-token-plan-cn",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "thinkingLevelMap": {
-        "high": "high",
-        "max": "max"
-      },
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 202752,
-      "maxOutputTokens": 16384,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY",
-        "QWEN_TOKEN_PLAN_CN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "glm"
-      },
-      "unsupportedThinkingLevels": [
-        "minimal",
-        "low",
-        "medium",
-        "xhigh"
-      ],
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "supported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
       "id": "glm-5.1",
       "name": "GLM-5.1",
       "provider": "qwen-token-plan-cn",
@@ -24470,41 +24146,6 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "supported",
-        "reasoningFormat": "qwen"
-      }
-    },
-    {
-      "id": "kimi-k2.5",
-      "name": "Kimi K2.5",
-      "provider": "qwen-token-plan-cn",
-      "api": "openai-completions",
-      "baseURL": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 262144,
-      "maxOutputTokens": 98304,
-      "headers": {},
-      "authEnvNames": [
-        "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY",
-        "QWEN_TOKEN_PLAN_CN_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "kimi"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "unsupported",
         "reasoningFormat": "qwen"
       }
     },
@@ -25866,50 +25507,6 @@
       ]
     },
     {
-      "id": "hy4-flash-free",
-      "name": "Hy4 flash Free",
-      "provider": "opencode-go",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/go/openai/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
-        "currency": "USD"
-      },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "hy4"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      },
-      "thinkingLevelMap": {
-        "off": "none",
-        "high": "high"
-      },
-      "unsupportedThinkingLevels": [
-        "minimal",
-        "low",
-        "medium",
-        "xhigh",
-        "max"
-      ]
-    },
-    {
       "id": "iceman-contributor-free",
       "name": "Iceman Contributor Free",
       "provider": "opencode-go",
@@ -25982,51 +25579,6 @@
         "opencodeAPI": "anthropic-messages"
       },
       "anthropicMessagesCompat": {}
-    },
-    {
-      "id": "step-5-preview",
-      "name": "Step 5 Preview",
-      "provider": "opencode-go",
-      "api": "openai-completions",
-      "baseURL": "https://opencode.ai/inference/go/openai/v1",
-      "supportedInputs": [
-        "text",
-        "image"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 1,
-        "outputPerMillion": 2.7,
-        "cacheReadInputPerMillion": 0.1,
-        "currency": "USD"
-      },
-      "contextWindow": 1000000,
-      "maxOutputTokens": 65536,
-      "headers": {},
-      "authEnvNames": [
-        "OPENCODE_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "step"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
-      },
-      "thinkingLevelMap": {
-        "low": "low",
-        "medium": "medium",
-        "high": "high"
-      },
-      "unsupportedThinkingLevels": [
-        "off",
-        "minimal",
-        "xhigh",
-        "max"
-      ]
     },
     {
       "id": "MiniMax-M3.1-Flash",

@@ -864,7 +864,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 	}
 
 	openCodeIDs := map[ModelID]struct{}{
-		"beam-free":                   {},
 		"big-pickle":                  {},
 		"claude-fable-5":              {},
 		"claude-fable-5-1":            {},
@@ -927,7 +926,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		"grok-build-0.1":              {},
 		"hy4-flash-free":              {},
 		"iceman-free":                 {},
-		"kimi-k2.7-code":              {},
 		"kimi-k3":                     {},
 		"mimo-v2.6-flash-free":        {},
 		"minimax-m2.5":                {},
@@ -958,10 +956,8 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		"grok-4.7":                   {},
 		"hy3":                        {},
 		"hy4":                        {},
-		"hy4-flash-free":             {},
 		"hy4-preview":                {},
 		"iceman-contributor-free":    {},
-		"kimi-k2.7-code":             {},
 		"kimi-k3":                    {},
 		"kimi-k3.1-pro":              {},
 		"longcat-2.5":                {},
@@ -975,7 +971,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		"qwen3.8-flash":              {},
 		"qwen3.8-max":                {},
 		"qwen4-max":                  {},
-		"step-5-preview":             {},
 	}
 	gotOpenCodeIDs := make(map[ModelID]struct{}, len(openCodeIDs))
 	gotOpenCodeGoIDs := make(map[ModelID]struct{}, len(openCodeGoIDs))
@@ -1071,12 +1066,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		openCodeGoDeepSeek.OpenAICompletionsCompat.SupportsJSONSchemaResponseFormat == OpenAICompatUnsupported {
 		t.Fatalf("OpenCode Go DeepSeek JSON Schema compatibility = %#v, want supported", openCodeGoDeepSeek.OpenAICompletionsCompat)
 	}
-	openCodeGoKimiCode, _ := registry.Model(ProviderOpenCodeGo, "kimi-k2.7-code")
-	if openCodeGoKimiCode.OpenAICompletionsCompat == nil ||
-		openCodeGoKimiCode.OpenAICompletionsCompat.SupportsRequiredToolChoice != OpenAICompatUnsupported {
-		t.Fatalf("OpenCode Go Kimi K2.7 Code required tool choice support = %#v, want unsupported", openCodeGoKimiCode.OpenAICompletionsCompat)
-	}
-
 	assertProviderConstantsHaveGeneratedTextMetadata(t, registry)
 	assertGeneratedRegionalBedrockMetadata(t, registry)
 	assertGeneratedOpenAICompatibleProviderMetadata(t, registry)

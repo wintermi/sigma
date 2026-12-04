@@ -14,7 +14,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 
 ### Changed
 
-- The catalog drops OpenCode Go `beam-free`, which OpenCode has retired: every request to it returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement. OpenCode Zen's `beam-free` is unchanged.
+- The catalog drops models their providers have retired or no longer serve: OpenCode Go `beam-free`, `hy4-flash-free`, `kimi-k2.7-code`, and `step-5-preview`; OpenCode Zen `beam-free` and `kimi-k2.7-code`; and Qwen Token Plan and Qwen Token Plan CN `MiniMax-M2.5`, `glm-5`, and `kimi-k2.5`. Every request to OpenCode Go `beam-free` returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement.
 
 ### Fixed
 
