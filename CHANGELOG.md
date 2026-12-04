@@ -29,6 +29,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Invalid API key errors that arrive as HTTP 400, Gemini's "API key not valid. Please pass a valid API key." and OpenAI's and xAI's "Incorrect API key provided", are classified as authentication errors. They were classified as invalid requests.
 - HTTP 402 Payment Required errors, including a `402` error code relayed without a status, are classified as billing errors. OpenRouter's "This request requires more credits" was classified as a generic provider error.
 - Anthropic Messages sends `<empty>` as the content of an error tool result that has no content or only blank text, as Amazon Bedrock already does. Anthropic rejects an `is_error` tool result with empty content, and as the result stays in the conversation, every later request failed too.
+- Amazon Bedrock no longer sends `temperature` to Claude models that reject it at any setting, such as Claude Opus 4.7 and later and Claude Sonnet 5, also when thinking is off. Requests that set a temperature failed with a 400. Bedrock follows the direct Anthropic catalog row for the same model, or the model's own `AnthropicMessagesCompat.SupportsTemperature` when set.
 
 ## [1.1.0] - 2026-11-29
 

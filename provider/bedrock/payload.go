@@ -186,6 +186,9 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 	if payload.ModelID == "" {
 		return ConverseRequest{}, unsupportedError(model, "bedrock converse stream: model id is required")
 	}
+	if payload.InferenceConfig != nil && claudeRejectsTemperature(model) {
+		payload.InferenceConfig.Temperature = nil
+	}
 	// Bedrock caps Claude output at 4096 tokens unless maxTokens is sent.
 	if opts.MaxTokens == nil && model.MaxOutputTokens > 0 && isClaudeBedrockModel(model) {
 		if payload.InferenceConfig == nil {
@@ -248,6 +251,36 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		}
 	}
 	return payload, nil
+}
+
+// claudeRejectsTemperature reports Claude models that reject temperature at
+// any setting. A model's own AnthropicMessagesCompat decides; otherwise the
+// direct Anthropic catalog row for the same Claude model does, as Bedrock
+// serves the same model.
+func claudeRejectsTemperature(model sigma.Model) bool {
+	if compat := model.AnthropicMessagesCompat; compat != nil && compat.SupportsTemperature != sigma.AnthropicCompatDefault {
+		return compat.SupportsTemperature == sigma.AnthropicCompatUnsupported
+	}
+	id, ok := directClaudeModelID(model.ID)
+	if !ok {
+		return false
+	}
+	direct, ok := sigma.GetModel(sigma.ProviderAnthropic, id)
+	return ok && direct.AnthropicMessagesCompat != nil &&
+		direct.AnthropicMessagesCompat.SupportsTemperature == sigma.AnthropicCompatUnsupported
+}
+
+// directClaudeModelID returns the Anthropic API ID of a Bedrock Claude model
+// ID, without its inference profile prefix or version suffix:
+// "us.anthropic.claude-opus-4-6-v1" is "claude-opus-4-6".
+func directClaudeModelID(bedrockID sigma.ModelID) (sigma.ModelID, bool) {
+	_, id, ok := strings.Cut(string(bedrockID), "anthropic.")
+	if !ok || !strings.HasPrefix(id, "claude-") {
+		return "", false
+	}
+	id = strings.TrimSuffix(id, ":0")
+	id = strings.TrimSuffix(id, "-v1")
+	return sigma.ModelID(id), true
 }
 
 // claudeThinkingMinTopP is the lowest top_p Claude accepts while thinking.
