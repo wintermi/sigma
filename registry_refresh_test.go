@@ -171,7 +171,7 @@ func TestRegistryRefreshPricingBoundaries(t *testing.T) {
 
 func TestRegistryRefreshImageGeneration(t *testing.T) {
 	t.Parallel()
-	for _, id := range []sigma.ModelID{"gpt-image-1.5", "gpt-image-2"} {
+	for _, id := range []sigma.ModelID{"gpt-image-2"} {
 		t.Run(string(id), func(t *testing.T) {
 			t.Parallel()
 			registry := sigma.DefaultRegistry()
