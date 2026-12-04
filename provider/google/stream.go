@@ -78,7 +78,7 @@ type streamParser struct {
 	blocks         []*googleBlockState
 	currentText    *googleBlockState
 	currentThink   *googleBlockState
-	usage          *sigma.Usage
+	usage          *googleUsageMetadata
 	stopReason     sigma.StopReason
 	rawStopReason  string
 	responseID     string
@@ -189,9 +189,8 @@ func (p *streamParser) captureResponse(response generateContentResponse) {
 		p.promptFeedback = response.PromptFeedback
 	}
 	if response.UsageMetadata != nil {
-		usage := response.UsageMetadata.sigmaUsage()
-		usage, _ = sigma.AccountUsage(p.model, usage, sigma.WithRawUsage(*response.UsageMetadata))
-		p.usage = &usage
+		// Usage is cumulative, so only the last report is accounted, in finalize.
+		p.usage = response.UsageMetadata
 	}
 }
 
@@ -365,7 +364,7 @@ func (p *streamParser) finalize(ctx context.Context) sigma.AssistantMessage {
 		p.final.StopReason = sigma.StopReasonEndTurn
 	}
 	if p.usage != nil {
-		usage, cost := sigma.AccountUsage(p.model, *p.usage)
+		usage, cost := sigma.AccountUsage(p.model, p.usage.sigmaUsage(), sigma.WithRawUsage(*p.usage))
 		p.final.Usage = &usage
 		p.final.Cost = &cost
 	}

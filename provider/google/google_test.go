@@ -984,6 +984,38 @@ func TestLegacyGoogleToolSchemaFormatSanitizesJSONSchemaMeta(t *testing.T) {
 	}
 }
 
+func TestStreamingAccountsLastUsageReport(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeGoogleSSE(t, w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Hello"}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":1,"totalTokenCount":11}}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":" world"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15}}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]}}]}
+`)
+	}))
+	t.Cleanup(server.Close)
+
+	providerID := sigma.ProviderID("google-stream-usage-test")
+	model := googleTestModel(providerID)
+	client := googleTestClient(t, providerID, model, server.URL)
+
+	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
+	if err != nil {
+		t.Fatalf("Complete returned error: %v", err)
+	}
+	if final.Usage == nil || final.Cost == nil {
+		t.Fatalf("usage = %#v, cost = %#v, want both", final.Usage, final.Cost)
+	}
+	if got, want := final.Usage.OutputTokens, 5; got != want {
+		t.Fatalf("output tokens = %d, want %d", got, want)
+	}
+	if got, want := final.Usage.Raw["candidatesTokenCount"], float64(5); got != want {
+		t.Fatalf("raw candidates token count = %v, want %v", got, want)
+	}
+}
+
 func TestImagePayloadUsesGooglePartShapes(t *testing.T) {
 	t.Parallel()
 
