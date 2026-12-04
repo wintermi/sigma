@@ -126,7 +126,9 @@ func TestConversePayloadSynthesizesUnansweredToolCallsBeforeUserTurn(t *testing.
 		t.Fatalf("conversePayload returned error: %v", err)
 	}
 
-	if got, want := len(payload.Messages), 3; got != want {
+	// The synthetic tool result and the user text share one user turn, as
+	// Converse requires roles to alternate.
+	if got, want := len(payload.Messages), 2; got != want {
 		t.Fatalf("message count = %d, want %d", got, want)
 	}
 	if got, want := payload.Messages[0].Role, "assistant"; got != want {
@@ -145,8 +147,8 @@ func TestConversePayloadSynthesizesUnansweredToolCallsBeforeUserTurn(t *testing.
 	if got, want := toolResult.Content[0].Text, "No result provided"; got != want {
 		t.Fatalf("synthetic text = %q, want %q", got, want)
 	}
-	if got, want := payload.Messages[2].Role, "user"; got != want {
-		t.Fatalf("user message role = %q, want %q", got, want)
+	if got, want := payload.Messages[1].Content[1].Text, "Skip the lookup."; got != want {
+		t.Fatalf("user text = %q, want %q", got, want)
 	}
 }
 
@@ -186,16 +188,17 @@ func TestConversePayloadNormalizesProviderText(t *testing.T) {
 	if got, want := payload.Messages[0].Content[0].Text, "developerclean"; got != want {
 		t.Fatalf("developer text = %q, want %q", got, want)
 	}
-	if got, want := payload.Messages[1].Content[0].Text, "userclean"; got != want {
+	// The developer and user messages share one user turn.
+	if got, want := payload.Messages[0].Content[1].Text, "userclean"; got != want {
 		t.Fatalf("user text = %q, want %q", got, want)
 	}
-	if got, want := payload.Messages[2].Content[0].Text, "assistantclean"; got != want {
+	if got, want := payload.Messages[1].Content[0].Text, "assistantclean"; got != want {
 		t.Fatalf("assistant text = %q, want %q", got, want)
 	}
-	if got, want := payload.Messages[2].Content[1].Reasoning.Text, "thinkingclean"; got != want {
+	if got, want := payload.Messages[1].Content[1].Reasoning.Text, "thinkingclean"; got != want {
 		t.Fatalf("thinking text = %q, want %q", got, want)
 	}
-	if got, want := payload.Messages[3].Content[0].ToolResult.Content[0].Text, "toolclean"; got != want {
+	if got, want := payload.Messages[2].Content[0].ToolResult.Content[0].Text, "toolclean"; got != want {
 		t.Fatalf("tool text = %q, want %q", got, want)
 	}
 }
@@ -236,20 +239,25 @@ func TestConversePayloadReplacesBlankTextAndDropsBlankReplayBlocks(t *testing.T)
 		t.Fatalf("conversePayload returned error: %v", err)
 	}
 
-	if got, want := len(payload.Messages), 4; got != want {
+	// The all-blank assistant turn is dropped, and the two assistant turns
+	// around it share one turn.
+	if got, want := len(payload.Messages), 3; got != want {
 		t.Fatalf("messages = %d, want %d (all-blank assistant turn dropped)", got, want)
 	}
 	if got, want := payload.Messages[0].Content[0].Text, emptyTextPlaceholder; got != want {
 		t.Fatalf("blank user text = %q, want placeholder %q", got, want)
 	}
 	assistant := payload.Messages[1]
-	if got, want := len(assistant.Content), 1; got != want {
+	if got, want := len(assistant.Content), 2; got != want {
 		t.Fatalf("assistant blocks = %d, want %d (blank text dropped)", got, want)
 	}
 	if got, want := assistant.Content[0].Text, "kept"; got != want {
 		t.Fatalf("assistant text = %q, want %q", got, want)
 	}
-	toolResult := payload.Messages[3].Content[0].ToolResult
+	if assistant.Content[1].ToolUse == nil {
+		t.Fatalf("assistant blocks = %+v, want the text then the tool use", assistant.Content)
+	}
+	toolResult := payload.Messages[2].Content[0].ToolResult
 	if toolResult == nil {
 		t.Fatal("tool result block missing")
 	}

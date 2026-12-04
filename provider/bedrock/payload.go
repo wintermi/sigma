@@ -469,7 +469,7 @@ func converseMessages(model sigma.Model, req sigma.Request) ([]ConverseMessage, 
 			if err != nil {
 				return nil, err
 			}
-			messages = append(messages, converted)
+			messages = appendConverseMessage(messages, converted)
 			index = next - 1
 			continue
 		}
@@ -483,9 +483,21 @@ func converseMessages(model sigma.Model, req sigma.Request) ([]ConverseMessage, 
 		if message.Role == sigma.RoleAssistant && len(converted.Content) == 0 {
 			continue
 		}
-		messages = append(messages, converted)
+		messages = appendConverseMessage(messages, converted)
 	}
 	return messages, nil
+}
+
+// appendConverseMessage appends message, merging it into the last message when
+// both have the same role. Converse requires user and assistant turns to
+// alternate, and a dropped empty turn, or a user message after tool results,
+// would otherwise leave two turns of one role in a row.
+func appendConverseMessage(messages []ConverseMessage, message ConverseMessage) []ConverseMessage {
+	if last := len(messages) - 1; last >= 0 && messages[last].Role == message.Role {
+		messages[last].Content = append(messages[last].Content, message.Content...)
+		return messages
+	}
+	return append(messages, message)
 }
 
 func converseMessage(model sigma.Model, message sigma.Message) (ConverseMessage, error) {
