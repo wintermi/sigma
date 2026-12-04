@@ -491,35 +491,28 @@ func converseMessages(model sigma.Model, req sigma.Request) ([]ConverseMessage, 
 // appendConverseMessage appends message, merging it into the last message when
 // both have the same role. Converse requires user and assistant turns to
 // alternate, and a dropped empty turn, or a user message after tool results,
-// would otherwise leave two turns of one role in a row. A merged assistant
-// turn leads with its reasoning blocks, as Claude with thinking enabled
-// rejects an assistant turn that does not start with one.
+// would otherwise leave two turns of one role in a row.
 func appendConverseMessage(messages []ConverseMessage, message ConverseMessage) []ConverseMessage {
-	if last := len(messages) - 1; last >= 0 && messages[last].Role == message.Role {
-		messages[last].Content = append(messages[last].Content, message.Content...)
-		if message.Role == "assistant" {
-			messages[last].Content = reasoningFirst(messages[last].Content)
-		}
-		return messages
+	last := len(messages) - 1
+	if last < 0 || messages[last].Role != message.Role {
+		return append(messages, message)
 	}
-	return append(messages, message)
-}
-
-// reasoningFirst moves reasoning blocks ahead of the other blocks, keeping the
-// order within each group.
-func reasoningFirst(blocks []ConverseContentBlock) []ConverseContentBlock {
-	ordered := make([]ConverseContentBlock, 0, len(blocks))
-	for _, block := range blocks {
-		if block.Reasoning != nil {
-			ordered = append(ordered, block)
+	earlier := messages[last].Content
+	lead := 0
+	if message.Role == "assistant" && (len(earlier) == 0 || earlier[0].Reasoning == nil) {
+		for lead < len(message.Content) && message.Content[lead].Reasoning != nil {
+			lead++
 		}
 	}
-	for _, block := range blocks {
-		if block.Reasoning == nil {
-			ordered = append(ordered, block)
-		}
-	}
-	return ordered
+	// Claude with thinking enabled rejects an assistant turn that does not
+	// start with reasoning, so when only the later turn starts with it, its
+	// leading reasoning moves to the front. Everything else keeps its order.
+	merged := make([]ConverseContentBlock, 0, len(earlier)+len(message.Content))
+	merged = append(merged, message.Content[:lead]...)
+	merged = append(merged, earlier...)
+	merged = append(merged, message.Content[lead:]...)
+	messages[last].Content = merged
+	return messages
 }
 
 func converseMessage(model sigma.Model, message sigma.Message) (ConverseMessage, error) {

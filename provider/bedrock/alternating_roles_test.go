@@ -77,3 +77,29 @@ func TestConverseMergedAssistantTurnLeadsWithReasoning(t *testing.T) {
 		t.Fatalf("merged assistant turn = %+v, want reasoning, the kept text, then the tool use", assistant)
 	}
 }
+
+// A merged turn that already starts with reasoning keeps the order Claude
+// produced, so later reasoning stays with the tool use it preceded.
+func TestConverseMergedAssistantTurnKeepsLeadingReasoningOrder(t *testing.T) {
+	t.Parallel()
+
+	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	req := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("go"),
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.Thinking("first", "sig_1"), sigma.Text("partial")}},
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{
+			sigma.Thinking("second", "sig_2"),
+			sigma.ToolCallBlock("call_1", "lookup", map[string]any{}),
+		}},
+		sigma.ToolResult("call_1", "done"),
+	}}
+	payload, err := conversePayload(model, req, sigma.Options{}, Config{Region: "us-east-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assistant := payload.Messages[1].Content
+	if len(assistant) != 4 || assistant[0].Reasoning == nil || assistant[0].Reasoning.Text != "first" ||
+		assistant[1].Text != "partial" || assistant[2].Reasoning == nil || assistant[3].ToolUse == nil {
+		t.Fatalf("merged assistant turn = %+v, want the original order", assistant)
+	}
+}
