@@ -670,6 +670,8 @@ Applications commonly resolve routing from `GOOGLE_CLOUD_PROJECT` and
 should be supplied with `google.WithVertexTokenProvider`. Native Gemini text requests that use an API
 key without a project use Vertex express mode, which routes to
 `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}`.
+Gemini image requests use express mode the same way. Express mode serves only
+Gemini models, so Imagen and embedding requests still require a project.
 OAuth credentials still require a project and location.
 
 Rich auth resolutions can also supply missing routing, headers, and provider

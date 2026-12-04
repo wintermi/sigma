@@ -102,6 +102,7 @@ func (p *VertexImagesProvider) newRequest(ctx context.Context, model sigma.Image
 	if err != nil {
 		return nil, err
 	}
+	config.expressMode = credential.Type == sigma.CredentialTypeAPIKey
 	endpoint, err := p.endpoint(textModel, opts, config)
 	if err != nil {
 		return nil, err
@@ -137,6 +138,10 @@ func (p *VertexImagesProvider) endpoint(model sigma.Model, opts sigma.Options, c
 	options := providerOptions(opts, model.Provider)
 	if endpoint, ok := stringOption(options, providerOptionEndpoint); ok {
 		return endpoint, nil
+	}
+	// Express mode serves Gemini image models; Imagen needs a project.
+	if strings.TrimSpace(config.ProjectID) == "" && config.expressMode && config.ModelEndpoint == "" && !googleImagenModel(model.ID) {
+		return vertexExpressEndpoint(model, config, "generateContent")
 	}
 	if strings.TrimSpace(config.ProjectID) == "" {
 		return "", vertexInvalidOptions(model, "google vertex: project ID is required", nil)

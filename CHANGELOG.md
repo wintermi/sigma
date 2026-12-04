@@ -48,6 +48,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - OpenAI Chat Completions and Responses validate the reasoning level they send, which a typed `OpenAIOptions.ReasoningEffort` overrides. Only `ReasoningLevel` was checked, so an unsupported typed effort reached the provider and failed with a 400 instead of a local invalid-options error, and a supported typed effort was rejected when `ReasoningLevel` named an unsupported level.
 - Google and Vertex Gemini usage records `toolUsePromptTokenCount`, the prompt tokens added by tools such as Google Search grounding, as `Usage.ToolUseInputTokens`. They were counted only in `TotalTokens`.
 - Google and Vertex Gemini requests with tools return a local invalid-options error for a tool choice Gemini has no mode for, such as `required`. The choice was dropped, so the request ran in the default mode and the model could answer without calling a tool.
+- Vertex Gemini image requests that use an API key without a project route through Vertex express mode, as Vertex Gemini text requests do. They failed with a missing-project error. Express mode serves only Gemini models, so Vertex Imagen and embedding requests still require a project.
 
 ## [1.1.0] - 2026-11-29
 

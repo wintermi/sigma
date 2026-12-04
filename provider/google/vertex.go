@@ -374,7 +374,7 @@ func (p *VertexProvider) endpoint(model sigma.Model, opts sigma.Options, config 
 		return endpoint, nil
 	}
 	if strings.TrimSpace(config.ProjectID) == "" && config.expressMode && config.ModelEndpoint == "" {
-		return vertexExpressEndpoint(model, config)
+		return vertexExpressEndpoint(model, config, "streamGenerateContent?alt=sse")
 	}
 	if strings.TrimSpace(config.ProjectID) == "" {
 		return "", vertexInvalidOptions(model, "google vertex: project ID is required", nil)
@@ -395,9 +395,10 @@ func (p *VertexProvider) endpoint(model sigma.Model, opts sigma.Options, config 
 	return endpoint + separator + "alt=sse", nil
 }
 
-// vertexExpressEndpoint builds the Vertex express-mode route, which an API key
-// reaches without a project or location.
-func vertexExpressEndpoint(model sigma.Model, config vertexRequestConfig) (string, error) {
+// vertexExpressEndpoint builds the Vertex express-mode route for method, which
+// an API key reaches without a project or location. Express mode serves only
+// the Gemini generateContent methods.
+func vertexExpressEndpoint(model sigma.Model, config vertexRequestConfig, method string) (string, error) {
 	baseURL := strings.TrimRight(config.BaseURL, "/")
 	if baseURL == "" {
 		baseURL = "https://aiplatform.googleapis.com/" + config.APIVersion
@@ -415,7 +416,7 @@ func vertexExpressEndpoint(model sigma.Model, config vertexRequestConfig) (strin
 	default:
 		resource = "publishers/" + url.PathEscape(config.Publisher) + "/models/" + url.PathEscape(modelID)
 	}
-	return baseURL + "/" + resource + ":streamGenerateContent?alt=sse", nil
+	return baseURL + "/" + resource + ":" + method, nil
 }
 
 func vertexBaseURL(config vertexRequestConfig) (string, error) {
