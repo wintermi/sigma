@@ -24,6 +24,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - OpenAI Responses deferred requests (`SubmitDeferred`) are stored by default, as OpenAI requires for background requests. They were sent with `store: false`, the Responses default sigma uses, so OpenAI rejected every deferred request that did not set the `store` provider option. An explicit `store` option still decides.
 - OpenCode Go's request body limit, `Upstream request failed: … decoded body exceeds 50331648 bytes`, is classified as context overflow, so `IsContextOverflow` reports it and callers compact the conversation. It was classified as an invalid request, or, without an error type, as transient and retried, though only a smaller request can succeed.
 - Gateway errors reporting `upstream SSE stream failed`, such as an `upstream_error` relayed in a Responses `response.failed` event, are classified as transient and retryable. They were classified as unknown and not retried.
+- Google's 429 `RESOURCE_EXHAUSTED` errors are classified as rate limiting and retryable. Gemini's per-minute limit message says "You exceeded your current quota, please check your plan and billing details", so it was classified as a billing failure and not retried, and routing with `RoutePolicy.Fallback` gave up when no other candidate was left.
 
 ## [1.1.0] - 2026-11-29
 

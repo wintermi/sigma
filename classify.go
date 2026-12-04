@@ -247,7 +247,10 @@ func classForProviderCode(code string) (ErrorClass, bool) {
 	case "billing", "billing_error", "payment_required", "usage_not_included", "out_of_budget":
 		return ErrorClassBilling, true
 	// slow_down is OpenAI's 429 code when the request rate rises too fast (Codex).
-	case "rate_limit_error", "rate_limit_exceeded", "rate_limited", "too_many_requests", "throttlingexception", "slow_down":
+	// resource_exhausted is Google's 429 status for per-minute and per-day
+	// limits, whose message also says "check your plan and billing details".
+	case "rate_limit_error", "rate_limit_exceeded", "rate_limited", "too_many_requests", "throttlingexception", "slow_down",
+		"resource_exhausted":
 		return ErrorClassRateLimited, true
 	// malformed_response is Gemini's MALFORMED_RESPONSE finish reason, a
 	// generation the model did not complete that succeeds on a new attempt.
