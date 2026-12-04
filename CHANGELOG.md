@@ -47,6 +47,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - OpenAI Responses streams keep every part of a multi-part reasoning summary while streaming. Each part's `reasoning_summary_text.done` event replaced the thinking accumulated so far, so until the reasoning item completed, thinking snapshots, and the partial message of a stream that ended early, held only the latest part.
 - OpenAI Chat Completions and Responses validate the reasoning level they send, which a typed `OpenAIOptions.ReasoningEffort` overrides. Only `ReasoningLevel` was checked, so an unsupported typed effort reached the provider and failed with a 400 instead of a local invalid-options error, and a supported typed effort was rejected when `ReasoningLevel` named an unsupported level.
 - Google and Vertex Gemini usage records `toolUsePromptTokenCount`, the prompt tokens added by tools such as Google Search grounding, as `Usage.ToolUseInputTokens`. They were counted only in `TotalTokens`.
+- Google and Vertex Gemini requests with tools return a local invalid-options error for a tool choice Gemini has no mode for, such as `required`. The choice was dropped, so the request ran in the default mode and the model could answer without calling a tool.
 
 ## [1.1.0] - 2026-11-29
 

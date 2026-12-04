@@ -95,7 +95,9 @@ func generativePayload(model sigma.Model, req sigma.Request, opts sigma.Options)
 		payload["tools"] = tools
 		strictTools = strict
 	}
-	addGoogleProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, strictTools)
+	if err := addGoogleProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, strictTools); err != nil {
+		return nil, err
+	}
 	return payload, nil
 }
 
@@ -645,9 +647,13 @@ func addGenerationConfigProviderOptions(config map[string]any, provider sigma.Pr
 	copyOption(config, options, providerOptionTopKGo, "topK")
 }
 
-func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools, strictTools bool) {
+func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools, strictTools bool) error {
 	options := providerOptions(opts, provider)
-	if value, ok := googleToolConfig(options, opts, hasTools, strictTools); ok {
+	value, ok, err := googleToolConfig(options, opts, hasTools, strictTools)
+	if err != nil {
+		return err
+	}
+	if ok {
 		payload["toolConfig"] = value
 	}
 	if value, ok := options[providerOptionSafetySettings]; ok {
@@ -658,23 +664,24 @@ func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID,
 	for key, value := range extraBody(opts, provider) {
 		payload[key] = value
 	}
+	return nil
 }
 
-func googleToolConfig(options map[string]any, opts sigma.Options, hasTools, strictTools bool) (any, bool) {
+func googleToolConfig(options map[string]any, opts sigma.Options, hasTools, strictTools bool) (any, bool, error) {
 	if value, ok := options[providerOptionToolConfig]; ok {
-		return value, true
+		return value, true, nil
 	}
 	if value, ok := options[providerOptionToolConfigGo]; ok {
-		return value, true
+		return value, true, nil
 	}
 	if value, ok := options[providerOptionFunctionCallingConfig]; ok {
-		return map[string]any{"functionCallingConfig": value}, true
+		return map[string]any{"functionCallingConfig": value}, true, nil
 	}
 	if value, ok := options[providerOptionFunctionCallingConfigGo]; ok {
-		return map[string]any{"functionCallingConfig": value}, true
+		return map[string]any{"functionCallingConfig": value}, true, nil
 	}
 	if !hasTools {
-		return nil, false
+		return nil, false, nil
 	}
 	choice := string(opts.ToolChoice)
 	if opts.GoogleOptions != nil && opts.GoogleOptions.ToolChoice != "" {
@@ -683,21 +690,20 @@ func googleToolConfig(options map[string]any, opts sigma.Options, hasTools, stri
 	// Gemini validates calls with constrained decoding in the VALIDATED mode,
 	// which lets the model answer in text as AUTO does. NONE and ANY are
 	// kept, as they forbid or require a call.
-	if strictTools {
-		switch strings.ToLower(choice) {
-		case "none", "any":
-		default:
-			return map[string]any{"functionCallingConfig": map[string]any{"mode": "VALIDATED"}}, true
-		}
-	}
 	if choice == "" {
-		return nil, false
+		if strictTools {
+			return map[string]any{"functionCallingConfig": map[string]any{"mode": "VALIDATED"}}, true, nil
+		}
+		return nil, false, nil
 	}
 	mode, err := googleToolChoiceMode(choice)
 	if err != nil {
-		return nil, false
+		return nil, false, err
 	}
-	return map[string]any{"functionCallingConfig": map[string]any{"mode": mode}}, true
+	if strictTools && mode == "AUTO" {
+		mode = "VALIDATED"
+	}
+	return map[string]any{"functionCallingConfig": map[string]any{"mode": mode}}, true, nil
 }
 
 func googleToolChoiceMode(choice string) (string, error) {
