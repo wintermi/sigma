@@ -33,6 +33,15 @@ func TestClassifyErrorTreatsGoogleResourceExhaustedAsRateLimit(t *testing.T) {
 			retryable: true,
 		},
 		{
+			// A per-day quota does not clear for hours, so retrying is
+			// pointless.
+			name:      "gemini per-day quota",
+			api:       sigma.APIGoogleGenerativeAI,
+			body:      `{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaMetric":"generativelanguage.googleapis.com/generate_content_free_tier_requests","quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}`,
+			want:      sigma.ErrorClassQuota,
+			retryable: false,
+		},
+		{
 			name:      "openai insufficient quota",
 			api:       sigma.APIOpenAIResponses,
 			body:      `{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"You exceeded your current quota, please check your plan and billing details."}}`,

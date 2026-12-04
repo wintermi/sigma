@@ -174,6 +174,12 @@ func classifyProviderError(err error, providerErr *ProviderError) ErrorClass {
 		if class == ErrorClassContextOverflow && codeIsStatusOrEmpty(code) && status == http.StatusTooManyRequests {
 			return ErrorClassRateLimited
 		}
+		// Google sends per-day quotas, which do not clear for hours, under the
+		// same RESOURCE_EXHAUSTED status as per-minute limits; only the quota
+		// ID in the error details tells them apart.
+		if class == ErrorClassRateLimited && code == "resource_exhausted" && googleDailyQuota(providerErr.BodyPreview) {
+			return ErrorClassQuota
+		}
 		return class
 	}
 	if bodylessCerebrasOverflow(providerErr.Provider, providerErr.StatusCode, providerErr.ProviderCode, providerErr.ProviderMessage, providerErr.BodyPreview) {
@@ -191,6 +197,12 @@ func classifyProviderError(err error, providerErr *ProviderError) ErrorClass {
 		return ErrorClassProvider
 	}
 	return ErrorClassUnknown
+}
+
+// googleDailyQuota reports a Google quota violation whose quota ID names a
+// per-day limit, such as GenerateRequestsPerDayPerProjectPerModel-FreeTier.
+func googleDailyQuota(body string) bool {
+	return strings.Contains(strings.ToLower(body), "perday")
 }
 
 // effectiveErrorStatus returns the HTTP status, or, for errors relayed without
@@ -424,9 +436,13 @@ func diagnosticClass(diagnostic Diagnostic) ErrorClass {
 	))
 	status := effectiveErrorStatus(diagnostic.StatusCode, code)
 	if class, ok := classForCodeAndMessage(code, message); ok {
-		// Match ClassifyError: a 429 without a structured code is throttling.
+		// Match ClassifyError: a 429 without a structured code is throttling,
+		// and a Google per-day quota is a quota.
 		if class == ErrorClassContextOverflow && codeIsStatusOrEmpty(code) && status == http.StatusTooManyRequests {
 			return ErrorClassRateLimited
+		}
+		if class == ErrorClassRateLimited && code == "resource_exhausted" && googleDailyQuota(diagnostic.BodyPreview) {
+			return ErrorClassQuota
 		}
 		return class
 	}
