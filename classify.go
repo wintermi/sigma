@@ -248,7 +248,9 @@ func classForProviderCode(code string) (ErrorClass, bool) {
 	// slow_down is OpenAI's 429 code when the request rate rises too fast (Codex).
 	case "rate_limit_error", "rate_limit_exceeded", "rate_limited", "too_many_requests", "throttlingexception", "slow_down":
 		return ErrorClassRateLimited, true
-	case "server_error", "server_busy", "internal_error", "api_error", "overloaded_error", "service_unavailable", "serviceunavailableexception", "internalserverexception", "modelstreamerrorexception", "network_error", "websocket_connection_limit_reached", "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
+	// malformed_response is Gemini's MALFORMED_RESPONSE finish reason, a
+	// generation the model did not complete that succeeds on a new attempt.
+	case "server_error", "server_busy", "internal_error", "api_error", "malformed_response", "overloaded_error", "service_unavailable", "serviceunavailableexception", "internalserverexception", "modelstreamerrorexception", "network_error", "websocket_connection_limit_reached", "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
 		return ErrorClassTransient, true
 	case "invalid_request_error", "invalid_prompt", "validationexception":
 		return ErrorClassInvalidRequest, true
