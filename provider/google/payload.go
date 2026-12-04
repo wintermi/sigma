@@ -8,6 +8,7 @@ package google
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -96,6 +97,10 @@ func generativePayload(model sigma.Model, req sigma.Request, opts sigma.Options)
 		strictTools = strict
 	}
 	if err := addGoogleProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, strictTools); err != nil {
+		var sigmaErr *sigma.Error
+		if errors.As(err, &sigmaErr) {
+			sigmaErr.Provider, sigmaErr.Model = model.Provider, model.ID
+		}
 		return nil, err
 	}
 	return payload, nil
@@ -712,7 +717,9 @@ func googleToolChoiceMode(choice string) (string, error) {
 		return "AUTO", nil
 	case "none":
 		return "NONE", nil
-	case "any":
+	// required is the provider-neutral name for a forced call, which is
+	// Gemini's ANY mode.
+	case "any", "required":
 		return "ANY", nil
 	default:
 		return "", &sigma.Error{
