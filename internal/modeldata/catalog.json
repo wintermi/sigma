@@ -10312,7 +10312,7 @@
         "currency": "USD"
       },
       "contextWindow": 262144,
-      "maxOutputTokens": 66536,
+      "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
         "HF_TOKEN"

@@ -10822,7 +10822,7 @@ func builtinTextModels() []Model {
 			API:                  API("openai-completions"),
 			Name:                 "Qwen3-Coder-480B-A35B-Instruct",
 			ContextWindow:        262144,
-			MaxOutputTokens:      66536,
+			MaxOutputTokens:      65536,
 			SupportedInputs:      []ContentBlockType{ContentBlockType("text")},
 			SupportsTools:        true,
 			InputCostPerMillion:  2,

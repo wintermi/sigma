@@ -53,6 +53,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - The Ant Ling catalog adds Ling-3.0-flash, Ling-3.0-flash-VL, and Ling-3.2-flash, which the provider currently serves alongside Ling-3.1-flash. The VL and 3.2 models accept image input.
 - The Together catalog drops `openai/gpt-oss-120b`, which Together removes from serverless inference on December 9, 2026. Together recommends `zai-org/GLM-5.3-Flash` as the replacement.
 - Bedrock `amazon.nova-2-lite-v1:0` has a 1M-token context and a 65,535-token output limit, per the AWS model card. The row had 128,000 and 4,096, so request estimates understated the model's room and clamped output to 4,096 tokens.
+- Hugging Face `Qwen/Qwen3-Coder-480B-A35B-Instruct` has a 65,536-token output limit. The row had 66,536, a typo.
 
 ## [1.1.0] - 2026-11-29
 
