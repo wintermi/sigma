@@ -564,8 +564,8 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		thinkingFormat  AnthropicThinkingFormat
 		xhigh           string
 	}{
-		{id: "anthropic.claude-fable-5", contextWindow: 1000000, maxOutputTokens: 128000, inputCost: 10, outputCost: 50, cacheReadCost: 1, cacheWriteCost: 12.5, thinkingFormat: AnthropicThinkingAdaptive, xhigh: "xhigh"},
-		{id: "anthropic.claude-sonnet-5", contextWindow: 1000000, maxOutputTokens: 128000, inputCost: 2, outputCost: 10, cacheReadCost: 0.2, cacheWriteCost: 2.5, thinkingFormat: AnthropicThinkingBudget},
+		{id: "anthropic.claude-fable-5", contextWindow: 1000000, maxOutputTokens: 128000, inputCost: 11, outputCost: 55, cacheReadCost: 1.1, cacheWriteCost: 13.75, thinkingFormat: AnthropicThinkingAdaptive, xhigh: "xhigh"},
+		{id: "anthropic.claude-sonnet-5", contextWindow: 1000000, maxOutputTokens: 128000, inputCost: 2.2, outputCost: 11, cacheReadCost: 0.22, cacheWriteCost: 2.75, thinkingFormat: AnthropicThinkingBudget},
 	}
 	for _, tt := range directBedrockModels {
 		model, ok := registry.Model(ProviderAmazonBedrock, ModelID(tt.id))

@@ -15,21 +15,23 @@ func roundedCost(value float64) float64 {
 	return math.Round(value*1e6) / 1e6
 }
 
-// AWS prices geographic Claude inference profiles at 1.1x the global profile.
+// AWS prices in-region Claude requests at 1.1x the global profile: the
+// geographic inference profiles, and the bare model IDs, which run in the
+// request's region.
 func TestBedrockRegionalClaudeProfilesCarryRegionalPremium(t *testing.T) {
 	t.Parallel()
 	registry := NewRegistry()
 	if err := registerBuiltinTextModels(registry); err != nil {
 		t.Fatal(err)
 	}
-	checked := 0
+	checked, bare := 0, 0
 	for _, model := range registry.ListModels() {
 		id := string(model.ID)
-		geographic := false
+		regional := strings.HasPrefix(id, "anthropic.claude")
 		for _, prefix := range []string{"us.", "eu.", "jp.", "au.", "apac."} {
-			geographic = geographic || strings.HasPrefix(id, prefix)
+			regional = regional || strings.HasPrefix(id, prefix)
 		}
-		if model.Provider != ProviderAmazonBedrock || !strings.Contains(id, "anthropic.claude") || !geographic {
+		if model.Provider != ProviderAmazonBedrock || !strings.Contains(id, "anthropic.claude") || !regional {
 			continue
 		}
 		suffix := id[strings.Index(id, "anthropic.claude"):]
@@ -38,19 +40,39 @@ func TestBedrockRegionalClaudeProfilesCarryRegionalPremium(t *testing.T) {
 			continue
 		}
 		checked++
-		for _, pair := range [][2]float64{
+		if id == suffix {
+			bare++
+		}
+		pairs := [][2]float64{
 			{model.InputCostPerMillion, global.InputCostPerMillion},
 			{model.OutputCostPerMillion, global.OutputCostPerMillion},
 			{model.CacheReadInputCostPerMillion, global.CacheReadInputCostPerMillion},
 			{model.CacheWriteInputCostPerMillion, global.CacheWriteInputCostPerMillion},
-		} {
+		}
+		if len(model.CostTiers) != len(global.CostTiers) {
+			t.Errorf("%s has %d cost tiers, want the global profile's %d", id, len(model.CostTiers), len(global.CostTiers))
+			continue
+		}
+		for i, tier := range model.CostTiers {
+			globalTier := global.CostTiers[i]
+			if tier.InputTokensAbove != globalTier.InputTokensAbove {
+				t.Errorf("%s tier %d starts above %d tokens, want %d", id, i, tier.InputTokensAbove, globalTier.InputTokensAbove)
+			}
+			pairs = append(pairs,
+				[2]float64{tier.InputCostPerMillion, globalTier.InputCostPerMillion},
+				[2]float64{tier.OutputCostPerMillion, globalTier.OutputCostPerMillion},
+				[2]float64{tier.CacheReadInputCostPerMillion, globalTier.CacheReadInputCostPerMillion},
+				[2]float64{tier.CacheWriteInputCostPerMillion, globalTier.CacheWriteInputCostPerMillion},
+			)
+		}
+		for _, pair := range pairs {
 			if roundedCost(pair[0]) != roundedCost(pair[1]*1.1) {
 				t.Errorf("%s cost %v, want 1.1x global %v", id, pair[0], pair[1])
 			}
 		}
 	}
-	if checked == 0 {
-		t.Fatal("no regional Bedrock Claude profiles checked")
+	if checked == 0 || bare == 0 {
+		t.Fatalf("checked %d regional Bedrock Claude rows, %d of them bare IDs; want both", checked, bare)
 	}
 }
 

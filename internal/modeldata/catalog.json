@@ -565,10 +565,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 10,
-        "outputPerMillion": 50,
-        "cacheReadInputPerMillion": 1,
-        "cacheWriteInputPerMillion": 12.5,
+        "inputPerMillion": 11,
+        "outputPerMillion": 55,
+        "cacheReadInputPerMillion": 1.1,
+        "cacheWriteInputPerMillion": 13.75,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -605,10 +605,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 1,
-        "outputPerMillion": 5,
-        "cacheReadInputPerMillion": 0.1,
-        "cacheWriteInputPerMillion": 1.25,
+        "inputPerMillion": 1.1,
+        "outputPerMillion": 5.5,
+        "cacheReadInputPerMillion": 0.11,
+        "cacheWriteInputPerMillion": 1.375,
         "currency": "USD"
       },
       "contextWindow": 200000,
@@ -677,10 +677,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 5,
-        "outputPerMillion": 25,
-        "cacheReadInputPerMillion": 0.5,
-        "cacheWriteInputPerMillion": 6.25,
+        "inputPerMillion": 5.5,
+        "outputPerMillion": 27.5,
+        "cacheReadInputPerMillion": 0.55,
+        "cacheWriteInputPerMillion": 6.875,
         "currency": "USD"
       },
       "contextWindow": 200000,
@@ -756,10 +756,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 5,
-        "outputPerMillion": 25,
-        "cacheReadInputPerMillion": 0.5,
-        "cacheWriteInputPerMillion": 6.25,
+        "inputPerMillion": 5.5,
+        "outputPerMillion": 27.5,
+        "cacheReadInputPerMillion": 0.55,
+        "cacheWriteInputPerMillion": 6.875,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -799,10 +799,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 5,
-        "outputPerMillion": 25,
-        "cacheReadInputPerMillion": 0.5,
-        "cacheWriteInputPerMillion": 6.25,
+        "inputPerMillion": 5.5,
+        "outputPerMillion": 27.5,
+        "cacheReadInputPerMillion": 0.55,
+        "cacheWriteInputPerMillion": 6.875,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -842,10 +842,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 3,
-        "outputPerMillion": 15,
-        "cacheReadInputPerMillion": 0.3,
-        "cacheWriteInputPerMillion": 3.75,
+        "inputPerMillion": 3.3,
+        "outputPerMillion": 16.5,
+        "cacheReadInputPerMillion": 0.33,
+        "cacheWriteInputPerMillion": 4.125,
         "currency": "USD"
       },
       "contextWindow": 200000,
@@ -917,10 +917,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 2,
-        "outputPerMillion": 10,
-        "cacheReadInputPerMillion": 0.2,
-        "cacheWriteInputPerMillion": 2.5,
+        "inputPerMillion": 2.2,
+        "outputPerMillion": 11,
+        "cacheReadInputPerMillion": 0.22,
+        "cacheWriteInputPerMillion": 2.75,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -19404,10 +19404,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 2,
-        "outputPerMillion": 10,
-        "cacheReadInputPerMillion": 0.1,
-        "cacheWriteInputPerMillion": 2.5,
+        "inputPerMillion": 2.2,
+        "outputPerMillion": 11,
+        "cacheReadInputPerMillion": 0.11,
+        "cacheWriteInputPerMillion": 2.75,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -19604,10 +19604,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 4,
-        "outputPerMillion": 20,
-        "cacheReadInputPerMillion": 0.2,
-        "cacheWriteInputPerMillion": 5,
+        "inputPerMillion": 4.4,
+        "outputPerMillion": 22,
+        "cacheReadInputPerMillion": 0.22,
+        "cacheWriteInputPerMillion": 5.5,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -19844,10 +19844,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 10,
-        "outputPerMillion": 50,
-        "cacheReadInputPerMillion": 0.25,
-        "cacheWriteInputPerMillion": 12.5,
+        "inputPerMillion": 11,
+        "outputPerMillion": 55,
+        "cacheReadInputPerMillion": 0.275,
+        "cacheWriteInputPerMillion": 13.75,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -19964,10 +19964,10 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 8,
-        "outputPerMillion": 40,
-        "cacheReadInputPerMillion": 0.2,
-        "cacheWriteInputPerMillion": 10,
+        "inputPerMillion": 8.8,
+        "outputPerMillion": 44,
+        "cacheReadInputPerMillion": 0.22,
+        "cacheWriteInputPerMillion": 11,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -20084,17 +20084,17 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.1,
-        "outputPerMillion": 0.5,
-        "cacheReadInputPerMillion": 0.01,
-        "cacheWriteInputPerMillion": 0.125,
+        "inputPerMillion": 0.11,
+        "outputPerMillion": 0.55,
+        "cacheReadInputPerMillion": 0.011,
+        "cacheWriteInputPerMillion": 0.1375,
         "tiers": [
           {
             "inputTokensAbove": 100000,
-            "inputPerMillion": 0.5,
-            "outputPerMillion": 2.5,
-            "cacheReadInputPerMillion": 0.05,
-            "cacheWriteInputPerMillion": 0.625
+            "inputPerMillion": 0.55,
+            "outputPerMillion": 2.75,
+            "cacheReadInputPerMillion": 0.055,
+            "cacheWriteInputPerMillion": 0.6875
           }
         ],
         "currency": "USD"
