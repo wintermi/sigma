@@ -320,15 +320,17 @@ func effectiveConfig(base Config, model sigma.Model, opts sigma.Options) Config 
 	if config.Region == "" {
 		config.Region = os.Getenv("AWS_DEFAULT_REGION")
 	}
-	if config.Region == "" {
-		config.Region = profileRegion()
-	}
 	if config.Region == "" && config.Endpoint != "" {
 		// An explicit endpoint names its region.
 		config.Region = bedrockEndpointRegion(config.Endpoint)
 	}
 	if config.Region == "" && config.Endpoint == "" {
 		applyModelEndpointFallback(&config, model)
+	}
+	if config.Region == "" {
+		// The shared config file's region is a machine-wide default, so it
+		// gives way to the region an endpoint or regional profile ID names.
+		config.Region = profileRegion()
 	}
 	return config
 }

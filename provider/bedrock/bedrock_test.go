@@ -3176,6 +3176,19 @@ func TestEffectiveConfigUsesSharedProfileRegion(t *testing.T) {
 		}
 	}
 
+	// An endpoint or a regional inference profile ID names its own region,
+	// which the machine-wide profile region must not override.
+	t.Setenv("AWS_PROFILE", "")
+	endpointConfig := effectiveConfig(Config{Endpoint: "https://bedrock-runtime.eu-west-1.amazonaws.com"}, bedrockTestModel(sigma.ProviderAmazonBedrock), sigma.Options{})
+	if endpointConfig.Region != "eu-west-1" {
+		t.Fatalf("explicit endpoint region = %q, want eu-west-1", endpointConfig.Region)
+	}
+	regional := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	regional.ID = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
+	if got := effectiveConfig(Config{}, regional, sigma.Options{}).Region; got != "eu-central-1" {
+		t.Fatalf("regional inference profile region = %q, want eu-central-1", got)
+	}
+
 	t.Setenv("AWS_PROFILE", "dev")
 	t.Setenv("AWS_DEFAULT_REGION", "ap-southeast-2")
 	if got := effectiveConfig(Config{}, bedrockTestModel(sigma.ProviderAmazonBedrock), sigma.Options{}).Region; got != "ap-southeast-2" {
