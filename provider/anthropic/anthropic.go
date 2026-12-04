@@ -371,6 +371,11 @@ func (p *Provider) newRequest(ctx context.Context, model sigma.Model, req sigma.
 		}
 		httpReq.Header.Set(key, value)
 	}
+	// Catalog rows carry an anthropic-version header; an explicit version
+	// option outranks it.
+	if version, ok := explicitAnthropicVersion(model.Provider, opts); ok {
+		httpReq.Header.Set("Anthropic-Version", version)
+	}
 	for key, value := range opts.Headers {
 		httpReq.Header.Set(key, value)
 	}
@@ -592,14 +597,18 @@ func (p *Provider) httpClient(opts sigma.Options) *http.Client {
 }
 
 func anthropicVersion(provider sigma.ProviderID, opts sigma.Options) string {
-	options := providerOptions(opts, provider)
-	if version, ok := stringOption(options, providerOptionVersion); ok {
-		return version
-	}
-	if version, ok := stringOption(options, providerOptionVersionGo); ok {
+	if version, ok := explicitAnthropicVersion(provider, opts); ok {
 		return version
 	}
 	return defaultVersion
+}
+
+func explicitAnthropicVersion(provider sigma.ProviderID, opts sigma.Options) (string, bool) {
+	options := providerOptions(opts, provider)
+	if version, ok := stringOption(options, providerOptionVersion); ok {
+		return version, true
+	}
+	return stringOption(options, providerOptionVersionGo)
 }
 
 func anthropicBeta(model sigma.Model, opts sigma.Options, compat messagesCompat, hasTools bool) string {

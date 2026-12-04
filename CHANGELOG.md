@@ -43,6 +43,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Gemini 4 Argon and Gemini 4 Carbon on Google, Vertex, GitHub Copilot, and OpenCode, and Gemini 4 Argon on OpenCode Go, cost $4 input, $20 output, and $0.20 cached input per million tokens. The rows had half those rates, so cost estimates were half the billed amount.
 - Mistral `mistral-large-latest` matches `mistral-large-4`, which the alias now serves: 1,048,576-token context, low to high thinking, and $0.70 input, $2.10 output, and $0.07 cached input per million tokens. The row kept the previous model's 262,144-token context, no thinking, and $0.50 and $1.50 rates.
 - Bare Bedrock Claude model IDs, such as `anthropic.claude-opus-4-8` and `anthropic.claude-sonnet-5`, carry AWS's 10% in-region premium over the `global.` profile, as the geographic profiles and the Claude 4.6 bare IDs already did. Twelve rows had the global rate, so cost estimates for requests to those IDs were 10% low.
+- Anthropic Messages sends the `anthropic_version` provider option as the `anthropic-version` header for catalog models. The catalog's own `anthropic-version` header was applied after the option and replaced it. Request headers still take precedence.
 
 ## [1.1.0] - 2026-11-29
 
