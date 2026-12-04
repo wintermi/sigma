@@ -448,7 +448,9 @@ data: {"type":"done","reason":"toolUse","usage":{"input":12,"output":8,"cacheRea
 	if got, want := options["maxTokens"], float64(maxTokens); got != want {
 		t.Fatalf("max tokens = %v, want %v", got, want)
 	}
-	if got, want := options["reasoning"], "thorough"; got != want {
+	// The gateway maps the level with its own catalog, so the level is sent
+	// rather than the catalog's "thorough".
+	if got, want := options["reasoning"], "high"; got != want {
 		t.Fatalf("reasoning = %v, want %q", got, want)
 	}
 	if got, want := options["cacheRetention"], string(sigma.CacheRetentionLong); got != want {

@@ -631,14 +631,13 @@ func requestPayload(model sigma.Model, req sigma.Request, opts sigma.Options) (r
 		SessionID:      opts.SessionID,
 		ToolChoice:     string(opts.ToolChoice),
 	}
-	if opts.ReasoningLevel != "" {
-		if opts.ReasoningLevel == sigma.ThinkingLevelOff {
-			options.Reasoning = string(sigma.ThinkingLevelOff)
-		} else if value, ok := model.ProviderThinkingLevel(opts.ReasoningLevel); ok {
-			options.Reasoning = value
-		} else {
+	// The gateway takes the thinking level itself and maps it with its own
+	// catalog; thinking off is sent as no level.
+	if opts.ReasoningLevel != "" && opts.ReasoningLevel != sigma.ThinkingLevelOff {
+		if !model.SupportsThinkingLevel(opts.ReasoningLevel) {
 			return radiusPayload{}, unsupportedError(model, fmt.Sprintf("thinking level %q is not supported", opts.ReasoningLevel))
 		}
+		options.Reasoning = string(opts.ReasoningLevel)
 	}
 	if req.SystemPrompt != "" || len(tools) > 0 {
 		system := radiusMessage{Role: "system", Content: req.SystemPrompt, ToolsAdded: tools}
