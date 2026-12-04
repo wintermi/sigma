@@ -38,6 +38,16 @@ func TestClassifyErrorRetriesRelayedThrottlingAndGatewayFailures(t *testing.T) {
 			want: sigma.ErrorClassTransient,
 		},
 		{
+			name: "upstream sse stream failure code",
+			body: `{"error":{"code":"upstream_error","message":"upstream SSE stream failed"}}`,
+			want: sigma.ErrorClassTransient,
+		},
+		{
+			name: "upstream sse stream failure text",
+			body: `{"error":{"message":"upstream_error: upstream SSE stream failed"}}`,
+			want: sigma.ErrorClassTransient,
+		},
+		{
 			name: "gateway timeout",
 			body: `{"error":{"message":"Gateway Timeout"}}`,
 			want: sigma.ErrorClassTransient,

@@ -507,6 +507,8 @@ func messageIndicatesTransient(message string) bool {
 		strings.Contains(message, "upstream_stream_read_error") ||
 		strings.Contains(message, "unable to forward upstream") ||
 		strings.Contains(message, "upstream request failed") ||
+		// A gateway's upstream_error when the upstream response stream fails.
+		strings.Contains(message, "upstream sse stream failed") ||
 		strings.Contains(message, "provider finish_reason: error") ||
 		strings.Contains(message, "returned an empty response") ||
 		strings.Contains(message, "stopped before completing the response") ||
