@@ -3777,6 +3777,93 @@
       }
     },
     {
+      "id": "Ling-3.0-flash",
+      "name": "Ling 3.0 Flash",
+      "provider": "ant-ling",
+      "api": "openai-completions",
+      "baseURL": "https://api.ant-ling.com/v1",
+      "supportedInputs": [
+        "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.075,
+        "outputPerMillion": 0.224,
+        "cacheReadInputPerMillion": 0.015,
+        "currency": "USD"
+      },
+      "contextWindow": 262144,
+      "maxOutputTokens": 32768,
+      "headers": {},
+      "authEnvNames": [
+        "ANT_LING_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "providerMetadata": {
+        "modelFamily": "ant-ling"
+      },
+      "thinkingLevelMap": {
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "low",
+        "medium"
+      ],
+      "openAICompletionsCompat": {
+        "supportsStore": "unsupported",
+        "supportsDeveloperRole": "unsupported",
+        "supportsReasoningEffort": "unsupported",
+        "maxTokensField": "max_tokens",
+        "reasoningFormat": "deepseek"
+      }
+    },
+    {
+      "id": "Ling-3.0-flash-VL",
+      "name": "Ling 3.0 Flash VL",
+      "provider": "ant-ling",
+      "api": "openai-completions",
+      "baseURL": "https://api.ant-ling.com/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.075,
+        "outputPerMillion": 0.224,
+        "cacheReadInputPerMillion": 0.015,
+        "currency": "USD"
+      },
+      "contextWindow": 262144,
+      "maxOutputTokens": 32768,
+      "headers": {},
+      "authEnvNames": [
+        "ANT_LING_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "providerMetadata": {
+        "modelFamily": "ant-ling"
+      },
+      "thinkingLevelMap": {
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "low",
+        "medium"
+      ],
+      "openAICompletionsCompat": {
+        "supportsStore": "unsupported",
+        "supportsDeveloperRole": "unsupported",
+        "supportsReasoningEffort": "unsupported",
+        "maxTokensField": "max_tokens",
+        "reasoningFormat": "deepseek"
+      }
+    },
+    {
       "id": "Ling-3.1-flash",
       "name": "Ling 3.1 Flash",
       "provider": "ant-ling",
@@ -3784,6 +3871,50 @@
       "baseURL": "https://api.ant-ling.com/v1",
       "supportedInputs": [
         "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.3,
+        "outputPerMillion": 0.9,
+        "cacheReadInputPerMillion": 0.06,
+        "currency": "USD"
+      },
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "headers": {},
+      "authEnvNames": [
+        "ANT_LING_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "providerMetadata": {
+        "modelFamily": "ant-ling"
+      },
+      "thinkingLevelMap": {
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "low",
+        "medium"
+      ],
+      "openAICompletionsCompat": {
+        "supportsStore": "unsupported",
+        "supportsDeveloperRole": "unsupported",
+        "supportsReasoningEffort": "unsupported",
+        "maxTokensField": "max_tokens",
+        "reasoningFormat": "deepseek"
+      }
+    },
+    {
+      "id": "Ling-3.2-flash",
+      "name": "Ling 3.2 Flash",
+      "provider": "ant-ling",
+      "api": "openai-completions",
+      "baseURL": "https://api.ant-ling.com/v1",
+      "supportedInputs": [
+        "text",
+        "image"
       ],
       "supportsTools": true,
       "supportsThinking": true,

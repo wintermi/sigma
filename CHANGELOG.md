@@ -50,6 +50,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Google and Vertex Gemini requests with tools return a local invalid-options error for a tool choice Gemini has no mode for, such as `required`. The choice was dropped, so the request ran in the default mode and the model could answer without calling a tool.
 - Vertex Gemini image requests that use an API key without a project route through Vertex express mode, as Vertex Gemini text requests do. They failed with a missing-project error. Express mode serves only Gemini models, so Vertex Imagen and embedding requests still require a project.
 - The Qwen Token Plan catalogs, team and individual, international and China, add Qwen4 Max (`qwen4-max`), with text and image input, a 1M-token context, a 262,144-token output limit, and low, high, and xhigh reasoning effort.
+- The Ant Ling catalog adds Ling-3.0-flash, Ling-3.0-flash-VL, and Ling-3.2-flash, which the provider currently serves alongside Ling-3.1-flash. The VL and 3.2 models accept image input.
 
 ## [1.1.0] - 2026-11-29
 
