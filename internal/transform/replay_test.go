@@ -96,3 +96,42 @@ func TestPrepareReplayKeepsResultForToolCallIDReusedAfterFailedTurn(t *testing.T
 		})
 	}
 }
+
+// No provider accepts images in assistant input, so a generated image, such as
+// OpenAI Responses image generation output, is replayed as placeholder text on
+// every target, including the model that generated it and text-only models.
+func TestPrepareReplayReplacesGeneratedImages(t *testing.T) {
+	t.Parallel()
+
+	source := sigma.Model{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "gpt-image-source"}
+	turn := sigma.Message{
+		Role: sigma.RoleAssistant, Provider: source.Provider, API: source.API, Model: source.ID, StopReason: sigma.StopReasonEndTurn,
+		Content: []sigma.ContentBlock{sigma.Text("Here it is."), sigma.ImageBase64("image/png", "ZmluYWw=")},
+	}
+	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("draw a cat"), turn, sigma.UserText("thanks")}}
+	want := []sigma.ContentBlock{sigma.Text("Here it is."), sigma.Text(generatedImagePlaceholder)}
+
+	for _, target := range []sigma.Model{
+		source,
+		{Provider: sigma.ProviderAnthropic, API: sigma.APIAnthropicMessages, ID: "claude", SupportedInputs: []sigma.ContentBlockType{sigma.ContentBlockText, sigma.ContentBlockImage}},
+		{Provider: sigma.ProviderMistral, API: sigma.APIMistralConversations, ID: "text-only"},
+	} {
+		prepared := PrepareReplay(target, req)
+		if got := prepared.Messages[1].Content; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s replayed content = %#v, want %#v", target.ID, got, want)
+		}
+		if _, err := Transform(Input{TargetModel: target, Request: req}); err != nil {
+			t.Fatalf("%s Transform error = %v", target.ID, err)
+		}
+	}
+	if req.Messages[1].Content[1].Type != sigma.ContentBlockImage {
+		t.Fatal("PrepareReplay changed the caller's history")
+	}
+
+	failed := turn
+	failed.StopReason = sigma.StopReasonError
+	prepared := PrepareReplay(source, sigma.Request{Messages: []sigma.Message{failed}})
+	if got := prepared.Messages[0].Content; !reflect.DeepEqual(got, []sigma.ContentBlock{sigma.Text("Here it is.")}) {
+		t.Fatalf("failed turn content = %#v, want only its text", got)
+	}
+}

@@ -14,7 +14,8 @@ import (
 
 // PrepareReplay removes incomplete tool exchanges before normalization or tool
 // planning. Visible text from interrupted turns remains useful conversation
-// context. The original history is never changed.
+// context. Images a model generated are replaced with placeholder text. The
+// original history is never changed.
 func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 	// discarded holds the tool calls dropped from the latest assistant turn.
 	// Only the tool results that follow that turn answer them: a later turn
@@ -53,6 +54,10 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 				}
 				continue
 			}
+			if block.Type == sigma.ContentBlockImage {
+				content = append(content, sigma.Text(generatedImagePlaceholder))
+				continue
+			}
 			if _, hosted := block.ProviderMetadata["anthropic_hosted_replay"]; hosted && !compatible {
 				block = block.Clone()
 				delete(block.ProviderMetadata, "anthropic_hosted_replay")
@@ -73,9 +78,15 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 }
 
 // replayKeepsContent reports whether a turn that did not fail replays all of
-// its content unchanged: nothing is dropped or stripped unless it is a hosted
-// tool call or carries a hosted-replay envelope for another target.
+// its content unchanged: nothing is replaced unless it is a generated image,
+// and nothing is dropped or stripped unless it is a hosted tool call or
+// carries a hosted-replay envelope for another target.
 func replayKeepsContent(content []sigma.ContentBlock, compatible bool) bool {
+	for _, block := range content {
+		if block.Type == sigma.ContentBlockImage {
+			return false
+		}
+	}
 	if compatible {
 		return true
 	}

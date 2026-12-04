@@ -10,6 +10,9 @@ import "github.com/wintermi/sigma"
 const (
 	nonVisionUserImagePlaceholder = "(image omitted: model does not support images)"
 	nonVisionToolImagePlaceholder = "(tool image omitted: model does not support images)"
+	// generatedImagePlaceholder replaces an image a model generated when the
+	// turn is replayed: no provider accepts images in assistant input.
+	generatedImagePlaceholder = "(generated image omitted)"
 )
 
 // ReplaceUnsupportedImages replaces each run of image blocks in user,

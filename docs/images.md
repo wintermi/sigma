@@ -179,7 +179,10 @@ The adapter supports generation through `ImageRequest.Prompt`, edits through
 `ImageRequest.Inputs`, edit masks through `ImageRequest.Mask`, explicit
 `dall-e-2` variations through `ImageOperationVariation`, and streaming partial
 images through `Client.StreamImages`. OpenAI Responses image-generation tool
-output is represented as assistant image content in text streams.
+output is represented as assistant image content in text streams. Such turns
+persist with `MarshalRequest`, and when the conversation continues, on any
+model, each generated image is replayed as the text `(generated image
+omitted)`, because no provider accepts images in assistant input.
 
 ## Examples
 

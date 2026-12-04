@@ -171,7 +171,9 @@ func roleAllowsContentBlock(role Role, blockType ContentBlockType) bool {
 	case RoleDeveloper:
 		return blockType == ContentBlockText
 	case RoleAssistant:
-		return blockType == ContentBlockText || blockType == ContentBlockThinking || blockType == ContentBlockToolCall
+		// Images are model output, such as OpenAI Responses image generation.
+		return blockType == ContentBlockText || blockType == ContentBlockThinking || blockType == ContentBlockToolCall ||
+			blockType == ContentBlockImage
 	case RoleTool:
 		return blockType == ContentBlockText || blockType == ContentBlockImage || blockType == ContentBlockDocument
 	default:

@@ -74,6 +74,31 @@ func TestRequestPersistenceRoundTripCoversReplayContent(t *testing.T) {
 	}
 }
 
+// OpenAI Responses image generation streams the image into the assistant turn,
+// so a conversation holding that turn must persist and restore.
+func TestRequestPersistenceRoundTripsGeneratedImages(t *testing.T) {
+	t.Parallel()
+
+	req := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("draw a cat"),
+		{
+			Role: sigma.RoleAssistant, Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, Model: "gpt-test",
+			Content: []sigma.ContentBlock{sigma.Text("Here it is."), sigma.ImageBase64("image/png", "ZmluYWw=")},
+		},
+	}}
+	data, err := sigma.MarshalRequest(req)
+	if err != nil {
+		t.Fatalf("MarshalRequest returned error: %v", err)
+	}
+	restored, err := sigma.UnmarshalRequest(data)
+	if err != nil {
+		t.Fatalf("UnmarshalRequest returned error: %v", err)
+	}
+	if !reflect.DeepEqual(restored.Messages[1].Content, req.Messages[1].Content) {
+		t.Fatalf("restored content = %#v, want %#v", restored.Messages[1].Content, req.Messages[1].Content)
+	}
+}
+
 func TestValidateRequestAcceptsUsageOnAssistantAndToolMessages(t *testing.T) {
 	t.Parallel()
 
