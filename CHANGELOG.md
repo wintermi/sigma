@@ -44,6 +44,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Mistral `mistral-large-latest` matches `mistral-large-4`, which the alias now serves: 1,048,576-token context, low to high thinking, and $0.70 input, $2.10 output, and $0.07 cached input per million tokens. The row kept the previous model's 262,144-token context, no thinking, and $0.50 and $1.50 rates.
 - Bare Bedrock Claude model IDs, such as `anthropic.claude-opus-4-8` and `anthropic.claude-sonnet-5`, carry AWS's 10% in-region premium over the `global.` profile, as the geographic profiles and the Claude 4.6 bare IDs already did. Twelve rows had the global rate, so cost estimates for requests to those IDs were 10% low.
 - Anthropic Messages sends the `anthropic_version` provider option as the `anthropic-version` header for catalog models. The catalog's own `anthropic-version` header was applied after the option and replaced it. Request headers still take precedence.
+- OpenAI Responses streams keep every part of a multi-part reasoning summary while streaming. Each part's `reasoning_summary_text.done` event replaced the thinking accumulated so far, so until the reasoning item completed, thinking snapshots, and the partial message of a stream that ended early, held only the latest part.
 
 ## [1.1.0] - 2026-11-29
 

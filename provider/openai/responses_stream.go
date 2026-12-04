@@ -207,6 +207,9 @@ func (s *responsesTextState) assemble() string {
 type responsesThinkingState struct {
 	streamblocks.Thinking
 	itemID string
+	// partStreamed reports that the current summary part arrived as deltas,
+	// so its done event repeats text already held.
+	partStreamed bool
 }
 
 type responsesImageState struct {
@@ -387,6 +390,7 @@ func (p *responsesStreamParser) handleEventData(ctx context.Context, eventName s
 		if err := p.emitStart(ctx); err != nil {
 			return false, err
 		}
+		p.thinkingState(parsed.OutputIndex).partStreamed = true
 		return false, p.emitThinking(ctx, parsed.OutputIndex, parsed.ItemID, parsed.Delta)
 	case "response.reasoning_text.delta":
 		if err := p.emitStart(ctx); err != nil {
@@ -398,7 +402,11 @@ func (p *responsesStreamParser) handleEventData(ctx context.Context, eventName s
 		return false, nil
 	case "response.reasoning_summary_part.done":
 		state := p.thinking[parsed.OutputIndex]
-		if state == nil || !state.Started || state.String() == "" {
+		if state == nil {
+			return false, nil
+		}
+		state.partStreamed = false
+		if !state.Started || state.String() == "" {
 			return false, nil
 		}
 		return false, p.emitThinking(ctx, parsed.OutputIndex, parsed.ItemID, "\n\n")
@@ -955,11 +963,13 @@ func (p *responsesStreamParser) finishText(outputIndex int, contentIndex int, it
 	state.assemble()
 }
 
+// finishThinking takes the text of one summary part. It holds only that part,
+// so it is appended, and only when the part did not stream as deltas.
 func (p *responsesStreamParser) finishThinking(outputIndex int, itemID string, text string) {
 	state := p.thinkingState(outputIndex)
 	state.itemID = firstNonEmpty(state.itemID, itemID)
-	if text != "" {
-		state.Set(providerText(text))
+	if text != "" && !state.partStreamed {
+		state.Append(providerText(text))
 	}
 }
 
