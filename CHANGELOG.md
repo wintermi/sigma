@@ -58,6 +58,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - xAI `grok-4.5` cached input costs $0.30 per million tokens below 200K prompt tokens. The row had $0.50, so cached-input cost estimates were too high.
 - Cloudflare Workers AI `@cf/mistralai/mistral-small-3.1-24b-instruct` accepts image input, which Cloudflare documents for the model. The row listed text only, so images were replaced with placeholder text before reaching the model.
 - Vercel AI Gateway `zai/glm-5.1` accepts text only, as Z.ai documents GLM-5.1. The row listed image input, so images were sent to the model instead of being replaced with placeholder text.
+- Groq gpt-oss rows carry the rates on Groq's model pages: $0.33 input, $0.71 output, and $0.17 cached input per million tokens for `openai/gpt-oss-120b`, and $0.17, $0.36, and $0.09 for `openai/gpt-oss-20b` and `openai/gpt-oss-safeguard-20b`. The rows had lower rates, so cost estimates were low.
 
 ## [1.1.0] - 2026-11-29
 
