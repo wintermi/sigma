@@ -1844,7 +1844,7 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 		t.Fatalf("Grok 4.5 capabilities were not generated: %+v", grok45)
 	}
 	if grok45.ContextWindow != 500000 || grok45.MaxOutputTokens != 500000 ||
-		grok45.InputCostPerMillion != 2 || grok45.OutputCostPerMillion != 6 || grok45.CacheReadInputCostPerMillion != 0.5 {
+		grok45.InputCostPerMillion != 2 || grok45.OutputCostPerMillion != 6 || grok45.CacheReadInputCostPerMillion != 0.3 {
 		t.Fatalf("Grok 4.5 limits or costs = %+v", grok45)
 	}
 	if grok45.OpenAICompletionsCompat != nil ||

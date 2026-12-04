@@ -19725,7 +19725,7 @@ func builtinTextModels() []Model {
 			UnsupportedThinkingLevels:    []ThinkingLevel{ThinkingLevel("off")},
 			InputCostPerMillion:          2,
 			OutputCostPerMillion:         6,
-			CacheReadInputCostPerMillion: 0.5,
+			CacheReadInputCostPerMillion: 0.3,
 			CostTiers: []ModelCostTier{
 				{
 					InputTokensAbove:             200000,

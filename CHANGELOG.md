@@ -55,6 +55,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Bedrock `amazon.nova-2-lite-v1:0` has a 1M-token context and a 65,535-token output limit, per the AWS model card. The row had 128,000 and 4,096, so request estimates understated the model's room and clamped output to 4,096 tokens.
 - Hugging Face `Qwen/Qwen3-Coder-480B-A35B-Instruct` has a 65,536-token output limit. The row had 66,536, a typo.
 - Together `Qwen/Qwen3.6-Plus` and `Qwen/Qwen3.7-Max` have 65,536- and 131,072-token output limits. Both rows had 500,000, more than either model can produce.
+- xAI `grok-4.5` cached input costs $0.30 per million tokens below 200K prompt tokens. The row had $0.50, so cached-input cost estimates were too high.
 
 ## [1.1.0] - 2026-11-29
 
