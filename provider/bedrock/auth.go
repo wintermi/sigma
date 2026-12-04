@@ -440,11 +440,46 @@ func profileRegion() string {
 	if profile == "" {
 		profile = "default"
 	}
-	files := awsCredentialFiles()
-	if len(files) == 0 {
+	file := awsConfigFile()
+	if file == "" {
 		return ""
 	}
-	return readAWSProfile(files[len(files)-1], profile)["region"]
+	info, err := os.Stat(file)
+	if err != nil {
+		return ""
+	}
+	// Region lookup runs on every request, so parse the file again only when
+	// the profile or the file changes, as the credential cache does.
+	key := fmt.Sprintf("%s\n%s %d %d", profile, file, info.ModTime().UnixNano(), info.Size())
+	sharedProfileRegion.mu.Lock()
+	defer sharedProfileRegion.mu.Unlock()
+	if !sharedProfileRegion.valid || sharedProfileRegion.key != key {
+		sharedProfileRegion.key = key
+		sharedProfileRegion.region = readAWSProfile(file, profile)["region"]
+		sharedProfileRegion.valid = true
+	}
+	return sharedProfileRegion.region
+}
+
+// sharedProfileRegion caches the region read from the shared config file.
+var sharedProfileRegion struct {
+	mu     sync.Mutex
+	key    string
+	region string
+	valid  bool
+}
+
+// awsConfigFile returns the shared config file, which alone carries profile
+// regions: AWS_CONFIG_FILE, or ~/.aws/config when the home directory is known.
+func awsConfigFile() string {
+	if file := os.Getenv("AWS_CONFIG_FILE"); file != "" {
+		return file
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".aws", "config")
 }
 
 func awsCredentialFiles() []string {
