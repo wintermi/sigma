@@ -218,8 +218,8 @@
         "outputPerMillion": 2.75,
         "currency": "USD"
       },
-      "contextWindow": 128000,
-      "maxOutputTokens": 4096,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65535,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
