@@ -192,27 +192,23 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 	return final, nil
 }
 
-// cleanStopNativeReasons are upstream finish reasons OpenRouter reports as a
-// clean stop. OpenRouter does not publish the list; it is an allowlist so a
-// missing clean reason costs a retry of an empty turn, while a missing failure
-// reason would end the turn silently. Gemini's OTHER and DeepSeek's
-// insufficient_system_resource are failures and stay out.
-var cleanStopNativeReasons = map[string]struct{}{
-	"stop": {}, "end_turn": {}, "stop_sequence": {}, "eos": {}, "complete": {},
-	"completed": {}, "pause_turn": {}, "compaction": {}, "end_of_stream": {},
+// failedStopNativeReasons are upstream failures OpenRouter reports as
+// finish_reason "stop". Any other native reason is taken as a clean stop, as
+// OpenRouter does not publish its clean reasons and a provider-specific one
+// would otherwise turn a legitimately empty turn into a retried error.
+var failedStopNativeReasons = map[string]struct{}{
+	"malformed_response": {}, "other": {}, "insufficient_system_resource": {},
 }
 
 // emptyStopWithFailedNativeReason reports an end-turn stop with no visible
-// output whose native finish reason is not a clean stop. OpenRouter reports
-// upstream failures it has no case for, such as Gemini's MALFORMED_RESPONSE
-// after streamed reasoning, as finish_reason "stop"; a legitimately empty
-// turn, such as Claude's empty end_turn after a tool result, has a clean
-// native reason.
+// output whose native finish reason is a known upstream failure, such as
+// Gemini's MALFORMED_RESPONSE after streamed reasoning. A legitimately empty
+// turn, such as Claude's empty end_turn after a tool result, stays a stop.
 func emptyStopWithFailedNativeReason(final sigma.AssistantMessage, nativeReason string) bool {
-	if nativeReason == "" || final.StopReason != sigma.StopReasonEndTurn {
+	if final.StopReason != sigma.StopReasonEndTurn {
 		return false
 	}
-	if _, clean := cleanStopNativeReasons[strings.ToLower(nativeReason)]; clean {
+	if _, failed := failedStopNativeReasons[strings.ToLower(nativeReason)]; !failed {
 		return false
 	}
 	for _, block := range final.Content {

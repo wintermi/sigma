@@ -71,6 +71,17 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 			frames: []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"STOP"}]}`},
 		},
 		{
+			name:    "reasoning only with insufficient resources",
+			frames:  []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"insufficient_system_resource"}]}`},
+			wantErr: true,
+		},
+		{
+			// Before the fix any native reason missing from a list of clean
+			// stops turned an empty turn into a retried error.
+			name:   "empty turn with an unlisted native reason",
+			frames: []string{`{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"end_of_turn"}]}`},
+		},
+		{
 			name:   "text with a failed native reason",
 			frames: []string{`{"choices":[{"delta":{"content":"Done."}}]}`, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"MALFORMED_RESPONSE"}]}`},
 		},
