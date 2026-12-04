@@ -193,17 +193,21 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 }
 
 // failedStopNativeReasons are upstream failures OpenRouter reports as
-// finish_reason "stop": Gemini's non-image failure finish reasons,
-// Anthropic's refusal, DeepSeek's insufficient_system_resource, and a generic
-// error. Any other native reason is taken as a clean stop, as OpenRouter does
-// not publish its clean reasons and a provider-specific one would otherwise
-// turn a legitimately empty turn into a retried error.
+// finish_reason "stop": Gemini's failure finish reasons, Anthropic's refusal
+// and context-window stop, Bedrock's guardrail intervention, DeepSeek's
+// insufficient_system_resource, and generic filter, length, and error
+// reasons. Any other native reason is taken as a clean stop, as OpenRouter
+// does not publish its clean reasons and a provider-specific one would
+// otherwise turn a legitimately empty turn into a retried error.
 var failedStopNativeReasons = map[string]struct{}{
 	"malformed_response": {}, "malformed_function_call": {}, "unexpected_tool_call": {},
 	"too_many_tool_calls": {}, "missing_thought_signature": {}, "other": {},
-	"safety": {}, "recitation": {}, "language": {}, "blocklist": {},
-	"prohibited_content": {}, "spii": {}, "refusal": {}, "error": {},
-	"insufficient_system_resource": {},
+	"finish_reason_unspecified": {}, "safety": {}, "recitation": {}, "language": {},
+	"blocklist": {}, "prohibited_content": {}, "spii": {}, "image_safety": {},
+	"image_prohibited_content": {}, "image_recitation": {}, "image_other": {},
+	"no_image": {}, "refusal": {}, "model_context_window_exceeded": {},
+	"guardrail_intervened": {}, "content_filter": {}, "max_tokens": {},
+	"length": {}, "error": {}, "insufficient_system_resource": {},
 }
 
 // emptyStopWithFailedNativeReason reports an end-turn stop with no visible

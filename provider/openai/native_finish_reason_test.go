@@ -76,6 +76,11 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "empty turn after a guardrail intervention",
+			frames:  []string{`{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"guardrail_intervened"}]}`},
+			wantErr: true,
+		},
+		{
 			name:    "reasoning only with insufficient resources",
 			frames:  []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"insufficient_system_resource"}]}`},
 			wantErr: true,
