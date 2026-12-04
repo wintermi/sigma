@@ -84,7 +84,7 @@ func markdownFiles(t *testing.T) []string {
 	t.Helper()
 
 	var files []string
-	for _, root := range []string{"README.md", "CHANGELOG.md", "RELEASING.md", "docs", "examples", "tools/modeldata", "testdata/golden"} {
+	for _, root := range []string{"README.md", "CHANGELOG.md", "RELEASING.md", "TODO.md", "docs", "examples", "cmd", "internal/evals", "tools/modeldata", "testdata/golden"} {
 		info, err := os.Stat(root)
 		if err != nil {
 			t.Fatal(err)
