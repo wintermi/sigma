@@ -29,3 +29,18 @@ func TestClassifyErrorTreatsInvalidAPIKeyWordingAsAuth(t *testing.T) {
 		})
 	}
 }
+
+// OpenRouter reports exhausted credits as 402 Payment Required, with wording
+// that names no billing term.
+func TestClassifyErrorTreatsPaymentRequiredAsBilling(t *testing.T) {
+	t.Parallel()
+
+	body := `{"error":{"message":"This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 100.","code":402}}`
+	for _, status := range []int{402, 0} {
+		err := sigma.NewProviderError(sigma.ProviderOpenRouter, sigma.APIOpenAICompletions, "model", status, "", 0, []byte(body), sigma.ErrProviderResponse)
+		classification := sigma.ClassifyError(err)
+		if classification.Class != sigma.ErrorClassBilling || classification.RetryHint.Retryable {
+			t.Fatalf("status %d: class = %q retryable %v, want billing and not retryable", status, classification.Class, classification.RetryHint.Retryable)
+		}
+	}
+}

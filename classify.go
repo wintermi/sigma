@@ -276,6 +276,8 @@ func classForStatus(status int) (ErrorClass, bool) {
 		return "", false
 	case status == http.StatusUnauthorized:
 		return ErrorClassAuth, true
+	case status == http.StatusPaymentRequired:
+		return ErrorClassBilling, true
 	case status == http.StatusRequestEntityTooLarge:
 		return ErrorClassContextOverflow, true
 	case status == http.StatusTooManyRequests:
