@@ -40,6 +40,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - OpenRouter image generation returns a provider error alongside the result, with the `error` stop reason, when a response has no image and no content filter or token limit explains it, as when the model answers `stop` with only a refusal in text. It returned a nil error.
 - Gemini 3 and later models on Google and Vertex honor strict tool metadata: a strict tool is sent with the derived strict schema, and the request uses the `VALIDATED` function calling mode, so Gemini validates the calls. Strict metadata was ignored, so the tool was sent with its original schema and calls were not validated. A boolean `supportsStrictTools` in the model's `ProviderMetadata` overrides the version check.
 - OpenRouter flags an empty `stop` as a failed turn only when its `native_finish_reason` is a known upstream failure: `MALFORMED_RESPONSE`, `OTHER` or `insufficient_system_resource`. Any native reason missing from a list of clean stops was flagged, so a legitimately empty turn with a provider-specific clean reason failed with a retried "Provider returned an empty response" error.
+- Gemini 4 Argon and Gemini 4 Carbon on Google, Vertex, GitHub Copilot, and OpenCode, and Gemini 4 Argon on OpenCode Go, cost $4 input, $20 output, and $0.20 cached input per million tokens. The rows had half those rates, so cost estimates were half the billed amount.
 
 ## [1.1.0] - 2026-11-29
 
