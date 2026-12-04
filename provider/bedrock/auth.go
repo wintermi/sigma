@@ -194,6 +194,17 @@ func defaultChainCredential(ctx context.Context, model sigma.Model, opts sigma.O
 		defaultChainCredentialCache.put(fingerprint, credentials, now)
 		return credentials, nil
 	}
+	// An explicit profile that gets its credentials from SSO, a credential
+	// process, or an assumed role names an identity sigma cannot resolve. The
+	// container, web identity, and instance sources would sign as another
+	// identity, so stop here.
+	if profile := os.Getenv("AWS_PROFILE"); profile != "" {
+		if key, ok := unresolvableProfileSetting(awsCredentialFiles(), profile); ok {
+			return CredentialInfo{}, credentialError("bedrock converse stream: unsupported AWS profile credentials", sigma.ErrCredentialUnavailable, bedrockConfig, []string{
+				"profile:" + profile + ":" + key + " (unsupported)",
+			})
+		}
+	}
 	client := safehttp.Client(bedrockHTTPClient(opts))
 	metadataClient := safehttp.Client(metadataHTTPClient(opts))
 	// A configured ECS or web-identity source is committed to once its
@@ -356,6 +367,33 @@ func profileAWSCredentialsFromFiles(files []string, profile string) (CredentialI
 		}, true
 	}
 	return CredentialInfo{}, false
+}
+
+// unresolvableProfileSettings name profile credential sources that sigma does
+// not resolve: SSO, a credential process, and assumed roles.
+var unresolvableProfileSettings = []string{
+	"sso_session",
+	"sso_start_url",
+	"sso_account_id",
+	"credential_process",
+	"role_arn",
+	"source_profile",
+	"credential_source",
+	"web_identity_token_file",
+}
+
+// unresolvableProfileSetting returns the first setting in profile that names
+// a credential source sigma does not resolve.
+func unresolvableProfileSetting(files []string, profile string) (string, bool) {
+	for _, file := range files {
+		values := readAWSProfile(file, profile)
+		for _, key := range unresolvableProfileSettings {
+			if values[key] != "" {
+				return key, true
+			}
+		}
+	}
+	return "", false
 }
 
 func awsCredentialFiles() []string {

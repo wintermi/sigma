@@ -734,9 +734,14 @@ addresses.
 
 Shared profile lookup uses `AWS_PROFILE` (or `default`). When `AWS_PROFILE` is
 set explicitly, the static AWS environment credentials are not used: a profile
-with static keys supplies them, and a profile without them, such as an SSO or
-`credential_process` profile, continues to the container, web identity, and
-instance sources rather than signing with the ambient keys.
+with static keys supplies them. A profile that gets its credentials from SSO, a
+`credential_process`, or an assumed role (`role_arn`, `source_profile`,
+`credential_source`, or `web_identity_token_file`) reports unavailable
+credentials naming that setting, because sigma does not resolve those sources
+and any other source would sign as a different identity; use an auth resolver
+or request static credentials for such profiles. A profile that names no
+credential source continues to the container, web identity, and instance
+sources, as in the AWS SDKs.
 `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` each replace their respective
 home-directory default; the effective credentials file is checked before the
 effective config file. Missing files or profiles continue to remaining sources,
