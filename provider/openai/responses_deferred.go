@@ -30,7 +30,9 @@ const (
 
 var _ sigma.DeferredTextProvider = (*ResponsesProvider)(nil)
 
-// SubmitDeferred starts a direct OpenAI Responses background request.
+// SubmitDeferred starts a direct OpenAI Responses background request. The
+// response is stored, as OpenAI requires for background requests, unless the
+// store provider option says otherwise.
 func (p *ResponsesProvider) SubmitDeferred(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (_ sigma.DeferredResponse, resultErr error) {
 	defer func() { resultErr = redact.Error(resultErr) }()
 	if err := validateDirectOpenAIDeferredModel(model); err != nil {
@@ -51,6 +53,11 @@ func (p *ResponsesProvider) SubmitDeferred(ctx context.Context, model sigma.Mode
 		}
 		payload["background"] = true
 		payload["stream"] = false
+		// OpenAI rejects background requests that are not stored, and
+		// FetchDeferred reads the stored response.
+		if _, ok := boolOption(providerOptions(attempt, model.Provider), providerOptionStore); !ok {
+			payload["store"] = true
+		}
 		handle, err = deferredHandle(model, "", req, attempt, payload)
 		if err != nil {
 			return nil, err
