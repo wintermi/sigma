@@ -4,8 +4,8 @@ The direct OpenAI catalog includes GPT Image 2 through the existing Images API.
 Its stored sizes are the conservative 1024-square and 1536-by-1024
 portrait/landscape choices. Quality prices describe 1024-square image output,
 excluding input charges; GPT Image 2's additional dynamic sizes are not modeled
-by this catalog. OpenAI shut down GPT Image 1.5 on December 1, 2026, so the
-catalog no longer lists it.
+by this catalog. OpenAI shut down GPT Image 1 on October 23, 2026 and GPT Image
+1.5 on December 1, 2026, so the catalog no longer lists them.
 Three OpenRouter Riverflow preview entries absent from the comparison inventory
 are also removed from default discovery; select a retained ID explicitly.
 

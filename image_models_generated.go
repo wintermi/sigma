@@ -149,23 +149,6 @@ func builtinImageModels() []ImageModel {
 			},
 		},
 		{
-			ID:               ModelID("gpt-image-1"),
-			Provider:         ProviderID("openai"),
-			API:              ImageAPI("openai-images"),
-			Name:             "GPT Image 1",
-			MaxWidth:         1536,
-			MaxHeight:        1536,
-			SupportedSizes:   []string{"1024x1024", "1024x1536", "1536x1024"},
-			SupportedFormats: []string{"image/png", "image/jpeg", "image/webp"},
-			ProviderMetadata: map[string]any{
-				MetadataAPIKeyEnvVars: []string{"OPENAI_API_KEY"},
-				"baseURL":             "https://api.openai.com/v1",
-				"cost":                map[string]any{"currency": "USD", "unit": "image", "values": map[string]float64{"high": 0.167, "low": 0.011, "medium": 0.042}},
-				"headers":             map[string]string{},
-				"modelFamily":         "gpt-image",
-			},
-		},
-		{
 			ID:               ModelID("gpt-image-2"),
 			Provider:         ProviderID("openai"),
 			API:              ImageAPI("openai-images"),

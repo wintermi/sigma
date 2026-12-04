@@ -60,6 +60,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Vercel AI Gateway `zai/glm-5.1` accepts text only, as Z.ai documents GLM-5.1. The row listed image input, so images were sent to the model instead of being replaced with placeholder text.
 - Groq gpt-oss rows carry the rates on Groq's model pages: $0.33 input, $0.71 output, and $0.17 cached input per million tokens for `openai/gpt-oss-120b`, and $0.17, $0.36, and $0.09 for `openai/gpt-oss-20b` and `openai/gpt-oss-safeguard-20b`. The rows had lower rates, so cost estimates were low.
 - The OpenAI image catalog drops `gpt-image-1.5`, which OpenAI shut down on December 1, 2026. The images guide said the retirement was still to come.
+- The OpenAI image catalog drops `gpt-image-1`, which OpenAI shut down on October 23, 2026, and the surface probe's OpenAI image cases use `gpt-image-2` instead.
 
 ## [1.1.0] - 2026-11-29
 

@@ -1086,7 +1086,7 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 	assertGeneratedVertexMetadata(t, registry)
 	assertGeneratedNVIDIAEmbeddingMetadata(t, registry)
 
-	image, ok := registry.ImageModel(ProviderOpenAI, "gpt-image-1")
+	image, ok := registry.ImageModel(ProviderOpenAI, "gpt-image-2")
 	if !ok {
 		t.Fatal("fresh registry missing generated OpenAI image model")
 	}

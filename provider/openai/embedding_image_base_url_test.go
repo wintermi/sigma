@@ -23,9 +23,9 @@ func TestEmbeddingAndImageProvidersHonorConfiguredBaseURL(t *testing.T) {
 	if !ok {
 		t.Fatal("openai/text-embedding-3-large is not in the catalog")
 	}
-	image, ok := registry.ImageModel(sigma.ProviderOpenAI, "gpt-image-1")
+	image, ok := registry.ImageModel(sigma.ProviderOpenAI, "gpt-image-2")
 	if !ok {
-		t.Fatal("openai/gpt-image-1 is not in the catalog")
+		t.Fatal("openai/gpt-image-2 is not in the catalog")
 	}
 
 	if got := NewEmbeddingsProvider(WithBaseURL(proxy)).baseURLForModel(embedding, sigma.Options{}); got != proxy {

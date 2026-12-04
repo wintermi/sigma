@@ -26823,41 +26823,6 @@
       }
     },
     {
-      "id": "gpt-image-1",
-      "name": "GPT Image 1",
-      "provider": "openai",
-      "api": "openai-images",
-      "baseURL": "https://api.openai.com/v1",
-      "maxWidth": 1536,
-      "maxHeight": 1536,
-      "supportedSizes": [
-        "1024x1024",
-        "1024x1536",
-        "1536x1024"
-      ],
-      "supportedFormats": [
-        "image/png",
-        "image/jpeg",
-        "image/webp"
-      ],
-      "cost": {
-        "unit": "image",
-        "currency": "USD",
-        "values": {
-          "low": 0.011,
-          "medium": 0.042,
-          "high": 0.167
-        }
-      },
-      "headers": {},
-      "authEnvNames": [
-        "OPENAI_API_KEY"
-      ],
-      "providerMetadata": {
-        "modelFamily": "gpt-image"
-      }
-    },
-    {
       "id": "gpt-image-2",
       "name": "GPT Image 2",
       "provider": "openai",

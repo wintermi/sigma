@@ -305,7 +305,7 @@ const (
 	defaultNVIDIAProbeModel              = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 	defaultGoogleGeminiImageProbeModel   = "gemini-2.5-flash-image"
 	defaultGoogleCurrentImageProbeModel  = "gemini-3.1-flash-image"
-	defaultOpenAIImageProbeModel         = "gpt-image-1"
+	defaultOpenAIImageProbeModel         = "gpt-image-2"
 	defaultOpenAIImageVariationModel     = "dall-e-2"
 	defaultOpenAIResponsesToolProbeModel = "gpt-5.5"
 	defaultCaseTimeout                   = time.Minute

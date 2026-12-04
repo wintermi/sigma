@@ -60,7 +60,7 @@ or the catalog row, and a passing run confirms the row as shipped.
 | Route | API shape | Credential | Default model behavior |
 | --- | --- | --- | --- |
 | `openai` | OpenAI Responses | `OPENAI_API_KEY` | Uses every `openai` catalog model |
-| `openai` with `-images` | OpenAI Images and OpenAI Responses image-generation tool | `OPENAI_API_KEY` | Uses `gpt-image-1`, `dall-e-2` for variations, and `gpt-5.5` for the Responses tool case |
+| `openai` with `-images` | OpenAI Images and OpenAI Responses image-generation tool | `OPENAI_API_KEY` | Uses `gpt-image-2`, `dall-e-2` for variations, and `gpt-5.5` for the Responses tool case |
 | `google` with `-images` | Gemini `generateContent` | `GOOGLE_API_KEY`, then `GOOGLE_CLOUD_API_KEY` | Uses the generated `gemini-2.5-flash-image` and `gemini-3.1-flash-image` rows |
 | `google-vertex` with `-images` | Vertex AI Gemini `generateContent` | `GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`; also requires project and location | Uses the generated `gemini-3.1-flash-image` row |
 | `openai-codex` | OpenAI Codex Responses | `OPENAI_CODEX_ACCESS_TOKEN`, `OPENAI_CODEX_REFRESH_TOKEN`, or `-codex-oauth` | Uses `gpt-5.6-terra` unless `-models` is set |
@@ -352,7 +352,7 @@ responses_image_tool
 ```
 
 The `variation` case uses `dall-e-2`. The other image API cases use
-`gpt-image-1`, and `responses_image_tool` uses OpenAI Responses with `gpt-5.5`
+`gpt-image-2`, and `responses_image_tool` uses OpenAI Responses with `gpt-5.5`
 and the image-generation tool. These probes require `OPENAI_API_KEY` and stay
 outside deterministic CI.
 

@@ -1834,7 +1834,7 @@ func TestDefaultRegistryHasBuiltInMetadata(t *testing.T) {
 	if _, ok := registry.Model(sigma.ProviderOpenAI, "gpt-4o-mini"); !ok {
 		t.Fatal("default registry missing built-in text model metadata")
 	}
-	if _, ok := registry.ImageModel(sigma.ProviderOpenAI, "gpt-image-1"); !ok {
+	if _, ok := registry.ImageModel(sigma.ProviderOpenAI, "gpt-image-2"); !ok {
 		t.Fatal("default registry missing built-in image model metadata")
 	}
 	if _, ok := registry.EmbeddingModel(sigma.ProviderOpenAI, "text-embedding-3-small"); !ok {
