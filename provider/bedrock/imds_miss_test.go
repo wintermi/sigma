@@ -17,8 +17,10 @@ import (
 )
 
 // Off EC2 each instance metadata lookup only ends at its timeouts or a refused
-// connection, so a service that never answers is remembered rather than
-// queried on every request. A canceled request is not taken as a miss.
+// connection, so a service that does not answer twice in a row is remembered
+// rather than queried on every request. One unanswered lookup is not enough,
+// as a slow service on EC2 also times out. A canceled request is not taken as
+// a miss.
 func TestDefaultCredentialDetectorRemembersInstanceMetadataMisses(t *testing.T) {
 	clearAWSCredentialEnv(t)
 	var calls atomic.Int32
@@ -55,8 +57,15 @@ func TestDefaultCredentialDetectorRemembersInstanceMetadataMisses(t *testing.T) 
 	if err := detect(context.Background()); !errors.Is(err, sigma.ErrCredentialUnavailable) {
 		t.Fatalf("Detect error = %v, want credentials unavailable", err)
 	}
-	if got := calls.Load(); got != first {
-		t.Fatalf("instance metadata requests = %d after a remembered miss, want %d", got, first)
+	second := calls.Load()
+	if second <= first {
+		t.Fatalf("instance metadata requests = %d after one unanswered lookup, want more than %d", second, first)
+	}
+	if err := detect(context.Background()); !errors.Is(err, sigma.ErrCredentialUnavailable) {
+		t.Fatalf("Detect error = %v, want credentials unavailable", err)
+	}
+	if got := calls.Load(); got != second {
+		t.Fatalf("instance metadata requests = %d after two unanswered lookups, want %d", got, second)
 	}
 }
 

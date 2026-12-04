@@ -225,15 +225,19 @@ func defaultChainCredential(ctx context.Context, model sigma.Model, opts sigma.O
 	if !imdsUnavailable.active(fingerprint, now) {
 		credentials, ok, answered := imdsCredentials(ctx, metadataClient)
 		if ok {
+			imdsUnavailable.reset(fingerprint)
 			defaultChainCredentialCache.put(fingerprint, credentials, now)
 			return credentials, nil
 		}
 		// Off EC2 the lookup only ends at its timeouts or a refused
-		// connection, so remember a service that never answered rather than
-		// wait again on every request. An HTTP error, such as throttling, is a
-		// transient failure of a present service, and a canceled request says
-		// nothing about the service.
-		if !answered && ctx.Err() == nil {
+		// connection, so remember a service that keeps not answering rather
+		// than wait again on every request. An HTTP error, such as throttling,
+		// is a transient failure of a present service, and a canceled request
+		// says nothing about the service.
+		switch {
+		case answered:
+			imdsUnavailable.reset(fingerprint)
+		case ctx.Err() == nil:
 			imdsUnavailable.record(fingerprint, now)
 		}
 	}
@@ -260,15 +264,20 @@ const (
 	// awsCredentialRefreshSkew refreshes expiring credentials early.
 	awsCredentialRefreshSkew = 5 * time.Minute
 	// imdsUnavailableTTL skips the instance metadata service after it gave no
-	// credentials.
+	// answer imdsUnavailableMisses times in a row.
 	imdsUnavailableTTL = time.Minute
+	// imdsUnavailableMisses is how many unanswered lookups in a row mark the
+	// service absent. A timeout looks the same on and off EC2, so one slow
+	// lookup on EC2 must not stop credential lookups for the whole TTL.
+	imdsUnavailableMisses = 2
 )
 
-// imdsMissCache records that the instance metadata service gave no
-// credentials for a credential environment.
+// imdsMissCache records that the instance metadata service did not answer for
+// a credential environment.
 type imdsMissCache struct {
 	mu          sync.Mutex
 	fingerprint string
+	misses      int
 	until       time.Time
 }
 
@@ -280,11 +289,27 @@ func (c *imdsMissCache) active(fingerprint string, now time.Time) bool {
 	return c.fingerprint == fingerprint && now.Before(c.until)
 }
 
+// record counts an unanswered lookup and starts skipping the service once
+// imdsUnavailableMisses have happened in a row.
 func (c *imdsMissCache) record(fingerprint string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.fingerprint = fingerprint
-	c.until = now.Add(imdsUnavailableTTL)
+	if c.fingerprint != fingerprint {
+		c.fingerprint, c.misses, c.until = fingerprint, 0, time.Time{}
+	}
+	c.misses++
+	if c.misses >= imdsUnavailableMisses {
+		c.until = now.Add(imdsUnavailableTTL)
+	}
+}
+
+// reset clears the unanswered count after the service answers.
+func (c *imdsMissCache) reset(fingerprint string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fingerprint == fingerprint {
+		c.misses, c.until = 0, time.Time{}
+	}
 }
 
 // awsCredentialCache caches the resolved default-chain credential so the
