@@ -175,19 +175,22 @@ func openAIToolChoiceRequired(value any) bool {
 	}
 }
 
+// validateReasoningLevel checks the level that is sent, which a typed
+// OpenAIOptions.ReasoningEffort overrides.
 func validateReasoningLevel(model sigma.Model, opts sigma.Options, compat completionsCompat) error {
-	if opts.ReasoningLevel == "" {
+	level := requestedReasoningLevel(opts)
+	if level == "" {
 		return nil
 	}
 	if compat.reasoningFormat == sigma.OpenAICompletionsReasoningAntLing {
 		return nil
 	}
-	if model.SupportsThinkingLevel(opts.ReasoningLevel) {
+	if model.SupportsThinkingLevel(level) {
 		return nil
 	}
 	return &sigma.Error{
 		Code:     sigma.ErrorInvalidOptions,
-		Message:  fmt.Sprintf("thinking level %q is not supported by model metadata", opts.ReasoningLevel),
+		Message:  fmt.Sprintf("thinking level %q is not supported by model metadata", level),
 		Provider: model.Provider,
 		Model:    model.ID,
 		Err:      sigma.ErrInvalidOptions,

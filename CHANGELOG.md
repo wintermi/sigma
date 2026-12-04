@@ -45,6 +45,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Bare Bedrock Claude model IDs, such as `anthropic.claude-opus-4-8` and `anthropic.claude-sonnet-5`, carry AWS's 10% in-region premium over the `global.` profile, as the geographic profiles and the Claude 4.6 bare IDs already did. Twelve rows had the global rate, so cost estimates for requests to those IDs were 10% low.
 - Anthropic Messages sends the `anthropic_version` provider option as the `anthropic-version` header for catalog models. The catalog's own `anthropic-version` header was applied after the option and replaced it. Request headers still take precedence.
 - OpenAI Responses streams keep every part of a multi-part reasoning summary while streaming. Each part's `reasoning_summary_text.done` event replaced the thinking accumulated so far, so until the reasoning item completed, thinking snapshots, and the partial message of a stream that ended early, held only the latest part.
+- OpenAI Chat Completions and Responses validate the reasoning level they send, which a typed `OpenAIOptions.ReasoningEffort` overrides. Only `ReasoningLevel` was checked, so an unsupported typed effort reached the provider and failed with a 400 instead of a local invalid-options error, and a supported typed effort was rejected when `ReasoningLevel` named an unsupported level.
 
 ## [1.1.0] - 2026-11-29
 
