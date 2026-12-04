@@ -12,6 +12,10 @@ out in release notes.
 
 See [release notes](docs/release-notes-v1.2.0.md).
 
+### Changed
+
+- The catalog drops OpenCode Go `beam-free`, which OpenCode has retired: every request to it returns `410 ModelDeprecated`, naming `beam-contributor` as the replacement. OpenCode Zen's `beam-free` is unchanged.
+
 ### Fixed
 
 - Claude models with adaptive thinking send the `minimal` reasoning level as effort `low`, on Anthropic Messages and Amazon Bedrock. It was sent as effort `minimal`, which Claude rejects with a 400: a level the model's metadata leaves unmapped was sent as its own name, and Bedrock and OpenCode catalog rows map `minimal` to itself. A mapped effort is now used only when it is one Claude accepts (`low`, `medium`, `high`, `xhigh`, or `max`).

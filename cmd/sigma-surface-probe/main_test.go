@@ -453,7 +453,6 @@ func TestOpenCodeGoProbeCasesSkipRejectedModelCases(t *testing.T) {
 		skipped []string
 		kept    []string
 	}{
-		{id: "beam-free", skipped: []string{"logprobs"}, kept: []string{"json_object"}},
 		{id: "deepseek-v4.1-flash", skipped: []string{"logprobs"}, kept: []string{"json_schema"}},
 		{id: "iceman-contributor-free", skipped: []string{"json_object", "json_schema"}, kept: []string{"logprobs"}},
 		{id: "muse-spark-1.3-contributor", skipped: []string{"tool_required_file_read"}, kept: []string{"tool_auto_file_read"}},

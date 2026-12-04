@@ -947,7 +947,6 @@ func TestGeneratedModelMetadataRegistersIntoFreshRegistry(t *testing.T) {
 		"tidepool-alpha-free":         {},
 	}
 	openCodeGoIDs := map[ModelID]struct{}{
-		"beam-free":                  {},
 		"claude-haiku-5-5":           {},
 		"deepseek-v4-pro":            {},
 		"deepseek-v4.1-flash":        {},
