@@ -18349,7 +18349,7 @@
         "currency": "USD"
       },
       "contextWindow": 1000000,
-      "maxOutputTokens": 500000,
+      "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
         "TOGETHER_API_KEY"
@@ -18389,7 +18389,7 @@
         "currency": "USD"
       },
       "contextWindow": 1000000,
-      "maxOutputTokens": 500000,
+      "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
         "TOGETHER_API_KEY"
