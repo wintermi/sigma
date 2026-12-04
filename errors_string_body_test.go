@@ -30,6 +30,7 @@ func TestProviderErrorReadsStringErrorAsMessageOrCode(t *testing.T) {
 		{name: "sentence", body: `{"error":"Incorrect API key provided: xai-***."}`, wantMessage: "Incorrect API key provided: xai-***."},
 		{name: "oauth code", body: `{"error":"invalid_grant","error_description":"Refresh token expired."}`, wantCode: "invalid_grant", wantMessage: "Refresh token expired."},
 		{name: "bare code", body: `{"error":"slow_down"}`, wantCode: "slow_down"},
+		{name: "status phrase beside message", body: `{"statusCode":400,"error":"Bad Request","message":"This model's maximum context length is 8192 tokens."}`, wantCode: "Bad Request", wantMessage: "This model's maximum context length is 8192 tokens."},
 		{name: "long message", body: `{"error":"` + longOverflow + `"}`, wantMessage: longOverflow},
 	}
 	for _, tt := range tests {
@@ -45,5 +46,10 @@ func TestProviderErrorReadsStringErrorAsMessageOrCode(t *testing.T) {
 	err := sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", 400, "", 0, []byte(`{"error":"`+longOverflow+`"}`), sigma.ErrProviderResponse)
 	if got := sigma.ClassifyError(err).Class; got != sigma.ErrorClassContextOverflow {
 		t.Fatalf("long string error class = %q, want context overflow", got)
+	}
+
+	err = sigma.NewProviderError("custom", sigma.APIOpenAICompletions, "model", 400, "", 0, []byte(`{"statusCode":400,"error":"Bad Request","message":"This model's maximum context length is 8192 tokens."}`), sigma.ErrProviderResponse)
+	if got := sigma.ClassifyError(err).Class; got != sigma.ErrorClassContextOverflow {
+		t.Fatalf("status phrase error class = %q, want context overflow", got)
 	}
 }

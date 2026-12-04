@@ -301,6 +301,14 @@ func providerErrorDetails(body []byte) (string, string) {
 	}
 
 	code, message := errorObjectDetails(payload["error"])
+	if text, ok := payload["error"].(string); ok && code == "" {
+		// A sentence in "error" is the message only when the body has no
+		// separate one; NestJS and Express send a status phrase there beside
+		// the detail ({"error":"Bad Request","message":"..."}).
+		if detail := firstNonEmpty(stringValue(payload["message"]), stringValue(payload["error_description"])); detail != "" {
+			code, message = text, detail
+		}
+	}
 	if code == "" {
 		code = errorCode(payload)
 	}
