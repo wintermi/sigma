@@ -34,7 +34,7 @@ func TestStrictToolsReachProvidersThatAcceptThem(t *testing.T) {
 
 	providers := map[sigma.ProviderID]bool{}
 	for _, provider := range []sigma.ProviderID{
-		sigma.ProviderDeepSeek, sigma.ProviderGroq, sigma.ProviderHuggingFace,
+		sigma.ProviderDeepSeek, sigma.ProviderHuggingFace,
 		sigma.ProviderZAI, sigma.ProviderZAICodingCN, sigma.ProviderAntLing,
 		sigma.ProviderCloudflareWorkersAI,
 		sigma.ProviderXiaomi, sigma.ProviderXiaomiTokenPlanCN, sigma.ProviderXiaomiTokenPlanAMS, sigma.ProviderXiaomiTokenPlanSGP,
@@ -62,6 +62,34 @@ func TestStrictToolsReachProvidersThatAcceptThem(t *testing.T) {
 	gateway := sigma.Model{ID: "openai/gpt-test", Provider: sigma.ProviderCloudflareAIGateway, API: sigma.APIOpenAICompletions}
 	if strictSent(t, gateway) {
 		t.Error("cloudflare-ai-gateway: strict sent, want unchanged")
+	}
+
+	// Groq validates tool arguments without constraining them, so a strict
+	// schema turns an omitted optional argument into a 400. Its catalog rows and
+	// custom providers on its host get the tool's original schema.
+	groqModels := 0
+	for _, model := range sigma.DefaultRegistry().ListModels() {
+		if model.Provider != sigma.ProviderGroq || model.API != sigma.APIOpenAICompletions {
+			continue
+		}
+		groqModels++
+		if strictSent(t, model) {
+			t.Errorf("%s/%s: strict sent, want the original schema", model.Provider, model.ID)
+		}
+	}
+	if groqModels == 0 {
+		t.Error("groq: no Chat Completions catalog row checked")
+	}
+	customGroq := sigma.Model{
+		ID: "groq-test", Provider: "my-groq", API: sigma.APIOpenAICompletions,
+		ProviderMetadata: map[string]any{"baseURL": "https://api.groq.com/openai/v1"},
+	}
+	groqTools, err := chatTools(customGroq, []sigma.Tool{tool}, openAICompletionsCompat(customGroq, NewProvider().baseURLForModel(customGroq, sigma.Options{})), nil)
+	if err != nil {
+		t.Fatalf("chatTools returned error: %v", err)
+	}
+	if function, _ := groqTools[0]["function"].(map[string]any); function["strict"] != nil {
+		t.Errorf("custom provider on api.groq.com: strict = %v, want unset", function["strict"])
 	}
 
 	// A custom provider on a strict-capable host is detected by its host.

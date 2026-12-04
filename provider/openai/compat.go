@@ -221,8 +221,12 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		compat.supportsStrictTools = true
 	case providerText == "cloudflare" || strings.Contains(host, "workers-ai") || strings.Contains(host, "cloudflare.com"):
 		compat.supportsStreamingUsage = true
-	case provider == sigma.ProviderGroq || host == "api.groq.com",
-		provider == sigma.ProviderHuggingFace || host == "router.huggingface.co":
+	// Groq checks generated tool arguments against the schema without
+	// constraining them, so a strict schema turns an omitted optional argument
+	// into a 400 instead of a null.
+	case provider == sigma.ProviderGroq || host == "api.groq.com":
+		compat.supportsStreamingUsage = true
+	case provider == sigma.ProviderHuggingFace || host == "router.huggingface.co":
 		compat.supportsStreamingUsage = true
 		compat.supportsStrictTools = true
 	case provider == sigma.ProviderXiaomi || provider == sigma.ProviderXiaomiTokenPlanCN ||

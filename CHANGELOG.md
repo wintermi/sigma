@@ -17,6 +17,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Claude models with adaptive thinking send the `minimal` reasoning level as effort `low`, on Anthropic Messages and Amazon Bedrock. It was sent as effort `minimal`, which Claude rejects with a 400: a level the model's metadata leaves unmapped was sent as its own name, and Bedrock and OpenCode catalog rows map `minimal` to itself. A mapped effort is now used only when it is one Claude accepts (`low`, `medium`, `high`, `xhigh`, or `max`).
 - Gemini API and Vertex AI responses that end with the `MALFORMED_RESPONSE` finish reason are classified as transient and retryable. Gemini reports a generation it did not complete this way and a new attempt succeeds, but the error was classified as a non-retryable provider error.
 - Gemini API and Vertex AI replay thought signatures written in URL-safe base64, as some Gemini-compatible hosts return them. Only standard base64 was accepted, so such signatures were dropped and Gemini 3 and later answered the next turn after a tool call with `400 INVALID_ARGUMENT`.
+- Groq no longer receives strict tool schemas, including custom provider IDs pointed at `api.groq.com`. Groq checks generated tool arguments against the schema without constraining them, so the strict schema, which makes every optional property required, turned a call that left out an optional argument into a 400 `missing properties` error. Tools marked strict are sent to Groq with their original schema. Set `OpenAICompletionsCompat.SupportsStrictTools` to send strict tools anyway.
 
 ## [1.1.0] - 2026-11-29
 
