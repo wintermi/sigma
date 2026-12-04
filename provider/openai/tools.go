@@ -45,18 +45,26 @@ type WebSearchFilters struct {
 	AllowedDomains []string
 }
 
+// WithSearchContextSize sets search_context_size, how much retrieved context
+// the search adds to the request, such as "low", "medium", or "high".
 func WithSearchContextSize(size string) WebSearchOption {
 	return func(config *webSearchConfig) { config.searchContextSize = size }
 }
 
+// WithUserLocation sends an approximate user location so results can be
+// localised. Empty fields are omitted.
 func WithUserLocation(location WebSearchLocation) WebSearchOption {
 	return func(config *webSearchConfig) { config.userLocation = &location }
 }
 
+// WithSearchFilters limits results to the filters' allowed domains. Filters
+// with no allowed domains are not sent.
 func WithSearchFilters(filters WebSearchFilters) WebSearchOption {
 	return func(config *webSearchConfig) { config.filters = &filters }
 }
 
+// WithExternalWebAccess sets external_web_access. false restricts the search
+// to cached content instead of fetching live pages.
 func WithExternalWebAccess(enabled bool) WebSearchOption {
 	return func(config *webSearchConfig) { config.externalWebAccess = &enabled }
 }
@@ -107,10 +115,14 @@ type CodeInterpreterContainer struct {
 	FileIDs []string
 }
 
+// WithContainerID runs code in an existing container, identified by ID.
 func WithContainerID(id string) CodeInterpreterOption {
 	return func(config *codeInterpreterConfig) { config.container = id }
 }
 
+// WithContainerFiles runs code in an auto-provisioned container preloaded
+// with the container's files. Without a container option, Sigma requests an
+// empty auto container.
 func WithContainerFiles(container *CodeInterpreterContainer) CodeInterpreterOption {
 	return func(config *codeInterpreterConfig) { config.container = container }
 }
@@ -145,22 +157,29 @@ type fileSearchConfig struct {
 	filters        FileSearchFilter
 }
 
+// FileSearchRanking configures how file search ranks results. Zero fields are
+// omitted.
 type FileSearchRanking struct {
 	Ranker         string
 	ScoreThreshold float64
 }
 
+// FileSearchComparisonFilter matches files whose attribute Key compares to
+// Value using Type, such as "eq", "ne", "gt", "gte", "lt", or "lte".
 type FileSearchComparisonFilter struct {
 	Key   string
 	Type  string
 	Value any
 }
 
+// FileSearchCompoundFilter combines Filters with Type, "and" or "or".
 type FileSearchCompoundFilter struct {
 	Type    string
 	Filters []FileSearchFilter
 }
 
+// FileSearchFilter is a file search attribute filter: a
+// *FileSearchComparisonFilter or a *FileSearchCompoundFilter.
 type FileSearchFilter interface {
 	fileSearchFilter()
 }
@@ -168,18 +187,23 @@ type FileSearchFilter interface {
 func (*FileSearchComparisonFilter) fileSearchFilter() {}
 func (*FileSearchCompoundFilter) fileSearchFilter()   {}
 
+// WithVectorStoreIDs sets the vector stores to search.
 func WithVectorStoreIDs(ids ...string) FileSearchOption {
 	return func(config *fileSearchConfig) { config.vectorStoreIDs = ids }
 }
 
+// WithMaxNumResults caps the number of results returned. Values below 1 are
+// not sent.
 func WithMaxNumResults(results int) FileSearchOption {
 	return func(config *fileSearchConfig) { config.maxNumResults = results }
 }
 
+// WithRanking sets the ranking options.
 func WithRanking(ranking FileSearchRanking) FileSearchOption {
 	return func(config *fileSearchConfig) { config.ranking = &ranking }
 }
 
+// WithFileSearchFilters restricts the search to files matching filters.
 func WithFileSearchFilters(filters FileSearchFilter) FileSearchOption {
 	return func(config *fileSearchConfig) { config.filters = filters }
 }
@@ -250,47 +274,64 @@ type imageGenerationConfig struct {
 	size              string
 }
 
+// ImageGenerationMask identifies an inpainting mask by uploaded file ID or
+// image URL. Empty fields are omitted.
 type ImageGenerationMask struct {
 	FileID   string
 	ImageURL string
 }
 
+// WithBackground sets the background, such as "transparent", "opaque", or
+// "auto".
 func WithBackground(background string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.background = background }
 }
 
+// WithInputFidelity sets how closely edits preserve the input images, "low"
+// or "high".
 func WithInputFidelity(fidelity string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.inputFidelity = fidelity }
 }
 
+// WithInputImageMask sets the mask for inpainting edits.
 func WithInputImageMask(mask ImageGenerationMask) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.inputImageMask = &mask }
 }
 
+// WithImageModel sets the image model the tool uses, such as "gpt-image-2".
 func WithImageModel(model string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.model = model }
 }
 
+// WithModeration sets the moderation level, "auto" or "low".
 func WithModeration(moderation string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.moderation = moderation }
 }
 
+// WithOutputCompression sets the compression level, 0 to 100, for JPEG and
+// WebP output.
 func WithOutputCompression(compression int) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.outputCompression = &compression }
 }
 
+// WithOutputFormat sets the output format, such as "png", "jpeg", or "webp".
 func WithOutputFormat(format string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.outputFormat = format }
 }
 
+// WithPartialImages sets how many partial images to stream before the final
+// image, 0 to 3.
 func WithPartialImages(images int) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.partialImages = &images }
 }
 
+// WithImageQuality sets the rendering quality, such as "low", "medium",
+// "high", or "auto".
 func WithImageQuality(quality string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.quality = quality }
 }
 
+// WithImageSize sets the image size, such as "1024x1024" or "auto".
 func WithImageSize(size string) ImageGenerationOption {
 	return func(config *imageGenerationConfig) { config.size = size }
 }

@@ -20,6 +20,7 @@ var Tools = struct {
 	CodeExecution: codeExecutionTool,
 }
 
+// WebSearchOption configures Anthropic web search.
 type WebSearchOption func(*webSearchConfig)
 
 type webSearchConfig struct {
@@ -29,6 +30,8 @@ type webSearchConfig struct {
 	userLocation   *WebSearchLocation
 }
 
+// WebSearchLocation configures approximate user location for search. Empty
+// fields are omitted.
 type WebSearchLocation struct {
 	City     string
 	Region   string
@@ -36,18 +39,24 @@ type WebSearchLocation struct {
 	Timezone string
 }
 
+// WithMaxUses caps the number of searches in one request. Values below 1 are
+// not sent.
 func WithMaxUses(maxUses int) WebSearchOption {
 	return func(config *webSearchConfig) { config.maxUses = maxUses }
 }
 
+// WithAllowedDomains limits search results to domains.
 func WithAllowedDomains(domains ...string) WebSearchOption {
 	return func(config *webSearchConfig) { config.allowedDomains = domains }
 }
 
+// WithBlockedDomains excludes domains from search results.
 func WithBlockedDomains(domains ...string) WebSearchOption {
 	return func(config *webSearchConfig) { config.blockedDomains = domains }
 }
 
+// WithWebSearchUserLocation sends an approximate user location so results
+// can be localised.
 func WithWebSearchUserLocation(location WebSearchLocation) WebSearchOption {
 	return func(config *webSearchConfig) { config.userLocation = &location }
 }
@@ -90,6 +99,7 @@ func webSearchOptions(config webSearchConfig) map[string]any {
 	return options
 }
 
+// WebFetchOption configures Anthropic web fetch.
 type WebFetchOption func(*webFetchConfig)
 
 type webFetchConfig struct {
@@ -100,26 +110,34 @@ type webFetchConfig struct {
 	maxContentTokens int
 }
 
+// WebFetchCitations configures citations for fetched content.
 type WebFetchCitations struct {
 	Enabled bool
 }
 
+// WithWebFetchMaxUses caps the number of fetches in one request. Values below
+// 1 are not sent.
 func WithWebFetchMaxUses(maxUses int) WebFetchOption {
 	return func(config *webFetchConfig) { config.maxUses = maxUses }
 }
 
+// WithWebFetchAllowedDomains limits fetches to domains.
 func WithWebFetchAllowedDomains(domains ...string) WebFetchOption {
 	return func(config *webFetchConfig) { config.allowedDomains = domains }
 }
 
+// WithWebFetchBlockedDomains blocks fetches from domains.
 func WithWebFetchBlockedDomains(domains ...string) WebFetchOption {
 	return func(config *webFetchConfig) { config.blockedDomains = domains }
 }
 
+// WithCitations enables or disables citations for fetched content.
 func WithCitations(enabled bool) WebFetchOption {
 	return func(config *webFetchConfig) { config.citations = &WebFetchCitations{Enabled: enabled} }
 }
 
+// WithMaxContentTokens caps the tokens of fetched content added to the
+// context. Values below 1 are not sent.
 func WithMaxContentTokens(tokens int) WebFetchOption {
 	return func(config *webFetchConfig) { config.maxContentTokens = tokens }
 }
