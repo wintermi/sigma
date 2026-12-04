@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/wintermi/sigma/internal/redact"
 )
@@ -322,6 +323,12 @@ func errorObjectDetails(value any) (string, string) {
 		}
 		return code, message
 	case string:
+		// OAuth and some gateways send a code ({"error":"invalid_grant"});
+		// others, such as xAI and Ollama, send the message itself
+		// ({"error":"Incorrect API key provided: ..."}).
+		if strings.ContainsFunc(typed, unicode.IsSpace) {
+			return "", typed
+		}
 		return typed, ""
 	default:
 		return "", ""
