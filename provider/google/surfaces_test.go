@@ -226,7 +226,7 @@ func TestGoogleGeminiImageOmitsUnsupportedImageCount(t *testing.T) {
 	requests := make(chan capturedRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		captureRequest(t, requests, r)
-		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`)
+		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"inlineData":{"data":"aW1hZ2U="}}]}}]}`)
 	}))
 	t.Cleanup(server.Close)
 

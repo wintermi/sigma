@@ -1589,7 +1589,9 @@ func TestGoogleImageProbeRequiresBinaryImage(t *testing.T) {
 	route.BaseURL = server.URL + "/v1beta"
 	testCase := findImageProbeCase(t, route.Cases(route), "generate_gemini")
 	result := runImageCase(context.Background(), route, testCase, routeCredential{apiKey: "google-key"})
-	if result.Outcome != "no_working_attempt" || !strings.Contains(result.Error, "non-empty base64 or URL image") {
+	// The Google adapter rejects a reply with no image before the probe's own
+	// image check runs.
+	if result.Outcome == "ok" || !strings.Contains(result.Error, "response has no images") {
 		t.Fatalf("result = %+v, want text-only response rejected", result)
 	}
 }

@@ -35,6 +35,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Amazon Bedrock uses the `region` of the `AWS_PROFILE` profile, or the default profile, in the shared config file when no request, ARN, `AWS_REGION`, or `AWS_DEFAULT_REGION` region is set, as the AWS SDKs do. A profile's region was ignored, so such setups failed with "region is required" unless the model ID named a regional inference profile.
 - Amazon Bedrock skips the EC2 instance metadata service for one minute after it gives no credentials. Outside EC2, each lookup ends only at its timeouts, so every request that found no other credentials waited about two seconds before failing.
 - Radius sends the requested thinking level as `reasoning`, and no `reasoning` when thinking is off, as the gateway's message protocol expects; the gateway maps the level with its own catalog. Sigma sent the value the gateway catalog maps the level to, such as `thorough` for `high`, and the literal `off`, so the gateway received values outside the levels it accepts.
+- Gemini image results with no image return a provider error alongside the result, with the `error` stop reason, unless a safety stop or token limit explains the missing image. A text-only refusal ending in `STOP`, or a finish reason such as `OTHER` or `MALFORMED_RESPONSE`, returned a nil error, so callers treated a failed generation as a success.
 
 ## [1.1.0] - 2026-11-29
 

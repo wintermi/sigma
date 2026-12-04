@@ -394,6 +394,7 @@ func decodeGoogleGeminiImageResponse(body []byte, model sigma.ImageModel) (sigma
 		metadata["promptFeedback"] = decoded.PromptFeedback
 	}
 	terminalEvidence := false
+	hasImage := false
 	var terminalError error
 	if len(decoded.Candidates) == 0 {
 		if reason, _ := decoded.PromptFeedback["blockReason"].(string); strings.TrimSpace(reason) != "" && reason != "BLOCK_REASON_UNSPECIFIED" {
@@ -420,6 +421,7 @@ func decodeGoogleGeminiImageResponse(body []byte, model sigma.ImageModel) (sigma
 			}
 			if part.InlineData != nil && part.InlineData.Data != "" {
 				out.Images = append(out.Images, sigma.ImageOutputData(imageMIMEType(part.InlineData.MIMEType), part.InlineData.Data))
+				hasImage = true
 			}
 		}
 	}
@@ -432,6 +434,13 @@ func decodeGoogleGeminiImageResponse(body []byte, model sigma.ImageModel) (sigma
 	if len(out.Images) == 0 && !terminalEvidence {
 		out.StopReason = sigma.StopReasonError
 		terminalError = fmt.Errorf("google images: response has no output or terminal evidence: %w", sigma.ErrProviderResponse)
+	}
+	// A safety stop or token limit explains a missing image. Any other
+	// finish, such as STOP with only a refusal in text, or OTHER, did not
+	// produce the image that was asked for.
+	if terminalError == nil && !hasImage && (out.StopReason == sigma.StopReasonEndTurn || out.StopReason == sigma.StopReasonUnknown) {
+		out.StopReason = sigma.StopReasonError
+		terminalError = fmt.Errorf("google images: response has no images: %w", sigma.ErrProviderResponse)
 	}
 	if terminalError != nil {
 		return out, sigma.NewProviderError(model.Provider, sigma.API(model.API), model.ID, http.StatusOK, "", 0, body, terminalError)

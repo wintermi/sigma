@@ -294,7 +294,7 @@ func TestScopedRequestAuthResolution(t *testing.T) {
 					if gotMarker != payloadMarker {
 						t.Errorf("resolved payload option = %q, want %q: %s", gotMarker, payloadMarker, body)
 					}
-					responseBody := `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]}`
+					responseBody := `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"data":"aW1hZ2U="}}]}}]}`
 					switch nativeSurface {
 					case "text":
 						responseBody = "data: " + responseBody + "\n\n"

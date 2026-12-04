@@ -135,8 +135,10 @@ Safety and token-limit outcomes remain inspectable results without a Go error or
 automatic retry. Explicit error reasons return a typed `ProviderError` alongside
 the result. Meaningful prompt blocking without candidates produces `content-filter`.
 An envelope with neither output nor terminal evidence returns a malformed-response
-provider error. Output without a finish reason remains compatible and ends with
-`end-turn`. These rules apply to direct Google and Vertex Gemini image routes;
+provider error. A result with no image that would otherwise end with `end-turn`
+or `unknown`, such as a text-only refusal, also returns a provider error
+alongside the result, with the `error` stop reason. Image output without a
+finish reason remains compatible and ends with `end-turn`. These rules apply to direct Google and Vertex Gemini image routes;
 Imagen keeps its separate response protocol.
 
 ## OpenRouter Images
