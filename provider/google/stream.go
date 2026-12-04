@@ -61,6 +61,7 @@ type googleUsageMetadata struct {
 	TotalTokenCount         int `json:"totalTokenCount"`
 	CachedContentTokenCount int `json:"cachedContentTokenCount"`
 	ThoughtsTokenCount      int `json:"thoughtsTokenCount"`
+	ToolUsePromptTokenCount int `json:"toolUsePromptTokenCount"`
 }
 
 type googleAPIError struct {
@@ -532,6 +533,7 @@ func (u googleUsageMetadata) sigmaUsage() sigma.Usage {
 		TotalTokens:          u.TotalTokenCount,
 		CacheReadInputTokens: u.CachedContentTokenCount,
 		ThinkingTokens:       u.ThoughtsTokenCount,
+		ToolUseInputTokens:   u.ToolUsePromptTokenCount,
 	}
 }
 

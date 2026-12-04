@@ -46,6 +46,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Anthropic Messages sends the `anthropic_version` provider option as the `anthropic-version` header for catalog models. The catalog's own `anthropic-version` header was applied after the option and replaced it. Request headers still take precedence.
 - OpenAI Responses streams keep every part of a multi-part reasoning summary while streaming. Each part's `reasoning_summary_text.done` event replaced the thinking accumulated so far, so until the reasoning item completed, thinking snapshots, and the partial message of a stream that ended early, held only the latest part.
 - OpenAI Chat Completions and Responses validate the reasoning level they send, which a typed `OpenAIOptions.ReasoningEffort` overrides. Only `ReasoningLevel` was checked, so an unsupported typed effort reached the provider and failed with a 400 instead of a local invalid-options error, and a supported typed effort was rejected when `ReasoningLevel` named an unsupported level.
+- Google and Vertex Gemini usage records `toolUsePromptTokenCount`, the prompt tokens added by tools such as Google Search grounding, as `Usage.ToolUseInputTokens`. They were counted only in `TotalTokens`.
 
 ## [1.1.0] - 2026-11-29
 
