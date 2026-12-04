@@ -143,7 +143,8 @@ func WithCredentialSource(source CredentialSource) ProviderOption {
 }
 
 // WithRequestRegion configures a request-scoped Bedrock region used before
-// AWS_REGION and AWS_DEFAULT_REGION environment fallbacks.
+// the AWS_REGION and AWS_DEFAULT_REGION environment fallbacks and the shared
+// profile's region.
 func WithRequestRegion(region string) sigma.Option {
 	return sigma.WithProviderOption(sigma.ProviderAmazonBedrock, providerOptionRequestRegion, region)
 }
@@ -318,6 +319,9 @@ func effectiveConfig(base Config, model sigma.Model, opts sigma.Options) Config 
 	}
 	if config.Region == "" {
 		config.Region = os.Getenv("AWS_DEFAULT_REGION")
+	}
+	if config.Region == "" {
+		config.Region = profileRegion()
 	}
 	if config.Region == "" && config.Endpoint != "" {
 		// An explicit endpoint names its region.

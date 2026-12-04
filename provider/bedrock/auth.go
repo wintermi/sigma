@@ -396,6 +396,20 @@ func unresolvableProfileSetting(files []string, profile string) (string, bool) {
 	return "", false
 }
 
+// profileRegion returns the region of the AWS_PROFILE profile, or of the
+// default profile, from the shared config file, as the AWS SDKs read it.
+func profileRegion() string {
+	profile := os.Getenv("AWS_PROFILE")
+	if profile == "" {
+		profile = "default"
+	}
+	files := awsCredentialFiles()
+	if len(files) == 0 {
+		return ""
+	}
+	return readAWSProfile(files[len(files)-1], profile)["region"]
+}
+
 func awsCredentialFiles() []string {
 	home, _ := os.UserHomeDir()
 	return resolveAWSCredentialFiles(home, os.Getenv("AWS_SHARED_CREDENTIALS_FILE"), os.Getenv("AWS_CONFIG_FILE"))

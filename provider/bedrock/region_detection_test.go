@@ -6,6 +6,7 @@
 package bedrock
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/wintermi/sigma"
@@ -19,6 +20,8 @@ import (
 func TestBedrockRegionFromExplicitEndpoint(t *testing.T) {
 	t.Setenv("AWS_REGION", "")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := sigma.Model{ID: "anthropic.claude-test", Provider: sigma.ProviderAmazonBedrock, API: sigma.APIBedrockConverseStream}
 	for endpoint, want := range map[string]string{

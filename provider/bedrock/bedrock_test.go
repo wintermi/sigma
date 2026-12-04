@@ -3156,6 +3156,33 @@ func TestEffectiveConfigUsesRegionEnvironmentFallback(t *testing.T) {
 	}
 }
 
+// A region set only in the shared config file, for AWS_PROFILE or the default
+// profile, is used when no request or environment region is set, as the AWS
+// SDKs use it.
+func TestEffectiveConfigUsesSharedProfileRegion(t *testing.T) {
+	t.Setenv("AWS_REGION", "")
+	t.Setenv("AWS_DEFAULT_REGION", "")
+	configFile := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(configFile, []byte("[default]\nregion = us-west-2\n\n[profile dev]\nregion = eu-central-1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AWS_CONFIG_FILE", configFile)
+
+	for profile, want := range map[string]string{"": "us-west-2", "dev": "eu-central-1", "missing": ""} {
+		t.Setenv("AWS_PROFILE", profile)
+		config := effectiveConfig(Config{}, bedrockTestModel(sigma.ProviderAmazonBedrock), sigma.Options{})
+		if config.Region != want {
+			t.Fatalf("AWS_PROFILE=%q: region = %q, want %q", profile, config.Region, want)
+		}
+	}
+
+	t.Setenv("AWS_PROFILE", "dev")
+	t.Setenv("AWS_DEFAULT_REGION", "ap-southeast-2")
+	if got := effectiveConfig(Config{}, bedrockTestModel(sigma.ProviderAmazonBedrock), sigma.Options{}).Region; got != "ap-southeast-2" {
+		t.Fatalf("region = %q, want the environment region ap-southeast-2", got)
+	}
+}
+
 func TestEffectiveConfigUsesRequestRegionBeforeEnvironment(t *testing.T) {
 	t.Setenv("AWS_REGION", "ap-southeast-2")
 	t.Setenv("AWS_DEFAULT_REGION", "us-west-2")
@@ -3175,6 +3202,8 @@ func TestEffectiveConfigUsesRequestRegionBeforeEnvironment(t *testing.T) {
 func TestEffectiveConfigUsesModelEndpointForRegionalInferenceProfile(t *testing.T) {
 	t.Setenv("AWS_REGION", "")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -3194,6 +3223,8 @@ func TestEffectiveConfigUsesModelEndpointForRegionalInferenceProfile(t *testing.
 func TestEffectiveConfigUsesApplicationInferenceProfileARNRegionBeforeEnvironment(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "arn:aws:bedrock:us-west-2:123456789012:application-inference-profile/abc123"
@@ -3213,6 +3244,8 @@ func TestEffectiveConfigUsesApplicationInferenceProfileARNRegionBeforeEnvironmen
 func TestEffectiveConfigUsesGovCloudApplicationInferenceProfileARNRegion(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "arn:aws-us-gov:bedrock:us-gov-west-1:123456789012:application-inference-profile/abc123"
@@ -3226,6 +3259,8 @@ func TestEffectiveConfigUsesGovCloudApplicationInferenceProfileARNRegion(t *test
 func TestEffectiveConfigUsesProviderInferenceProfileARNRegionAndModelID(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	arn := "arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/profile-id"
@@ -3250,6 +3285,8 @@ func TestEffectiveConfigUsesProviderInferenceProfileARNRegionAndModelID(t *testi
 func TestEffectiveConfigUsesRegionFromAnyBedrockARN(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	for _, tt := range []struct {
 		name    string
@@ -3279,6 +3316,8 @@ func TestEffectiveConfigUsesRegionFromAnyBedrockARN(t *testing.T) {
 func TestEffectiveConfigKeepsEnvironmentBeforeModelEndpoint(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-west-2")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -3298,6 +3337,8 @@ func TestEffectiveConfigKeepsEnvironmentBeforeModelEndpoint(t *testing.T) {
 func TestEffectiveConfigKeepsExplicitConfigAndOptionsBeforeModelEndpoint(t *testing.T) {
 	t.Setenv("AWS_REGION", "")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -3335,6 +3376,8 @@ func TestEffectiveConfigKeepsExplicitConfigAndOptionsBeforeModelEndpoint(t *test
 func TestEffectiveConfigKeepsExplicitRegionBeforeApplicationInferenceProfileARN(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_DEFAULT_REGION", "")
+	// Keep the shared config file's region out of the fallback.
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.ID = "arn:aws:bedrock:us-west-2:123456789012:application-inference-profile/abc123"

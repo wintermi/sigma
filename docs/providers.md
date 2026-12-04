@@ -711,7 +711,9 @@ The Bedrock adapter uses stdlib HTTP, SigV4 signing, and EventStream parsing; it
 does not import the AWS SDK. Configure the region with `bedrock.WithRegion` or
 provider options; if neither is set and the model ID sent is a Bedrock ARN, such
 as an inference profile, provisioned, or imported model ARN, the ARN's region is
-used; otherwise it falls back to `AWS_REGION` and then `AWS_DEFAULT_REGION`. Bedrock first accepts a request-scoped bearer token, then
+used; otherwise it falls back to `AWS_REGION`, then `AWS_DEFAULT_REGION`, and
+then the `region` of the `AWS_PROFILE` profile (or `default`) in the shared
+config file. Bedrock first accepts a request-scoped bearer token, then
 uses the configured credential source. The default `CredentialSourceAuto`
 source uses request-scoped static credentials when they are set, as a request
 API key wins over the client's resolver; otherwise it tries the auth resolver
