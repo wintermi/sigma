@@ -10600,14 +10600,14 @@
         "image"
       ],
       "supportsTools": true,
-      "supportsThinking": false,
+      "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.5,
-        "outputPerMillion": 1.5,
-        "cacheReadInputPerMillion": 0.05,
+        "inputPerMillion": 0.7,
+        "outputPerMillion": 2.1,
+        "cacheReadInputPerMillion": 0.07,
         "currency": "USD"
       },
-      "contextWindow": 262144,
+      "contextWindow": 1048576,
       "maxOutputTokens": 262144,
       "headers": {},
       "authEnvNames": [
@@ -10615,8 +10615,20 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "mistral"
-      }
+        "modelFamily": "mistral",
+        "mistral_reasoning_mode": "reasoning_effort"
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "off",
+        "minimal",
+        "xhigh",
+        "max"
+      ]
     },
     {
       "id": "mistral-medium-2604",

@@ -41,6 +41,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Gemini 3 and later models on Google and Vertex honor strict tool metadata: a strict tool is sent with the derived strict schema, and the request uses the `VALIDATED` function calling mode, so Gemini validates the calls. Strict metadata was ignored, so the tool was sent with its original schema and calls were not validated. A boolean `supportsStrictTools` in the model's `ProviderMetadata` overrides the version check.
 - OpenRouter flags an empty `stop` as a failed turn only when its `native_finish_reason` is a known upstream failure: `MALFORMED_RESPONSE`, `OTHER` or `insufficient_system_resource`. Any native reason missing from a list of clean stops was flagged, so a legitimately empty turn with a provider-specific clean reason failed with a retried "Provider returned an empty response" error.
 - Gemini 4 Argon and Gemini 4 Carbon on Google, Vertex, GitHub Copilot, and OpenCode, and Gemini 4 Argon on OpenCode Go, cost $4 input, $20 output, and $0.20 cached input per million tokens. The rows had half those rates, so cost estimates were half the billed amount.
+- Mistral `mistral-large-latest` matches `mistral-large-4`, which the alias now serves: 1,048,576-token context, low to high thinking, and $0.70 input, $2.10 output, and $0.07 cached input per million tokens. The row kept the previous model's 262,144-token context, no thinking, and $0.50 and $1.50 rates.
 
 ## [1.1.0] - 2026-11-29
 
