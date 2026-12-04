@@ -22,6 +22,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 
 ### Fixed
 
+- The surface probe's `go` route skips logprobs for `beam-contributor`, which OpenCode Go rejects for that model: `'logprobs' only supports false with this model`. Every run reported the case as inconclusive.
 - OpenCode Zen Gemini 3.6, 3.7, and 3.8 Flash cost $0.75 input, $3.75 output, and $0.075 cached input per million tokens, as on Google. The rows had twice those rates, so cost estimates were twice the billed amount. OpenCode Zen `glm-5.3` costs $0.56, $1.76, and $0.104, `deepseek-v4.1-flash` costs $0.12, $0.48, and $0.0024, and `deepseek-v4-pro` output costs $3.48 rather than $3.84.
 - DeepSeek `deepseek-flash` matches DeepSeek V4.1 Flash, which the alias now serves: $0.30 input, $1.20 output, and $0.006 cached input per million tokens, a 1,000,000-token context, a 384,000-token output limit, and the `low` reasoning level. The row kept the previous model's half-price rates.
 - Mistral `ministral-3b-latest` and `ministral-8b-latest` match Ministral 3, which the aliases now serve: $0.10 and $0.15 per million input and output tokens, and 131,072-token and 262,144-token contexts.

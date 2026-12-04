@@ -1893,6 +1893,7 @@ func openCodeProbeCases(route routeSpec, model sigma.Model) []probeCase {
 // openCodeGoRejectedProbeCases lists cases OpenCode Go rejects for a model
 // because of an upstream limit that no catalog field describes.
 var openCodeGoRejectedProbeCases = map[sigma.ModelID][]string{
+	"beam-contributor":           {"logprobs"},
 	"deepseek-v4.1-flash":        {"logprobs"},
 	"iceman-contributor-free":    {"json_object", jsonSchemaType},
 	"muse-spark-1.2-contributor": {"tool_required_file_read"},
