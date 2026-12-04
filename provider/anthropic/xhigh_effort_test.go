@@ -33,3 +33,30 @@ func TestAdaptiveXHighEffortRequiresNativeSupportOrMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestAdaptiveEffortSendsOnlyAnthropicEfforts(t *testing.T) {
+	t.Parallel()
+
+	// minimal has no Anthropic effort; whether the catalog leaves it unmapped
+	// or maps it to itself, it must be sent as low.
+	tests := []struct {
+		provider sigma.ProviderID
+		id       sigma.ModelID
+	}{
+		{provider: sigma.ProviderAnthropic, id: "claude-opus-4-7"},
+		{provider: sigma.ProviderAnthropic, id: "claude-sonnet-5"},
+		{provider: sigma.ProviderOpenCode, id: "claude-opus-4-7"},
+	}
+	for _, tt := range tests {
+		model, ok := sigma.GetModel(tt.provider, tt.id)
+		if !ok {
+			t.Fatalf("missing generated model %s/%s", tt.provider, tt.id)
+		}
+		if got := adaptiveEffort(model, sigma.Options{ReasoningLevel: sigma.ThinkingLevelMinimal}); got != "low" {
+			t.Errorf("%s/%s minimal effort = %q, want low", tt.provider, tt.id, got)
+		}
+		if got := adaptiveEffort(model, sigma.Options{ReasoningLevel: sigma.ThinkingLevelMedium}); got != "medium" {
+			t.Errorf("%s/%s medium effort = %q, want medium", tt.provider, tt.id, got)
+		}
+	}
+}

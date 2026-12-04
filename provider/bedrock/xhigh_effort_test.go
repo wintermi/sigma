@@ -41,3 +41,29 @@ func TestConverseXHighEffortRequiresNativeSupportOrMapping(t *testing.T) {
 		}
 	}
 }
+
+// minimal has no Claude effort. Bedrock rows that map it to itself, and rows
+// that leave it unmapped, must both send low.
+func TestConverseMinimalEffortSendsLow(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []sigma.ModelID{
+		"global.anthropic.claude-opus-4-7",
+		"global.anthropic.claude-opus-5",
+		"global.anthropic.claude-sonnet-5",
+	} {
+		model, ok := sigma.GetModel(sigma.ProviderAmazonBedrock, id)
+		if !ok {
+			t.Fatalf("missing generated model %s", id)
+		}
+		payload, err := conversePayload(model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+			sigma.Options{ReasoningLevel: sigma.ThinkingLevelMinimal}, Config{Region: "us-east-1"})
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		outputConfig, _ := payload.AdditionalModelRequestFields["output_config"].(map[string]any)
+		if got := outputConfig["effort"]; got != "low" {
+			t.Errorf("%s minimal effort = %v, want low", id, got)
+		}
+	}
+}

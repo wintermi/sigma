@@ -1038,8 +1038,9 @@ func bedrockThinkingEffort(model sigma.Model, level sigma.ThinkingLevel) string 
 		}
 		return "high"
 	}
+	// Levels without an effort of their own, such as minimal, use the mapping below.
 	if level != "" {
-		if value, ok := model.ProviderThinkingLevel(level); ok {
+		if value, ok := model.ProviderThinkingLevel(level); ok && validBedrockClaudeEffort(value) {
 			return value
 		}
 	}
@@ -1052,6 +1053,15 @@ func bedrockThinkingEffort(model sigma.Model, level sigma.ThinkingLevel) string 
 		return "high"
 	default:
 		return "high"
+	}
+}
+
+func validBedrockClaudeEffort(effort string) bool {
+	switch effort {
+	case "low", "medium", "high", "xhigh", "max":
+		return true
+	default:
+		return false
 	}
 }
 

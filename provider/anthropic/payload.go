@@ -789,8 +789,9 @@ func adaptiveEffort(model sigma.Model, opts sigma.Options) string {
 		}
 		return "high"
 	}
+	// Levels without an effort of their own, such as minimal, use the mapping below.
 	if opts.ReasoningLevel != "" && opts.ReasoningLevel != sigma.ThinkingLevelOff {
-		if value, ok := model.ProviderThinkingLevel(opts.ReasoningLevel); ok && value != "" {
+		if value, ok := model.ProviderThinkingLevel(opts.ReasoningLevel); ok && validAnthropicEffort(value) {
 			return value
 		}
 	}

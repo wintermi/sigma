@@ -12,6 +12,10 @@ out in release notes.
 
 See [release notes](docs/release-notes-v1.2.0.md).
 
+### Fixed
+
+- Claude models with adaptive thinking send the `minimal` reasoning level as effort `low`, on Anthropic Messages and Amazon Bedrock. It was sent as effort `minimal`, which Claude rejects with a 400: a level the model's metadata leaves unmapped was sent as its own name, and Bedrock and OpenCode catalog rows map `minimal` to itself. A mapped effort is now used only when it is one Claude accepts (`low`, `medium`, `high`, `xhigh`, or `max`).
+
 ## [1.1.0] - 2026-11-29
 
 See [release notes](docs/release-notes-v1.1.0.md).
