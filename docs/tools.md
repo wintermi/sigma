@@ -220,8 +220,8 @@ caller-owned schemas and arguments are preserved. For example, an optional
 null as omission, while an optional `{}` property retains it.
 
 Strict derivation is available on strict-capable OpenAI-compatible Chat
-Completions models, Responses routes, Mistral Conversations, and capability-
-gated Anthropic Messages models. Built-in direct Anthropic models advertise
+Completions models, Responses routes, Mistral Conversations, Gemini 3 and later
+models on Google and Vertex, and capability-gated Anthropic Messages models. Built-in direct Anthropic models advertise
 support; custom models and compatible endpoints can use
 `AnthropicMessagesCompat.SupportsStrictTools` or
 `anthropic.MessagesCompat.StrictTools`. Strict derivation rejects schemas that
@@ -238,6 +238,15 @@ false strict metadata preserves the original schema, and other provider routes
 remain unchanged.
 Responses routes send `strict: false` for those tools, because the Responses
 API treats an omitted `strict` as `true`.
+
+On Gemini, a request with a strict tool also sets the `VALIDATED` function
+calling mode, in which Gemini validates calls with constrained decoding and the
+model can still answer in text. A `none` or `any` tool choice, or a caller
+`toolConfig` or `functionCallingConfig` provider option, takes precedence. A
+boolean `supportsStrictTools` in the model's `ProviderMetadata` overrides the
+version check, as for a Gemini model served under an ID without its version.
+The `parameters` tool schema format cannot express the nullable types a strict
+schema uses, so with it strict metadata is ignored.
 
 ## Streaming Tool Calls
 

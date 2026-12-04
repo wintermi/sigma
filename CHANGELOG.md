@@ -38,6 +38,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Gemini image results with no image return a provider error alongside the result, with the `error` stop reason, unless a safety stop or token limit explains the missing image. A text-only refusal ending in `STOP`, or a finish reason such as `OTHER` or `MALFORMED_RESPONSE`, returned a nil error, so callers treated a failed generation as a success.
 - OpenAI image generation returns a provider error alongside the result, with the `error` stop reason, when a non-streaming response has no images, such as `data: []`. It returned `end-turn` and a nil error.
 - OpenRouter image generation returns a provider error alongside the result, with the `error` stop reason, when a response has no image and no content filter or token limit explains it, as when the model answers `stop` with only a refusal in text. It returned a nil error.
+- Gemini 3 and later models on Google and Vertex honor strict tool metadata: a strict tool is sent with the derived strict schema, and the request uses the `VALIDATED` function calling mode, so Gemini validates the calls. Strict metadata was ignored, so the tool was sent with its original schema and calls were not validated. A boolean `supportsStrictTools` in the model's `ProviderMetadata` overrides the version check.
 
 ## [1.1.0] - 2026-11-29
 

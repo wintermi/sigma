@@ -29,7 +29,7 @@ func TestGoogleToolSchemaRewritesConstAsEnum(t *testing.T) {
 			"pick": map[string]any{"const": "a", "enum": []any{"a", "b"}},
 		},
 	}
-	tools, err := googleTools(sigma.ProviderGoogle, []sigma.Tool{{Name: "lookup", InputSchema: schema}}, sigma.Options{})
+	tools, _, err := googleTools(sigma.Model{Provider: sigma.ProviderGoogle}, []sigma.Tool{{Name: "lookup", InputSchema: schema}}, sigma.Options{})
 	if err != nil {
 		t.Fatalf("googleTools returned error: %v", err)
 	}

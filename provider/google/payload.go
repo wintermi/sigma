@@ -17,6 +17,7 @@ import (
 	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/providertext"
+	"github.com/wintermi/sigma/internal/toolschema"
 	"github.com/wintermi/sigma/internal/transform"
 )
 
@@ -85,14 +86,16 @@ func generativePayload(model sigma.Model, req sigma.Request, opts sigma.Options)
 	if len(generationConfig) > 0 {
 		payload["generationConfig"] = generationConfig
 	}
+	strictTools := false
 	if len(transformed.Tools) > 0 {
-		tools, err := googleTools(model.Provider, transformed.Tools, opts)
+		tools, strict, err := googleTools(model, transformed.Tools, opts)
 		if err != nil {
 			return nil, err
 		}
 		payload["tools"] = tools
+		strictTools = strict
 	}
-	addGoogleProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0)
+	addGoogleProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, strictTools)
 	return payload, nil
 }
 
@@ -361,21 +364,36 @@ func googleImage(block sigma.ContentBlock) (map[string]any, error) {
 	}
 }
 
-func googleTools(provider sigma.ProviderID, tools []sigma.Tool, opts sigma.Options) ([]map[string]any, error) {
+// googleTools converts tools to Gemini declarations. It also reports whether
+// any declaration uses a strict schema, which needs the VALIDATED mode.
+func googleTools(model sigma.Model, tools []sigma.Tool, opts sigma.Options) ([]map[string]any, bool, error) {
 	declarations := make([]map[string]any, 0, len(tools))
 	providerTools := make([]map[string]any, 0, len(tools))
-	useParameters, err := googleUseLegacyToolParameters(provider, opts)
+	useParameters, err := googleUseLegacyToolParameters(model.Provider, opts)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	// The OpenAPI parameters format cannot express the nullable types a
+	// strict schema uses.
+	supportsStrict := !useParameters && googleSupportsStrictTools(model)
+	anyStrict := false
 	for _, tool := range tools {
 		if tool.ProviderDefinedType != "" {
 			providerTools = append(providerTools, googleProviderTool(tool))
 			continue
 		}
-		parameters, err := jsonValue(tool.InputSchema)
-		if err != nil {
-			return nil, fmt.Errorf("google generative ai: tool %q schema: %w", tool.Name, err)
+		var parameters any
+		if supportsStrict && toolschema.Enabled(tool.ProviderMetadata) {
+			parameters, err = toolschema.MakeStrict(tool.InputSchema)
+			if err != nil {
+				return nil, false, fmt.Errorf("google generative ai: tool %q strict schema: %w", tool.Name, err)
+			}
+			anyStrict = true
+		} else {
+			parameters, err = jsonValue(tool.InputSchema)
+			if err != nil {
+				return nil, false, fmt.Errorf("google generative ai: tool %q schema: %w", tool.Name, err)
+			}
 		}
 		if parameters == nil {
 			parameters = map[string]any{"type": "object"}
@@ -396,7 +414,20 @@ func googleTools(provider sigma.ProviderID, tools []sigma.Tool, opts sigma.Optio
 		converted = append(converted, map[string]any{"functionDeclarations": declarations})
 	}
 	converted = append(converted, providerTools...)
-	return converted, nil
+	return converted, anyStrict, nil
+}
+
+// googleSupportsStrictTools reports whether model checks function calls
+// against their declarations in the VALIDATED mode, as Gemini 3 and later do.
+// A boolean supportsStrictTools in the model's provider metadata overrides
+// the version check, as for a Gemini model served under an ID without its
+// version.
+func googleSupportsStrictTools(model sigma.Model) bool {
+	if value, ok := model.ProviderMetadata["supportsStrictTools"].(bool); ok {
+		return value
+	}
+	major, ok := geminiMajorVersion(model.ID)
+	return ok && major >= 3
 }
 
 func googleUseLegacyToolParameters(provider sigma.ProviderID, opts sigma.Options) (bool, error) {
@@ -614,9 +645,9 @@ func addGenerationConfigProviderOptions(config map[string]any, provider sigma.Pr
 	copyOption(config, options, providerOptionTopKGo, "topK")
 }
 
-func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools bool) {
+func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools, strictTools bool) {
 	options := providerOptions(opts, provider)
-	if value, ok := googleToolConfig(options, opts, hasTools); ok {
+	if value, ok := googleToolConfig(options, opts, hasTools, strictTools); ok {
 		payload["toolConfig"] = value
 	}
 	if value, ok := options[providerOptionSafetySettings]; ok {
@@ -629,7 +660,7 @@ func addGoogleProviderOptions(payload map[string]any, provider sigma.ProviderID,
 	}
 }
 
-func googleToolConfig(options map[string]any, opts sigma.Options, hasTools bool) (any, bool) {
+func googleToolConfig(options map[string]any, opts sigma.Options, hasTools, strictTools bool) (any, bool) {
 	if value, ok := options[providerOptionToolConfig]; ok {
 		return value, true
 	}
@@ -648,6 +679,16 @@ func googleToolConfig(options map[string]any, opts sigma.Options, hasTools bool)
 	choice := string(opts.ToolChoice)
 	if opts.GoogleOptions != nil && opts.GoogleOptions.ToolChoice != "" {
 		choice = opts.GoogleOptions.ToolChoice
+	}
+	// Gemini validates calls with constrained decoding in the VALIDATED mode,
+	// which lets the model answer in text as AUTO does. NONE and ANY are
+	// kept, as they forbid or require a call.
+	if strictTools {
+		switch strings.ToLower(choice) {
+		case "none", "any":
+		default:
+			return map[string]any{"functionCallingConfig": map[string]any{"mode": "VALIDATED"}}, true
+		}
 	}
 	if choice == "" {
 		return nil, false
