@@ -222,9 +222,17 @@ func defaultChainCredential(ctx context.Context, model sigma.Model, opts sigma.O
 		defaultChainCredentialCache.put(fingerprint, credentials, now)
 		return credentials, nil
 	}
-	if credentials, ok := imdsCredentials(ctx, metadataClient); ok {
-		defaultChainCredentialCache.put(fingerprint, credentials, now)
-		return credentials, nil
+	if !imdsUnavailable.active(fingerprint, now) {
+		if credentials, ok := imdsCredentials(ctx, metadataClient); ok {
+			defaultChainCredentialCache.put(fingerprint, credentials, now)
+			return credentials, nil
+		}
+		// Off EC2 the lookup only ends at its timeouts, so remember the miss
+		// rather than wait again on every request. A canceled request says
+		// nothing about the metadata service.
+		if ctx.Err() == nil {
+			imdsUnavailable.record(fingerprint, now)
+		}
 	}
 	return CredentialInfo{}, credentialError("bedrock converse stream: retrieve AWS credentials", sigma.ErrCredentialUnavailable, bedrockConfig, []string{
 		"env:AWS_BEARER_TOKEN_BEDROCK",
@@ -248,7 +256,33 @@ const (
 	awsCredentialCacheTTL = 15 * time.Minute
 	// awsCredentialRefreshSkew refreshes expiring credentials early.
 	awsCredentialRefreshSkew = 5 * time.Minute
+	// imdsUnavailableTTL skips the instance metadata service after it gave no
+	// credentials.
+	imdsUnavailableTTL = time.Minute
 )
+
+// imdsMissCache records that the instance metadata service gave no
+// credentials for a credential environment.
+type imdsMissCache struct {
+	mu          sync.Mutex
+	fingerprint string
+	until       time.Time
+}
+
+var imdsUnavailable imdsMissCache
+
+func (c *imdsMissCache) active(fingerprint string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fingerprint == fingerprint && now.Before(c.until)
+}
+
+func (c *imdsMissCache) record(fingerprint string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fingerprint = fingerprint
+	c.until = now.Add(imdsUnavailableTTL)
+}
 
 // awsCredentialCache caches the resolved default-chain credential so the
 // profile, ECS, STS, and IMDS lookups do not run on every request. Entries are

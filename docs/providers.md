@@ -752,7 +752,9 @@ without consulting an overridden default file.
 Profile and metadata-service credentials are cached against the credential
 environment: credentials without an expiry are cached for 15 minutes, and
 expiring credentials are cached until five minutes before expiry. A subsequent
-request resolves them again. Changing a profile file in place does not
+request resolves them again. When the instance metadata service gives no
+credentials, it is skipped for one minute for the same credential environment,
+so hosts outside EC2 do not wait for its timeouts on every request. Changing a profile file in place does not
 immediately invalidate that cache. Environment
 and request-scoped static credentials are checked before the cache.
 
