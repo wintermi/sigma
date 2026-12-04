@@ -16,15 +16,19 @@ import (
 	"github.com/wintermi/sigma"
 )
 
-// Off EC2 each instance metadata lookup only ends at its timeouts, about two
-// seconds, so a miss is remembered rather than repeated on every request. A
-// canceled request is not taken as a miss.
+// Off EC2 each instance metadata lookup only ends at its timeouts or a refused
+// connection, so a service that never answers is remembered rather than
+// queried on every request. A canceled request is not taken as a miss.
 func TestDefaultCredentialDetectorRemembersInstanceMetadataMisses(t *testing.T) {
 	clearAWSCredentialEnv(t)
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		http.NotFound(w, r)
+		// Drop the connection without a response, as an absent service does.
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
 	}))
 	t.Cleanup(server.Close)
 	t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", server.URL)
@@ -53,5 +57,37 @@ func TestDefaultCredentialDetectorRemembersInstanceMetadataMisses(t *testing.T) 
 	}
 	if got := calls.Load(); got != first {
 		t.Fatalf("instance metadata requests = %d after a remembered miss, want %d", got, first)
+	}
+}
+
+// An HTTP error, such as IMDS throttling, comes from a metadata service that
+// is present, so the next request asks it again instead of failing for the
+// whole miss window.
+func TestDefaultCredentialDetectorRetriesInstanceMetadataAfterHTTPError(t *testing.T) {
+	clearAWSCredentialEnv(t)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", server.URL)
+	detect := func() error {
+		_, err := (DefaultCredentialDetector{}).Detect(context.Background(), bedrockTestModel(sigma.ProviderAmazonBedrock), sigma.Options{}, Config{
+			Region:           "us-east-1",
+			CredentialSource: CredentialSourceDefaultChain,
+		})
+		return err
+	}
+
+	if err := detect(); !errors.Is(err, sigma.ErrCredentialUnavailable) {
+		t.Fatalf("Detect error = %v, want credentials unavailable", err)
+	}
+	first := calls.Load()
+	if err := detect(); !errors.Is(err, sigma.ErrCredentialUnavailable) {
+		t.Fatalf("Detect error = %v, want credentials unavailable", err)
+	}
+	if got := calls.Load(); got <= first {
+		t.Fatalf("instance metadata requests = %d after a throttled lookup, want more than %d", got, first)
 	}
 }

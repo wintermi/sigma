@@ -223,14 +223,17 @@ func defaultChainCredential(ctx context.Context, model sigma.Model, opts sigma.O
 		return credentials, nil
 	}
 	if !imdsUnavailable.active(fingerprint, now) {
-		if credentials, ok := imdsCredentials(ctx, metadataClient); ok {
+		credentials, ok, answered := imdsCredentials(ctx, metadataClient)
+		if ok {
 			defaultChainCredentialCache.put(fingerprint, credentials, now)
 			return credentials, nil
 		}
-		// Off EC2 the lookup only ends at its timeouts, so remember the miss
-		// rather than wait again on every request. A canceled request says
-		// nothing about the metadata service.
-		if ctx.Err() == nil {
+		// Off EC2 the lookup only ends at its timeouts or a refused
+		// connection, so remember a service that never answered rather than
+		// wait again on every request. An HTTP error, such as throttling, is a
+		// transient failure of a present service, and a canceled request says
+		// nothing about the service.
+		if !answered && ctx.Err() == nil {
 			imdsUnavailable.record(fingerprint, now)
 		}
 	}
@@ -660,74 +663,79 @@ func webIdentityCredentials(ctx context.Context, client *http.Client) (Credentia
 	}, true, nil
 }
 
-func imdsCredentials(ctx context.Context, client *http.Client) (CredentialInfo, bool) {
+// imdsCredentials fetches the instance role's credentials. answered reports
+// whether the metadata service sent any HTTP response, which tells a
+// transient failure apart from a host with no metadata service.
+func imdsCredentials(ctx context.Context, client *http.Client) (info CredentialInfo, ok bool, answered bool) {
 	if strings.EqualFold(os.Getenv("AWS_EC2_METADATA_DISABLED"), "true") {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, false
 	}
 	endpoint := strings.TrimRight(os.Getenv("AWS_EC2_METADATA_SERVICE_ENDPOINT"), "/")
 	if endpoint == "" {
 		endpoint = "http://169.254.169.254"
 	}
-	token := imdsToken(ctx, client, endpoint)
+	token, answered := imdsToken(ctx, client, endpoint)
 	roleCtx, cancelRole := context.WithTimeout(ctx, imdsRequestTimeout)
 	defer cancelRole()
 	roleReq, err := http.NewRequestWithContext(roleCtx, http.MethodGet, endpoint+"/latest/meta-data/iam/security-credentials/", nil) // #nosec G704 -- IMDS endpoint is the AWS metadata service or its documented endpoint override.
 	if err != nil {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, answered
 	}
 	if token != "" {
 		roleReq.Header.Set("X-aws-ec2-metadata-token", token)
 	}
 	resp, err := client.Do(roleReq) // #nosec G704 -- IMDS endpoint is the AWS metadata service or its documented endpoint override.
 	if err != nil {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, answered
 	}
 	roleData, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	if err != nil || resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, true
 	}
 	role := strings.TrimSpace(strings.Split(string(roleData), "\n")[0])
 	if role == "" {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, true
 	}
 	credCtx, cancelCred := context.WithTimeout(ctx, imdsRequestTimeout)
 	defer cancelCred()
 	credReq, err := http.NewRequestWithContext(credCtx, http.MethodGet, endpoint+"/latest/meta-data/iam/security-credentials/"+url.PathEscape(role), nil) // #nosec G704 -- IMDS endpoint is the AWS metadata service or its documented endpoint override.
 	if err != nil {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, true
 	}
 	if token != "" {
 		credReq.Header.Set("X-aws-ec2-metadata-token", token)
 	}
-	info, err := awsCredentialsFromRequest(client, credReq)
+	info, err = awsCredentialsFromRequest(client, credReq)
 	if err != nil {
-		return CredentialInfo{}, false
+		return CredentialInfo{}, false, true
 	}
-	return info, true
+	return info, true, true
 }
 
-func imdsToken(ctx context.Context, client *http.Client, endpoint string) string {
+// imdsToken requests an IMDSv2 session token; answered reports whether the
+// metadata service sent any HTTP response.
+func imdsToken(ctx context.Context, client *http.Client, endpoint string) (token string, answered bool) {
 	ctx, cancel := context.WithTimeout(ctx, imdsRequestTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint+"/latest/api/token", nil) // #nosec G704 -- IMDS endpoint is the AWS metadata service or its documented endpoint override.
 	if err != nil {
-		return ""
+		return "", false
 	}
 	req.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", "21600")
 	resp, err := client.Do(req) // #nosec G704 -- IMDS endpoint is the AWS metadata service or its documented endpoint override.
 	if err != nil {
-		return ""
+		return "", false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return ""
+		return "", true
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if err != nil {
-		return ""
+		return "", true
 	}
-	return strings.TrimSpace(string(data))
+	return strings.TrimSpace(string(data)), true
 }
 
 func awsCredentialsFromRequest(client *http.Client, req *http.Request) (CredentialInfo, error) {
