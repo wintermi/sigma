@@ -71,6 +71,11 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 			frames: []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"STOP"}]}`},
 		},
 		{
+			name:    "reasoning only with a malformed function call",
+			frames:  []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"MALFORMED_FUNCTION_CALL"}]}`},
+			wantErr: true,
+		},
+		{
 			name:    "reasoning only with insufficient resources",
 			frames:  []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"insufficient_system_resource"}]}`},
 			wantErr: true,

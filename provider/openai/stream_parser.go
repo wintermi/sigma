@@ -193,11 +193,17 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 }
 
 // failedStopNativeReasons are upstream failures OpenRouter reports as
-// finish_reason "stop". Any other native reason is taken as a clean stop, as
-// OpenRouter does not publish its clean reasons and a provider-specific one
-// would otherwise turn a legitimately empty turn into a retried error.
+// finish_reason "stop": Gemini's non-image failure finish reasons,
+// Anthropic's refusal, DeepSeek's insufficient_system_resource, and a generic
+// error. Any other native reason is taken as a clean stop, as OpenRouter does
+// not publish its clean reasons and a provider-specific one would otherwise
+// turn a legitimately empty turn into a retried error.
 var failedStopNativeReasons = map[string]struct{}{
-	"malformed_response": {}, "other": {}, "insufficient_system_resource": {},
+	"malformed_response": {}, "malformed_function_call": {}, "unexpected_tool_call": {},
+	"too_many_tool_calls": {}, "missing_thought_signature": {}, "other": {},
+	"safety": {}, "recitation": {}, "language": {}, "blocklist": {},
+	"prohibited_content": {}, "spii": {}, "refusal": {}, "error": {},
+	"insufficient_system_resource": {},
 }
 
 // emptyStopWithFailedNativeReason reports an end-turn stop with no visible
