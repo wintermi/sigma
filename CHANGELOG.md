@@ -49,6 +49,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Google and Vertex Gemini usage records `toolUsePromptTokenCount`, the prompt tokens added by tools such as Google Search grounding, as `Usage.ToolUseInputTokens`. They were counted only in `TotalTokens`.
 - Google and Vertex Gemini requests with tools return a local invalid-options error for a tool choice Gemini has no mode for, such as `required`. The choice was dropped, so the request ran in the default mode and the model could answer without calling a tool.
 - Vertex Gemini image requests that use an API key without a project route through Vertex express mode, as Vertex Gemini text requests do. They failed with a missing-project error. Express mode serves only Gemini models, so Vertex Imagen and embedding requests still require a project.
+- The Qwen Token Plan catalogs, team and individual, international and China, add Qwen4 Max (`qwen4-max`), with text and image input, a 1M-token context, a 262,144-token output limit, and low, high, and xhigh reasoning effort.
 
 ## [1.1.0] - 2026-11-29
 

@@ -153,9 +153,10 @@ Release scope values:
   K2.6 with model-specific thinking controls; broader catalog, hosted-tool, and
   live-provider coverage remain deferred.
 - Qwen Token Plan uses the shared OpenAI-compatible Chat Completions adapter
-  through regional and Individual thin wrappers. The regional catalog remains
-  focused on Qwen3.7 Max and Qwen3.8 Max, while the Individual route provides a
-  curated seven-model catalog with model-specific input and thinking metadata.
+  through regional and Individual thin wrappers. The regional catalog has 20
+  Qwen, DeepSeek, GLM, Kimi, and MiniMax models, through Qwen4 Max, and the
+  Individual route a curated 13-model catalog, each with model-specific input
+  and thinking metadata.
   Broader catalog coverage and provider-specific hosted-tool behavior remain
   deferred.
 - Google Vertex reuses the Google payload and stream parser, but only a narrower Vertex-specific fixture set exists today.

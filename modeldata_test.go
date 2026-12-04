@@ -1689,6 +1689,7 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 		"deepseek-v4.1-flash-1017": {family: "deepseek-flash", maxOutputTokens: 384000, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
 		"glm-5.3":                  {family: "glm", maxOutputTokens: 131072, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
 		"qwen3.8-flash":            {family: "qwen", maxOutputTokens: 131072, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelMedium: "medium", ThinkingLevelXHigh: "xhigh"}},
+		"qwen4-max":                {family: "qwen", maxOutputTokens: 262144, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevelXHigh: "xhigh"}},
 	}
 	individualCount := 0
 	for _, model := range registry.ListModels() {
