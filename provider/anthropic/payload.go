@@ -279,6 +279,11 @@ func anthropicToolResultBlock(model sigma.Model, message sigma.Message) (map[str
 	if err != nil {
 		return nil, err
 	}
+	// Anthropic rejects an error result without content, and the turn stays
+	// in history, so every later request would fail too.
+	if message.IsError && emptyToolResultContent(content) {
+		content = emptyErrorToolResultText
+	}
 	block := map[string]any{
 		"type":        "tool_result",
 		"tool_use_id": message.ToolCallID,
@@ -288,6 +293,21 @@ func anthropicToolResultBlock(model sigma.Model, message sigma.Message) (map[str
 		block["is_error"] = true
 	}
 	return block, nil
+}
+
+// emptyErrorToolResultText stands in for the content of an error tool result
+// that has none.
+const emptyErrorToolResultText = "<empty>"
+
+func emptyToolResultContent(content any) bool {
+	switch typed := content.(type) {
+	case string:
+		return strings.TrimSpace(typed) == ""
+	case []map[string]any:
+		return len(typed) == 0
+	default:
+		return false
+	}
 }
 
 func anthropicInputContent(model sigma.Model, blocks []sigma.ContentBlock, toolResult bool) ([]map[string]any, error) {

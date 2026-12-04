@@ -28,6 +28,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Error bodies whose `error` is the message itself, such as xAI's `{"error":"Incorrect API key provided: …"}` and Ollama's `{"error":"prompt too long; …"}`, set `ProviderError.ProviderMessage` instead of `ProviderCode`. The whole message was taken as the code and the message left empty, so classification saw only the first 2 KiB of the body. A single word, as OAuth sends (`{"error":"invalid_grant"}`), is still the code.
 - Invalid API key errors that arrive as HTTP 400, Gemini's "API key not valid. Please pass a valid API key." and OpenAI's and xAI's "Incorrect API key provided", are classified as authentication errors. They were classified as invalid requests.
 - HTTP 402 Payment Required errors, including a `402` error code relayed without a status, are classified as billing errors. OpenRouter's "This request requires more credits" was classified as a generic provider error.
+- Anthropic Messages sends `<empty>` as the content of an error tool result that has no content or only blank text, as Amazon Bedrock already does. Anthropic rejects an `is_error` tool result with empty content, and as the result stays in the conversation, every later request failed too.
 
 ## [1.1.0] - 2026-11-29
 
