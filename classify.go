@@ -439,6 +439,9 @@ func diagnosticClass(diagnostic Diagnostic) ErrorClass {
 
 func messageIndicatesAuth(message string) bool {
 	return strings.Contains(message, "invalid api key") ||
+		// Gemini's 400 INVALID_ARGUMENT and OpenAI's and xAI's 400 wording.
+		strings.Contains(message, "api key not valid") ||
+		strings.Contains(message, "incorrect api key") ||
 		strings.Contains(message, "unauthorized") ||
 		strings.Contains(message, "authentication")
 }

@@ -26,6 +26,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Gateway errors reporting `upstream SSE stream failed`, such as an `upstream_error` relayed in a Responses `response.failed` event, are classified as transient and retryable. They were classified as unknown and not retried.
 - Google's 429 `RESOURCE_EXHAUSTED` errors are classified as rate limiting and retryable. Gemini's per-minute limit message says "You exceeded your current quota, please check your plan and billing details", so it was classified as a billing failure and not retried, and routing with `RoutePolicy.Fallback` gave up when no other candidate was left.
 - Error bodies whose `error` is the message itself, such as xAI's `{"error":"Incorrect API key provided: …"}` and Ollama's `{"error":"prompt too long; …"}`, set `ProviderError.ProviderMessage` instead of `ProviderCode`. The whole message was taken as the code and the message left empty, so classification saw only the first 2 KiB of the body. A single word, as OAuth sends (`{"error":"invalid_grant"}`), is still the code.
+- Invalid API key errors that arrive as HTTP 400, Gemini's "API key not valid. Please pass a valid API key." and OpenAI's and xAI's "Incorrect API key provided", are classified as authentication errors. They were classified as invalid requests.
 
 ## [1.1.0] - 2026-11-29
 
