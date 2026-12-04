@@ -6894,7 +6894,7 @@ func builtinTextModels() []Model {
 			Name:                 "Mistral Small 3.1 24B Instruct",
 			ContextWindow:        128000,
 			MaxOutputTokens:      128000,
-			SupportedInputs:      []ContentBlockType{ContentBlockType("text")},
+			SupportedInputs:      []ContentBlockType{ContentBlockType("text"), ContentBlockType("image")},
 			SupportsTools:        true,
 			InputCostPerMillion:  0.351,
 			OutputCostPerMillion: 0.555,

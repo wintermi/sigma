@@ -6253,7 +6253,8 @@
       "api": "openai-completions",
       "baseURL": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1",
       "supportedInputs": [
-        "text"
+        "text",
+        "image"
       ],
       "supportsTools": true,
       "supportsThinking": false,

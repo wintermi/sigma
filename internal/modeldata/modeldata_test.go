@@ -23,7 +23,7 @@ func TestCatalogFileChecksumAndValidation(t *testing.T) {
 		t.Fatalf("ReadFile returned error: %v", err)
 	}
 	sum := sha256.Sum256(data)
-	if got, want := hex.EncodeToString(sum[:]), "25d671e68cc4845a0c2b9ca920f2780f8778bd54e078a0b115aaad3308cf8e30"; got != want {
+	if got, want := hex.EncodeToString(sum[:]), "6e0545ee448bfc80d51fe309ce901d16bd61386bd6d66ad18b9c9e752a51f7f0"; got != want {
 		t.Fatalf("catalog checksum = %s, want %s", got, want)
 	}
 	if _, err := Decode(strings.NewReader(string(data))); err != nil {
