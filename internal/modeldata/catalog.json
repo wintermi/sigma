@@ -216,6 +216,7 @@
       "cost": {
         "inputPerMillion": 0.33,
         "outputPerMillion": 2.75,
+        "cacheReadInputPerMillion": 0.0825,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -248,7 +249,7 @@
         "currency": "USD"
       },
       "contextWindow": 300000,
-      "maxOutputTokens": 8192,
+      "maxOutputTokens": 10000,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
@@ -276,7 +277,7 @@
         "currency": "USD"
       },
       "contextWindow": 128000,
-      "maxOutputTokens": 8192,
+      "maxOutputTokens": 10000,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
@@ -305,7 +306,7 @@
         "currency": "USD"
       },
       "contextWindow": 300000,
-      "maxOutputTokens": 8192,
+      "maxOutputTokens": 10000,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
@@ -1321,7 +1322,7 @@
         "outputPerMillion": 1.2,
         "currency": "USD"
       },
-      "contextWindow": 204800,
+      "contextWindow": 196608,
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
@@ -1375,7 +1376,7 @@
         "outputPerMillion": 2,
         "currency": "USD"
       },
-      "contextWindow": 256000,
+      "contextWindow": 262144,
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
@@ -1515,7 +1516,7 @@
         "outputPerMillion": 1.5,
         "currency": "USD"
       },
-      "contextWindow": 256000,
+      "contextWindow": 262144,
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
@@ -1570,7 +1571,7 @@
         "outputPerMillion": 0.04,
         "currency": "USD"
       },
-      "contextWindow": 128000,
+      "contextWindow": 32768,
       "maxOutputTokens": 4096,
       "headers": {},
       "authEnvNames": [
@@ -1593,11 +1594,11 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.15,
-        "outputPerMillion": 0.35,
+        "inputPerMillion": 0.1,
+        "outputPerMillion": 0.3,
         "currency": "USD"
       },
-      "contextWindow": 32000,
+      "contextWindow": 32768,
       "maxOutputTokens": 8192,
       "headers": {},
       "authEnvNames": [
@@ -1624,7 +1625,7 @@
         "outputPerMillion": 2.5,
         "currency": "USD"
       },
-      "contextWindow": 262143,
+      "contextWindow": 262144,
       "maxOutputTokens": 16000,
       "headers": {},
       "authEnvNames": [
@@ -1652,8 +1653,8 @@
         "outputPerMillion": 3,
         "currency": "USD"
       },
-      "contextWindow": 262143,
-      "maxOutputTokens": 16000,
+      "contextWindow": 262144,
+      "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
@@ -1733,7 +1734,7 @@
         "outputPerMillion": 0.6,
         "currency": "USD"
       },
-      "contextWindow": 128000,
+      "contextWindow": 131072,
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
@@ -1760,7 +1761,7 @@
         "outputPerMillion": 0.3,
         "currency": "USD"
       },
-      "contextWindow": 128000,
+      "contextWindow": 131072,
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
@@ -1868,7 +1869,7 @@
         "outputPerMillion": 0.6,
         "currency": "USD"
       },
-      "contextWindow": 16384,
+      "contextWindow": 32768,
       "maxOutputTokens": 16384,
       "headers": {},
       "authEnvNames": [
@@ -1918,7 +1919,7 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.22,
+        "inputPerMillion": 0.45,
         "outputPerMillion": 1.8,
         "currency": "USD"
       },
@@ -1945,11 +1946,11 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.22,
-        "outputPerMillion": 1.8,
+        "inputPerMillion": 0.5,
+        "outputPerMillion": 1.2,
         "currency": "USD"
       },
-      "contextWindow": 131072,
+      "contextWindow": 262144,
       "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
@@ -1972,11 +1973,11 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.14,
-        "outputPerMillion": 1.4,
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 1.2,
         "currency": "USD"
       },
-      "contextWindow": 262000,
+      "contextWindow": 262144,
       "maxOutputTokens": 262000,
       "headers": {},
       "authEnvNames": [
@@ -2000,11 +2001,11 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.3,
-        "outputPerMillion": 1.5,
+        "inputPerMillion": 0.53,
+        "outputPerMillion": 2.66,
         "currency": "USD"
       },
-      "contextWindow": 262000,
+      "contextWindow": 262144,
       "maxOutputTokens": 262000,
       "headers": {},
       "authEnvNames": [
@@ -2031,7 +2032,7 @@
         "outputPerMillion": 2.2,
         "currency": "USD"
       },
-      "contextWindow": 204800,
+      "contextWindow": 202752,
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
@@ -2058,7 +2059,7 @@
         "outputPerMillion": 0.4,
         "currency": "USD"
       },
-      "contextWindow": 200000,
+      "contextWindow": 202752,
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
@@ -2086,7 +2087,7 @@
         "currency": "USD"
       },
       "contextWindow": 202752,
-      "maxOutputTokens": 101376,
+      "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
         "AWS_BEARER_TOKEN_BEDROCK"
@@ -5799,12 +5800,13 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.25,
-        "outputPerMillion": 0.69,
+        "inputPerMillion": 0.35,
+        "outputPerMillion": 0.75,
+        "cacheReadInputPerMillion": 0.35,
         "currency": "USD"
       },
       "contextWindow": 131072,
-      "maxOutputTokens": 32768,
+      "maxOutputTokens": 40960,
       "headers": {},
       "authEnvNames": [
         "CEREBRAS_API_KEY"
@@ -5906,7 +5908,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.06,
+        "inputPerMillion": 0.0605,
         "outputPerMillion": 0.4,
         "currency": "USD"
       },
@@ -6001,7 +6003,7 @@
         "inputPerMillion": 1.25,
         "outputPerMillion": 10,
         "currency": "USD",
-        "cacheReadInputPerMillion": 0.13
+        "cacheReadInputPerMillion": 0.125
       },
       "contextWindow": 400000,
       "maxOutputTokens": 128000,
@@ -6137,6 +6139,7 @@
       "cost": {
         "inputPerMillion": 0.1,
         "outputPerMillion": 0.3,
+        "cacheReadInputPerMillion": 0.05,
         "currency": "USD"
       },
       "contextWindow": 256000,
@@ -6921,7 +6924,7 @@
         "cacheReadInputPerMillion": 0.006,
         "currency": "USD"
       },
-      "contextWindow": 1000000,
+      "contextWindow": 1048576,
       "maxOutputTokens": 384000,
       "headers": {},
       "authEnvNames": [
@@ -6970,7 +6973,7 @@
         "cacheReadInputPerMillion": 0.006,
         "currency": "USD"
       },
-      "contextWindow": 1000000,
+      "contextWindow": 1048576,
       "maxOutputTokens": 384000,
       "headers": {},
       "authEnvNames": [
@@ -7119,8 +7122,8 @@
         "cacheReadInputPerMillion": 0.015,
         "currency": "USD"
       },
-      "contextWindow": 1000000,
-      "maxOutputTokens": 512000,
+      "contextWindow": 1048576,
+      "maxOutputTokens": 524288,
       "headers": {},
       "authEnvNames": [
         "FIREWORKS_API_KEY"
@@ -9605,12 +9608,12 @@
       },
       "thinkingLevelMap": {
         "low": "LOW",
+        "medium": "MEDIUM",
         "high": "HIGH"
       },
       "unsupportedThinkingLevels": [
         "off",
-        "minimal",
-        "medium"
+        "minimal"
       ]
     },
     {
@@ -9652,12 +9655,12 @@
       },
       "thinkingLevelMap": {
         "low": "LOW",
+        "medium": "MEDIUM",
         "high": "HIGH"
       },
       "unsupportedThinkingLevels": [
         "off",
-        "minimal",
-        "medium"
+        "minimal"
       ]
     },
     {
@@ -10382,8 +10385,9 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 2,
-        "outputPerMillion": 2,
+        "inputPerMillion": 0.3,
+        "outputPerMillion": 1,
+        "cacheReadInputPerMillion": 0.1,
         "currency": "USD"
       },
       "contextWindow": 262144,
@@ -10414,9 +10418,9 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.95,
-        "outputPerMillion": 4,
-        "cacheReadInputPerMillion": 0.16,
+        "inputPerMillion": 0.57,
+        "outputPerMillion": 2.4,
+        "cacheReadInputPerMillion": 0.114,
         "currency": "USD"
       },
       "contextWindow": 262144,
@@ -10721,12 +10725,12 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.04,
-        "outputPerMillion": 0.04,
-        "cacheReadInputPerMillion": 0.004,
+        "inputPerMillion": 0.1,
+        "outputPerMillion": 0.1,
+        "cacheReadInputPerMillion": 0.01,
         "currency": "USD"
       },
-      "contextWindow": 128000,
+      "contextWindow": 131072,
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
@@ -10750,12 +10754,12 @@
       "supportsTools": true,
       "supportsThinking": false,
       "cost": {
-        "inputPerMillion": 0.1,
-        "outputPerMillion": 0.1,
-        "cacheReadInputPerMillion": 0.01,
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.15,
+        "cacheReadInputPerMillion": 0.015,
         "currency": "USD"
       },
-      "contextWindow": 128000,
+      "contextWindow": 262144,
       "maxOutputTokens": 128000,
       "headers": {},
       "authEnvNames": [
@@ -10964,7 +10968,7 @@
         "cacheReadInputPerMillion": 0.015,
         "currency": "USD"
       },
-      "contextWindow": 256000,
+      "contextWindow": 262144,
       "maxOutputTokens": 256000,
       "headers": {},
       "authEnvNames": [
@@ -11001,7 +11005,7 @@
         "cacheReadInputPerMillion": 0.015,
         "currency": "USD"
       },
-      "contextWindow": 256000,
+      "contextWindow": 262144,
       "maxOutputTokens": 256000,
       "headers": {},
       "authEnvNames": [
@@ -12179,9 +12183,9 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.3,
-        "outputPerMillion": 1.2,
-        "cacheReadInputPerMillion": 0.006,
+        "inputPerMillion": 0.12,
+        "outputPerMillion": 0.48,
+        "cacheReadInputPerMillion": 0.0024,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -13328,6 +13332,7 @@
         "inputPerMillion": 3,
         "outputPerMillion": 15,
         "cacheReadInputPerMillion": 0.3,
+        "cacheWriteInputPerMillion": 3,
         "currency": "USD"
       },
       "contextWindow": 1048576,
@@ -13777,8 +13782,8 @@
         "cacheReadInputPerMillion": 0.042,
         "currency": "USD"
       },
-      "contextWindow": 1024000,
-      "maxOutputTokens": 64000,
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "headers": {},
       "authEnvNames": [
         "OPENCODE_API_KEY"
@@ -14463,7 +14468,7 @@
       ],
       "cost": {
         "inputPerMillion": 1.74,
-        "outputPerMillion": 3.84,
+        "outputPerMillion": 3.48,
         "cacheReadInputPerMillion": 0.145,
         "currency": "USD"
       },
@@ -14539,9 +14544,9 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 1.4,
-        "outputPerMillion": 4.4,
-        "cacheReadInputPerMillion": 0.26,
+        "inputPerMillion": 0.56,
+        "outputPerMillion": 1.76,
+        "cacheReadInputPerMillion": 0.104,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -16417,9 +16422,9 @@
         "max"
       ],
       "cost": {
-        "inputPerMillion": 1.5,
-        "outputPerMillion": 7.5,
-        "cacheReadInputPerMillion": 0.15,
+        "inputPerMillion": 0.75,
+        "outputPerMillion": 3.75,
+        "cacheReadInputPerMillion": 0.075,
         "currency": "USD"
       },
       "contextWindow": 1048576,
@@ -16447,20 +16452,20 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
-        "minimal": "minimal",
         "low": "low",
         "medium": "medium",
         "high": "high"
       },
       "unsupportedThinkingLevels": [
         "off",
+        "minimal",
         "xhigh",
         "max"
       ],
       "cost": {
-        "inputPerMillion": 1.5,
-        "outputPerMillion": 7.5,
-        "cacheReadInputPerMillion": 0.15,
+        "inputPerMillion": 0.75,
+        "outputPerMillion": 3.75,
+        "cacheReadInputPerMillion": 0.075,
         "currency": "USD"
       },
       "contextWindow": 1048576,
@@ -16488,20 +16493,20 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
-        "minimal": "minimal",
         "low": "low",
         "medium": "medium",
         "high": "high"
       },
       "unsupportedThinkingLevels": [
         "off",
+        "minimal",
         "xhigh",
         "max"
       ],
       "cost": {
-        "inputPerMillion": 1.5,
-        "outputPerMillion": 7.5,
-        "cacheReadInputPerMillion": 0.15,
+        "inputPerMillion": 0.75,
+        "outputPerMillion": 3.75,
+        "cacheReadInputPerMillion": 0.075,
         "currency": "USD"
       },
       "contextWindow": 1048576,
@@ -16581,20 +16586,21 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
         "max": "max"
       },
       "unsupportedThinkingLevels": [
         "off",
         "minimal",
-        "low",
         "medium",
-        "high",
         "xhigh"
       ],
       "cost": {
         "inputPerMillion": 3,
         "outputPerMillion": 15,
         "cacheReadInputPerMillion": 0.3,
+        "cacheWriteInputPerMillion": 3,
         "currency": "USD"
       },
       "contextWindow": 1048576,
@@ -18263,6 +18269,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -18284,7 +18291,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -18351,6 +18357,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -18372,7 +18379,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -18800,6 +18806,7 @@
       "cost": {
         "inputPerMillion": 2.5,
         "outputPerMillion": 7.5,
+        "cacheReadInputPerMillion": 0.5,
         "currency": "USD"
       },
       "contextWindow": 1000000,
@@ -19729,7 +19736,7 @@
         "cacheReadInputPerMillion": 0.11,
         "currency": "USD"
       },
-      "contextWindow": 204800,
+      "contextWindow": 202752,
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
@@ -19757,11 +19764,12 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0,
-        "outputPerMillion": 0,
+        "inputPerMillion": 1.2,
+        "outputPerMillion": 4,
+        "cacheReadInputPerMillion": 0.24,
         "currency": "USD"
       },
-      "contextWindow": 200000,
+      "contextWindow": 202752,
       "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
@@ -23234,12 +23242,12 @@
       },
       "thinkingLevelMap": {
         "low": "LOW",
+        "medium": "MEDIUM",
         "high": "HIGH"
       },
       "unsupportedThinkingLevels": [
         "off",
-        "minimal",
-        "medium"
+        "minimal"
       ]
     },
     {
@@ -23363,13 +23371,13 @@
       "supportsTools": true,
       "supportsThinking": true,
       "cost": {
-        "inputPerMillion": 0.15,
-        "outputPerMillion": 0.6,
-        "cacheReadInputPerMillion": 0.003,
+        "inputPerMillion": 0.3,
+        "outputPerMillion": 1.2,
+        "cacheReadInputPerMillion": 0.006,
         "currency": "USD"
       },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 393216,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 384000,
       "headers": {},
       "authEnvNames": [
         "DEEPSEEK_API_KEY"
@@ -23383,12 +23391,12 @@
         "requiresReasoningContentOnAssistantMessages": "supported"
       },
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "xhigh": "max"
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium"
       ]
     },
@@ -24336,6 +24344,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -24357,7 +24366,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -24424,6 +24432,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -24445,7 +24454,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -24909,6 +24917,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -24930,7 +24939,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -24997,6 +25005,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -25018,7 +25027,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -25660,6 +25668,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -25681,7 +25690,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -25748,6 +25756,7 @@
       "supportsTools": true,
       "supportsThinking": true,
       "thinkingLevelMap": {
+        "low": "low",
         "high": "high",
         "max": "max"
       },
@@ -25769,7 +25778,6 @@
       },
       "unsupportedThinkingLevels": [
         "minimal",
-        "low",
         "medium",
         "xhigh"
       ],
@@ -26010,7 +26018,7 @@
         "currency": "USD"
       },
       "contextWindow": 1000000,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
         "QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY",
@@ -26129,7 +26137,7 @@
         "currency": "USD"
       },
       "contextWindow": 1000000,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 131072,
       "headers": {},
       "authEnvNames": [
         "QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY",
@@ -26355,6 +26363,7 @@
         "inputPerMillion": 2,
         "outputPerMillion": 10,
         "cacheReadInputPerMillion": 0.2,
+        "cacheWriteInputPerMillion": 2,
         "currency": "USD"
       },
       "contextWindow": 1048576,
