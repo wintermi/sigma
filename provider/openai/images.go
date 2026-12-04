@@ -763,7 +763,12 @@ func decodeImagesResponse(body []byte, model sigma.ImageModel, req sigma.ImageRe
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openai images: decode response: %w", err)
 	}
-	return decoded.images(body, model, req)
+	images, err := decoded.images(body, model, req)
+	if err == nil && len(images.Images) == 0 {
+		images.StopReason = sigma.StopReasonError
+		err = sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenAIImages), model.ID, http.StatusOK, "", 0, body, fmt.Errorf("openai images: response has no images: %w", sigma.ErrProviderResponse))
+	}
+	return images, err
 }
 
 // images converts a decoded response. body is the raw response for provider

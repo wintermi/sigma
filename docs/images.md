@@ -186,6 +186,10 @@ persist with `MarshalRequest`, and when the conversation continues, on any
 model, each generated image is replayed as the text `(generated image
 omitted)`, because no provider accepts images in assistant input.
 
+A non-streaming response with no images, such as `data: []`, returns a provider
+error alongside the result, with the `error` stop reason. Streams keep the
+completion rule in [Streaming and cancellation](#streaming-and-cancellation).
+
 ## Examples
 
 The [images example](../examples/images/main.go) demonstrates both image input
