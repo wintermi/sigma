@@ -23,7 +23,7 @@ func TestGPTOSSCompletionsRoutesSendReasoningEffort(t *testing.T) {
 			continue
 		}
 		switch model.Provider {
-		case sigma.ProviderGroq, sigma.ProviderCerebras, sigma.ProviderTogether, "cloudflare-workers-ai":
+		case sigma.ProviderGroq, sigma.ProviderCerebras, "cloudflare-workers-ai":
 		default:
 			continue
 		}
@@ -38,7 +38,7 @@ func TestGPTOSSCompletionsRoutesSendReasoningEffort(t *testing.T) {
 			t.Errorf("%s/%s reasoning_effort = %v, want high (format %q)", model.Provider, model.ID, got, compat.reasoningFormat)
 		}
 	}
-	if found != 7 {
-		t.Fatalf("checked %d gpt-oss rows, want 7", found)
+	if found != 6 {
+		t.Fatalf("checked %d gpt-oss rows, want 6", found)
 	}
 }

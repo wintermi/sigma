@@ -18333,45 +18333,6 @@
       }
     },
     {
-      "id": "openai/gpt-oss-120b",
-      "name": "GPT OSS 120B",
-      "provider": "together",
-      "api": "openai-completions",
-      "baseURL": "https://api.together.ai/v1",
-      "supportedInputs": [
-        "text"
-      ],
-      "supportsTools": true,
-      "supportsThinking": true,
-      "cost": {
-        "inputPerMillion": 0.15,
-        "outputPerMillion": 0.6,
-        "currency": "USD"
-      },
-      "contextWindow": 131072,
-      "maxOutputTokens": 131072,
-      "headers": {},
-      "authEnvNames": [
-        "TOGETHER_API_KEY"
-      ],
-      "defaultTransport": "sse",
-      "providerMetadata": {
-        "modelFamily": "o-series"
-      },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "supportsReasoningEffort": "supported",
-        "maxTokensField": "max_tokens",
-        "reasoningFormat": "reasoning_effort",
-        "supportsStrictTools": "unsupported"
-      },
-      "unsupportedThinkingLevels": [
-        "off",
-        "minimal"
-      ]
-    },
-    {
       "id": "Qwen/Qwen3.6-Plus",
       "name": "Qwen3.6 Plus",
       "provider": "together",

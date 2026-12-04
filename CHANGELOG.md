@@ -51,6 +51,7 @@ See [release notes](docs/release-notes-v1.2.0.md).
 - Vertex Gemini image requests that use an API key without a project route through Vertex express mode, as Vertex Gemini text requests do. They failed with a missing-project error. Express mode serves only Gemini models, so Vertex Imagen and embedding requests still require a project.
 - The Qwen Token Plan catalogs, team and individual, international and China, add Qwen4 Max (`qwen4-max`), with text and image input, a 1M-token context, a 262,144-token output limit, and low, high, and xhigh reasoning effort.
 - The Ant Ling catalog adds Ling-3.0-flash, Ling-3.0-flash-VL, and Ling-3.2-flash, which the provider currently serves alongside Ling-3.1-flash. The VL and 3.2 models accept image input.
+- The Together catalog drops `openai/gpt-oss-120b`, which Together removes from serverless inference on December 9, 2026. Together recommends `zai-org/GLM-5.3-Flash` as the replacement.
 
 ## [1.1.0] - 2026-11-29
 
