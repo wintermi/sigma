@@ -44,7 +44,11 @@ func filterReasoningDetails(details []any) []any {
 			continue
 		}
 		var candidate map[string]any
-		if err := json.Unmarshal(raw, &candidate); err != nil || !validReasoningDetail(candidate) {
+		if err := json.Unmarshal(raw, &candidate); err != nil {
+			continue
+		}
+		completeSignatureOnlyText(candidate)
+		if !validReasoningDetail(candidate) {
 			continue
 		}
 		valid = append(valid, candidate)
@@ -159,6 +163,18 @@ func fillMissingReasoningDetailValue(target, source map[string]any, key string) 
 	}
 	if value, ok := source[key]; ok && value != nil {
 		target[key] = value
+	}
+}
+
+// completeSignatureOnlyText gives a signed reasoning.text detail without text,
+// such as Claude's final signature delta through OpenRouter, empty text so the
+// signature merges into the detail it signs instead of being dropped.
+func completeSignatureOnlyText(detail map[string]any) {
+	if detail["type"] != "reasoning.text" || detail["text"] != nil {
+		return
+	}
+	if signature, _ := detail["signature"].(string); signature != "" {
+		detail["text"] = ""
 	}
 }
 

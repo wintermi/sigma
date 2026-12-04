@@ -153,3 +153,32 @@ func TestReasoningReplayProvenanceAndPersistence(t *testing.T) {
 		t.Fatal("empty provenance matched")
 	}
 }
+
+func TestSignatureOnlyReasoningTextMergesIntoSignedDetail(t *testing.T) {
+	t.Parallel()
+
+	var details reasoningDetails
+	for _, delta := range []string{
+		`[{"type":"reasoning.text","text":"think ","index":0}]`,
+		`[{"type":"reasoning.text","text":"hard","index":0}]`,
+		`[{"type":"reasoning.text","signature":"sig-final","index":0}]`,
+		`[{"type":"reasoning.text","text":null,"index":0}]`,
+	} {
+		parsed, err := parseReasoningDetails(json.RawMessage(delta))
+		if err != nil {
+			t.Fatalf("parseReasoningDetails(%s) error = %v", delta, err)
+		}
+		for _, detail := range parsed {
+			details.add(detail)
+		}
+	}
+	want := []any{map[string]any{"type": "reasoning.text", "text": "think hard", "signature": "sig-final", "index": float64(0)}}
+	if got := details.all(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("merged details = %#v, want %#v", got, want)
+	}
+
+	parsed, err := parseReasoningDetails(json.RawMessage(`[{"type":"reasoning.text","signature":"sig","text":null}]`))
+	if err != nil || len(parsed) != 1 || parsed[0].(map[string]any)["text"] != "" {
+		t.Fatalf("null text with signature = %#v, %v; want empty signed text", parsed, err)
+	}
+}
