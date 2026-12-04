@@ -8,6 +8,7 @@ package sigma
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -291,6 +292,10 @@ func classForMessage(message string) (ErrorClass, bool) {
 	switch {
 	case message == "":
 		return "", false
+	// Checked first: the limit arrives inside a relay wrapper that reads as
+	// transient.
+	case messageIndicatesRequestBodyLimit(message):
+		return ErrorClassContextOverflow, true
 	case messageIndicatesAuth(message):
 		return ErrorClassAuth, true
 	case messageIndicatesBilling(message):
@@ -575,7 +580,21 @@ func messageIndicatesPrematureProviderStreamTermination(message string) bool {
 		strings.Contains(message, "stream ended before conversation.response.done")
 }
 
+// requestBodyLimitPattern matches OpenCode Go's request body size limit,
+// "decoded body exceeds 50331648 bytes", which it relays inside "Upstream
+// request failed".
+var requestBodyLimitPattern = regexp.MustCompile(`decoded body exceeds \d+ bytes`)
+
+// messageIndicatesRequestBodyLimit reports a request body over the provider's
+// size limit, which only a smaller conversation can fix.
+func messageIndicatesRequestBodyLimit(message string) bool {
+	return requestBodyLimitPattern.MatchString(message)
+}
+
 func messageIndicatesContextOverflow(message string) bool {
+	if messageIndicatesRequestBodyLimit(message) {
+		return true
+	}
 	if messageIndicatesRateLimit(message) || messageIndicatesTransient(message) {
 		return false
 	}
