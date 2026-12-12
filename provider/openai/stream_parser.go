@@ -186,6 +186,9 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		return parser.finalize(ctx), nativeFinishReasonError(model, parser.rawFinishReason, parser.nativeReason)
 	}
 	final := parser.finalize(ctx)
+	if final.StopReason == sigma.StopReasonToolCalls && len(parser.toolCalls) == 0 {
+		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{Message: "Tool call finish reason without a supported tool call"})
+	}
 	if flagsEmptyFailedNativeStops && emptyStopWithFailedNativeReason(final, parser.nativeReason) {
 		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
 			Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",

@@ -185,3 +185,19 @@ func TestCompletionsRejectsReusedIDAcrossStreamIndexes(t *testing.T) {
 		t.Fatalf("expected conflicting calls to fail, got %v", err)
 	}
 }
+
+func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
+	t.Parallel()
+	for _, frames := range [][]string{
+		{`{"choices":[{"delta":{"function_call":{"name":"read","arguments":"{"}}}]}`, `{"choices":[{"delta":{"function_call":{"arguments":"}"}},"finish_reason":"function_call"}]}`},
+		{`{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`},
+	} {
+		if _, err := parseNativeReasonTestStream(t, false, frames...); !errors.Is(err, sigma.ErrProviderResponse) {
+			t.Fatalf("expected a provider error, got %v", err)
+		}
+	}
+	final, err := parseNativeReasonTestStream(t, false, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
+	if err != nil || len(final.Content) != 1 || final.StopReason != sigma.StopReasonToolCalls {
+		t.Fatalf("valid tool call failed: %v, %v", final, err)
+	}
+}
