@@ -63,7 +63,7 @@ func ValidateRequest(req Request) error {
 	// an omitted schema, and a quoted object would be decoded a second time.
 	for i, tool := range req.Tools {
 		switch tool.InputSchema.(type) {
-		case []byte, json.RawMessage:
+		case []byte, json.RawMessage, *json.RawMessage:
 			if _, err := decodeSchema(tool.InputSchema); err != nil {
 				return invalidRequestError("tool %d input schema: %v", i, err)
 			}

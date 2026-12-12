@@ -647,7 +647,8 @@ func TestMarshalRequestRejectsNonObjectByteSchemas(t *testing.T) {
 	for _, raw := range []string{`null`, `"{\"type\":\"object\"}"`, `[]`, `true`} {
 		t.Run(raw, func(t *testing.T) {
 			t.Parallel()
-			for _, schema := range []any{[]byte(raw), json.RawMessage(raw)} {
+			ptr := json.RawMessage(raw)
+			for _, schema := range []any{[]byte(raw), json.RawMessage(raw), &ptr} {
 				req := sigma.Request{Tools: []sigma.Tool{{Name: "read", InputSchema: schema}}}
 				if _, err := sigma.ValidateToolCall(req.Tools, sigma.ToolCall{Name: "read", Arguments: `{}`}); !errors.Is(err, sigma.ErrToolValidation) {
 					t.Fatalf("expected invalid %T schema before persistence, got %v", schema, err)
@@ -657,6 +658,18 @@ func TestMarshalRequestRejectsNonObjectByteSchemas(t *testing.T) {
 			}
 		})
 	}
+	t.Run("nil pointer raw message", func(t *testing.T) {
+		t.Parallel()
+		var ptr *json.RawMessage
+		_, err := sigma.MarshalRequest(sigma.Request{Tools: []sigma.Tool{{Name: "read", InputSchema: ptr}}})
+		assertInvalidRequestError(t, err, "schema must be a JSON object")
+	})
+	t.Run("malformed pointer raw message", func(t *testing.T) {
+		t.Parallel()
+		ptr := json.RawMessage(`{invalid`)
+		_, err := sigma.MarshalRequest(sigma.Request{Tools: []sigma.Tool{{Name: "read", InputSchema: &ptr}}})
+		assertInvalidRequestError(t, err, "tool 0 input schema")
+	})
 }
 
 func TestByteSchemasSurviveRequestPersistence(t *testing.T) {
