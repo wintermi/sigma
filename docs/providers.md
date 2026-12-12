@@ -26,6 +26,12 @@ are not automatically imported for you; import and register the providers your
 application uses. Use `sigma.NewRegistry` for tests, local endpoints, and
 applications that need explicit provider control.
 
+Each registry supports one text adapter per provider ID. If the selected
+model's API differs from the registered adapter's API, the client returns
+`ErrInvalidOptions` before sending a request. For example, register
+`xai.RegisterResponses` for `grok-4.5`. Use separate registries when an
+application needs both text APIs for the same provider.
+
 Built-in models carry their provider's endpoint. A provider package's
 `WithBaseURL`, such as `deepseek.WithBaseURL` or `opencode.WithBaseURL`, replaces
 that endpoint for every model the provider serves, so a proxy or gateway

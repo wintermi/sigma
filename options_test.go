@@ -143,13 +143,12 @@ func TestProviderNeutralControlsMergeAndMapToOpenAIOptions(t *testing.T) {
 	t.Parallel()
 
 	schema := map[string]any{"type": "object"}
-	client, provider, model := newOptionsTestClient(t,
+	client, provider, model := newOptionsTestClientForAPI(t, sigma.APIOpenAICompletions,
 		sigma.WithDefaultOptions(
 			sigma.WithJSONSchemaOutput("answer", schema, true),
 			sigma.WithTopLogprobs(3),
 		),
 	)
-	model.API = sigma.APIOpenAICompletions
 	schema["type"] = "mutated"
 
 	if _, err := client.Complete(context.Background(), model, sigma.Request{}); err != nil {
@@ -205,7 +204,7 @@ func TestProviderSpecificStructuredOptionsWinOverNeutralControls(t *testing.T) {
 	t.Parallel()
 
 	explicit := map[string]any{"type": "json_object", "note": "explicit"}
-	client, provider, model := newOptionsTestClient(t,
+	client, provider, model := newOptionsTestClientForAPI(t, sigma.APIOpenAICompletions,
 		sigma.WithDefaultOptions(
 			sigma.WithJSONSchemaOutput("neutral", sigma.Schema{"type": "object"}, true),
 			sigma.WithTopLogprobs(3),
@@ -215,7 +214,6 @@ func TestProviderSpecificStructuredOptionsWinOverNeutralControls(t *testing.T) {
 			}),
 		),
 	)
-	model.API = sigma.APIOpenAICompletions
 
 	if _, err := client.Complete(context.Background(), model, sigma.Request{}); err != nil {
 		t.Fatalf("Complete returned error: %v", err)
@@ -630,7 +628,7 @@ func TestOpenAIOptionsAreCopied(t *testing.T) {
 			"mode": "original",
 		},
 	}
-	client, provider, model := newOptionsTestClient(t,
+	client, provider, model := newOptionsTestClientForAPI(t, sigma.APIOpenAIResponses,
 		sigma.WithDefaultOptions(sigma.WithOpenAIOptions(sigma.OpenAIOptions{
 			ParallelToolCalls:            &parallelToolCalls,
 			EnableGrammarTools:           &enableGrammarTools,
@@ -638,7 +636,6 @@ func TestOpenAIOptionsAreCopied(t *testing.T) {
 			SamplingParameters:           samplingParameters,
 		})),
 	)
-	model.API = sigma.APIOpenAIResponses
 	parallelToolCalls = false
 	enableGrammarTools = false
 	connectTimeout = time.Second
@@ -913,8 +910,7 @@ func TestProviderNeutralControlsValidateAPICompatibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, provider, model := newOptionsTestClient(t)
-			model.API = tt.api
+			client, provider, model := newOptionsTestClientForAPI(t, tt.api)
 			_, err := client.Complete(context.Background(), model, sigma.Request{}, tt.opt)
 			if err == nil {
 				t.Fatal("Complete returned nil error")
@@ -983,8 +979,7 @@ func TestTransportValidationCompatibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, provider, model := newOptionsTestClient(t)
-			model.API = tt.api
+			client, provider, model := newOptionsTestClientForAPI(t, tt.api)
 
 			_, err := client.Complete(context.Background(), model, sigma.Request{}, sigma.WithTransport(tt.transport))
 			if tt.wantError {
@@ -1091,8 +1086,7 @@ func TestOpenAIOptionsValidateAPICompatibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, provider, model := newOptionsTestClient(t)
-			model.API = tt.api
+			client, provider, model := newOptionsTestClientForAPI(t, tt.api)
 			model.ProviderMetadata = tt.metadata
 
 			_, err := client.Complete(
@@ -1123,15 +1117,20 @@ const optionsTestAPI sigma.API = "options-test"
 func newOptionsTestClient(t *testing.T, opts ...sigma.ClientOption) (*sigma.Client, *optionsRecordingProvider, sigma.Model) {
 	t.Helper()
 
+	return newOptionsTestClientForAPI(t, optionsTestAPI, opts...)
+}
+
+func newOptionsTestClientForAPI(t *testing.T, api sigma.API, opts ...sigma.ClientOption) (*sigma.Client, *optionsRecordingProvider, sigma.Model) {
+	t.Helper()
 	registry := sigma.NewRegistry()
 	provider := &optionsRecordingProvider{
-		api: optionsTestAPI,
+		api: api,
 		final: sigma.AssistantMessage{
 			Content: []sigma.ContentBlock{sigma.Text("ok")},
 		},
 	}
 	providerID := sigma.ProviderID("options-provider")
-	model := sigma.Model{ID: "options-model", Provider: providerID, API: optionsTestAPI}
+	model := sigma.Model{ID: "options-model", Provider: providerID, API: api}
 	if err := registry.RegisterTextProvider(providerID, provider); err != nil {
 		t.Fatalf("RegisterTextProvider returned error: %v", err)
 	}
