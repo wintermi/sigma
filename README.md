@@ -10,7 +10,7 @@ the providers you use and test the same code offline with `sigmatest`.
 go get github.com/wintermi/sigma
 ```
 
-Import `github.com/wintermi/sigma` as `sigma`. This checkout requires Go 1.27.4
+Import `github.com/wintermi/sigma` as `sigma`. This checkout requires Go 1.27.5
 or later.
 
 ## Quick Start
