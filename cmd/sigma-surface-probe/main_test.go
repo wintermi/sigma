@@ -362,6 +362,8 @@ func TestOpenCodeProbeCasesFollowRoutedAPI(t *testing.T) {
 		{route: "go", id: "claude-haiku-5-5"},
 		{route: "go", id: "gemini-4-argon"},
 		{route: "go", id: "gpt-6-luna"},
+		{route: "go", id: "iceman-contributor-free"},
+		{route: "zen", id: "iceman-free"},
 		{route: "zen", id: "grok-4.7"},
 		{route: "go", id: "grok-4.7"},
 	} {
@@ -492,7 +494,7 @@ func TestOpenCodeGoProbeCasesSkipRejectedModelCases(t *testing.T) {
 	}{
 		{id: "beam-contributor", skipped: []string{"logprobs"}, kept: []string{"json_object"}},
 		{id: "deepseek-v4.1-flash", skipped: []string{"logprobs"}, kept: []string{"json_schema"}},
-		{id: "iceman-contributor-free", skipped: []string{"json_object", "json_schema"}, kept: []string{"logprobs"}},
+		{id: "iceman-contributor-free", skipped: []string{"json_schema", "tool_required_file_read", "image_input", "logprobs"}, kept: []string{"reasoning_level_medium", "tool_auto_file_read"}},
 		{id: "muse-spark-1.3-contributor", skipped: []string{"tool_required_file_read"}, kept: []string{"tool_auto_file_read"}},
 		{id: "glm-5.3", kept: []string{"logprobs", "json_object", "tool_required_file_read"}},
 	} {
@@ -1110,7 +1112,8 @@ func TestOpenAICodexCredentialRejectsMultipleOAuthModes(t *testing.T) {
 func TestOpenAICodexProbeCasesUseURLImageInput(t *testing.T) {
 	t.Parallel()
 
-	testCase := findProbeCase(t, openAICodexProbeCases(routes["openai-codex"], sigma.Model{}), "image_input")
+	route := routes["openai-codex"]
+	testCase := findProbeCase(t, openAICodexProbeCases(route, route.Model(route, defaultOpenAICodexProbeModel)), "image_input")
 	image := testCase.Request.Messages[0].Content[1]
 	if got, want := image.ImageSource, "url"; got != want {
 		t.Fatalf("image source = %q, want %q", got, want)

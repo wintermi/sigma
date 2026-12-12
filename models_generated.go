@@ -17163,16 +17163,15 @@ func builtinTextModels() []Model {
 			SupportsThinking: true,
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
-			OpenAICompletionsCompat: &OpenAICompletionsCompat{
-				SupportsStore:         OpenAICompatSupport("unsupported"),
-				SupportsDeveloperRole: OpenAICompatSupport("unsupported"),
-				MaxTokensField:        OpenAICompletionsMaxTokensField("max_tokens"),
+			OpenAIResponsesCompat: &OpenAIResponsesCompat{
+				SessionAffinityFormat: OpenAIResponsesSessionAffinityFormat("openai-nosession"),
 			},
 			ProviderMetadata: map[string]any{
 				MetadataAPIKeyEnvVars: []string{"OPENCODE_API_KEY"},
 				"baseURL":             "https://opencode.ai/inference/openai/v1",
 				"headers":             map[string]string{},
 				"modelFamily":         "iceman",
+				"opencodeAPI":         "openai-responses",
 			},
 		},
 		{
@@ -18309,16 +18308,15 @@ func builtinTextModels() []Model {
 			SupportsThinking: true,
 			CostCurrency:     "USD",
 			DefaultTransport: Transport("sse"),
-			OpenAICompletionsCompat: &OpenAICompletionsCompat{
-				SupportsStore:         OpenAICompatSupport("unsupported"),
-				SupportsDeveloperRole: OpenAICompatSupport("unsupported"),
-				MaxTokensField:        OpenAICompletionsMaxTokensField("max_tokens"),
+			OpenAIResponsesCompat: &OpenAIResponsesCompat{
+				SessionAffinityFormat: OpenAIResponsesSessionAffinityFormat("openai-nosession"),
 			},
 			ProviderMetadata: map[string]any{
 				MetadataAPIKeyEnvVars: []string{"OPENCODE_API_KEY"},
 				"baseURL":             "https://opencode.ai/inference/go/openai/v1",
 				"headers":             map[string]string{},
 				"modelFamily":         "iceman",
+				"opencodeAPI":         "openai-responses",
 			},
 		},
 		{

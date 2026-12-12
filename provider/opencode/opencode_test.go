@@ -243,6 +243,15 @@ func TestOpenCodeGoGeneratedModelsDispatch(t *testing.T) {
 			maxTokenKey: "max_output_tokens",
 		},
 		{
+			name:        "iceman uses responses and max output tokens",
+			modelID:     "iceman-contributor-free",
+			wantPath:    "/responses",
+			wantAuthKey: "Authorization",
+			response:    responsesCompletedEvent,
+			maxTokens:   321,
+			maxTokenKey: "max_output_tokens",
+		},
+		{
 			name:        "kimi k3 uses chat completions and max tokens",
 			modelID:     "kimi-k3",
 			wantPath:    "/chat/completions",

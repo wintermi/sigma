@@ -1833,8 +1833,8 @@ func openAIImageProbeCases(_ imageRouteSpec) []imageProbeCase {
 	}
 }
 
-func openAIResponsesProbeCases(_ routeSpec, _ sigma.Model) []probeCase {
-	return []probeCase{
+func openAIResponsesProbeCases(_ routeSpec, model sigma.Model) []probeCase {
+	cases := []probeCase{
 		singleTurnCase("basic_text", "plain streaming text", basicRequest("Reply with exactly: sigma-ok."), []sigma.Option{sigma.WithMaxTokens(128)}),
 		singleTurnCase("developer_instruction", "developer instruction handling", sigma.Request{
 			SystemPrompt: "Reply tersely.",
@@ -1849,13 +1849,27 @@ func openAIResponsesProbeCases(_ routeSpec, _ sigma.Model) []probeCase {
 			sigma.WithSessionID("sigma-openai-probe"),
 			sigma.WithMaxTokens(128),
 		}),
-		singleTurnCase("image_input", "text plus image input", imageRequest(), []sigma.Option{sigma.WithMaxTokens(512)}),
-		singleTurnCase("reasoning_level_low", "typed reasoning low", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelLow}), sigma.WithMaxTokens(512)}),
-		singleTurnCase("reasoning_level_medium", "typed reasoning medium", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelMedium}), sigma.WithMaxTokens(512)}),
-		singleTurnCase("reasoning_level_high", "typed reasoning high", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelHigh}), sigma.WithMaxTokens(512)}),
-		toolCase("tool_auto_file_read", "auto read-file tool", "auto"),
-		toolCase("tool_required_file_read", "required read-file tool", "required"),
 	}
+	if model.SupportsImages() {
+		cases = append(cases, singleTurnCase("image_input", "text plus image input", imageRequest(), []sigma.Option{sigma.WithMaxTokens(512)}))
+	}
+	if model.SupportsReasoning() {
+		for _, level := range []sigma.ThinkingLevel{sigma.ThinkingLevelLow, sigma.ThinkingLevelMedium, sigma.ThinkingLevelHigh} {
+			if model.SupportsThinkingLevel(level) {
+				cases = append(cases, singleTurnCase("reasoning_level_"+string(level), "typed reasoning "+string(level), basicRequest("Reply with exactly: 5."), []sigma.Option{
+					sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: level}),
+					sigma.WithMaxTokens(512),
+				}))
+			}
+		}
+	}
+	if model.SupportsTools {
+		cases = append(cases,
+			toolCase("tool_auto_file_read", "auto read-file tool", "auto"),
+			toolCase("tool_required_file_read", "required read-file tool", "required"),
+		)
+	}
+	return cases
 }
 
 // xaiProbeCases follows the catalog row's API, since xAI serves some models
@@ -1895,7 +1909,7 @@ func openCodeProbeCases(route routeSpec, model sigma.Model) []probeCase {
 var openCodeGoRejectedProbeCases = map[sigma.ModelID][]string{
 	"beam-contributor":           {"logprobs"},
 	"deepseek-v4.1-flash":        {"logprobs"},
-	"iceman-contributor-free":    {"json_object", jsonSchemaType},
+	"iceman-contributor-free":    {jsonSchemaType, "tool_required_file_read"},
 	"muse-spark-1.2-contributor": {"tool_required_file_read"},
 	"muse-spark-1.3-contributor": {"tool_required_file_read"},
 }

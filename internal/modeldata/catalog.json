@@ -16898,12 +16898,11 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "iceman"
+        "modelFamily": "iceman",
+        "opencodeAPI": "openai-responses"
       },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
+      "openAIResponsesCompat": {
+        "sessionAffinityFormat": "openai-nosession"
       }
     },
     {
@@ -26144,12 +26143,11 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "iceman"
+        "modelFamily": "iceman",
+        "opencodeAPI": "openai-responses"
       },
-      "openAICompletionsCompat": {
-        "supportsStore": "unsupported",
-        "supportsDeveloperRole": "unsupported",
-        "maxTokensField": "max_tokens"
+      "openAIResponsesCompat": {
+        "sessionAffinityFormat": "openai-nosession"
       }
     },
     {
