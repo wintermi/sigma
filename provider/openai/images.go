@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -847,18 +848,22 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 		if decoded.Type == "image_generation.completed" || decoded.Type == "image_edit.completed" {
 			completed = true
 		}
+		partial := strings.Contains(decoded.Type, "partial")
+		images := decoded.outputImages(req)
 		if decoded.Response != nil {
-			response, err := decoded.Response.assistantImages(model, req)
+			response, err := decoded.Response.images(nil, model, req)
 			if err != nil {
 				return err
 			}
-			final = response
+			if partial && len(images) == 0 {
+				images = response.Images
+			}
+			mergeImageSnapshot(&final, response, partial)
 		}
 		if decoded.Usage != nil {
 			usage := decoded.Usage.sigmaUsage()
 			final.Usage = &usage
 		}
-		images := decoded.outputImages(req)
 		if len(images) == 0 {
 			return nil
 		}
@@ -874,7 +879,7 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 				sequence = *decoded.OutputIndex
 			}
 			kind := sigma.ImageEventKindImage
-			if strings.Contains(decoded.Type, "partial") {
+			if partial {
 				kind = sigma.ImageEventKindPartial
 			} else {
 				final.Images = append(final.Images, image)
@@ -929,10 +934,20 @@ func (event imagesStreamEvent) outputImages(req sigma.ImageRequest) []sigma.Imag
 	return nil
 }
 
-// assistantImages converts a response embedded in a stream event. It used to
-// encode the response, base64 images included, and decode it again.
-func (decoded imagesResponse) assistantImages(model sigma.ImageModel, req sigma.ImageRequest) (sigma.AssistantImages, error) {
-	return decoded.images(nil, model, req)
+// A completion snapshot can contain only usage or metadata. Only a nonempty
+// final snapshot supersedes earlier images.
+func mergeImageSnapshot(final *sigma.AssistantImages, response sigma.AssistantImages, partial bool) {
+	if !partial && len(response.Images) > 0 {
+		final.Images = response.Images
+	}
+	if response.Usage != nil {
+		final.Usage = response.Usage
+	}
+	if final.ProviderMetadata == nil {
+		final.ProviderMetadata = response.ProviderMetadata
+	} else {
+		maps.Copy(final.ProviderMetadata, response.ProviderMetadata)
+	}
 }
 
 func imagesProviderMetadata(decoded imagesResponse) map[string]any {

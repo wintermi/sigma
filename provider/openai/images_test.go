@@ -766,6 +766,7 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 	for _, tc := range []struct {
 		name, body                          string
 		wantImages, wantPartials, wantUsage int
+		wantMetadata                        map[string]string
 		complete                            bool
 	}{
 		{name: "empty"},
@@ -777,7 +778,26 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 		{name: "generation data", body: "data: " + partial + "\n\ndata: " + `{"type":"image_generation.completed","data":[{"b64_json":"ZmluYWw="}],"usage":{"total_tokens":7}}` + "\n\n", complete: true, wantImages: 1, wantPartials: 1, wantUsage: 7},
 		{name: "generation top level", body: "data: " + `{"type":"image_generation.completed","b64_json":"ZmluYWw="}` + "\n\ndata: [DONE]\n\n", complete: true, wantImages: 1},
 		{name: "edit URL", body: "data: " + `{"type":"image_edit.completed","url":"https://example.test/image.png"}` + "\n\n", complete: true, wantImages: 1},
-		{name: "nested response", body: "data: " + `{"type":"image_edit.completed","response":{"data":[{"b64_json":"ZmluYWw="}],"usage":{"total_tokens":7},"size":"1024x1024"}}` + "\n\n", complete: true, wantImages: 1, wantUsage: 7},
+		{name: "nested response", body: "data: " + `{"type":"image_edit.completed","response":{"data":[{"b64_json":"ZmluYWw="}],"usage":{"total_tokens":7},"size":"1024x1024"}}` + "\n\n", complete: true, wantImages: 1, wantUsage: 7, wantMetadata: map[string]string{"size": "1024x1024"}},
+		{
+			name: "usage snapshot after final image",
+			body: "data: " + `{"data":[{"b64_json":"ZmluYWw="}]}` + "\n\ndata: " +
+				`{"type":"image_generation.completed","response":{"usage":{"total_tokens":5}}}` + "\n\n",
+			complete: true, wantImages: 1, wantUsage: 5,
+		},
+		{
+			name: "embedded preview without final image",
+			body: "data: " + `{"type":"image_generation.partial_image","response":{"data":[{"b64_json":"cGFydGlhbA=="}]}}` + "\n\ndata: " +
+				`{"type":"image_generation.completed","usage":{"total_tokens":5}}` + "\n\n",
+			complete: true, wantPartials: 1, wantUsage: 5,
+		},
+		{
+			name: "nested response followed by metadata",
+			body: "data: " + `{"response":{"data":[{"b64_json":"ZmluYWw="}],"usage":{"total_tokens":7},"size":"1024x1024"}}` + "\n\ndata: " +
+				`{"type":"image_edit.completed","response":{"quality":"high"}}` + "\n\n",
+			complete: true, wantImages: 1, wantUsage: 7,
+			wantMetadata: map[string]string{"size": "1024x1024", "quality": "high"},
+		},
 		{name: "explicit empty completion", body: "data: " + `{"type":"image_generation.completed"}` + "\n\n", complete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -821,8 +841,10 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 			if tc.wantUsage > 0 && (final.Usage == nil || final.Usage.TotalTokens != tc.wantUsage) {
 				t.Fatalf("lost usage: %#v", final.Usage)
 			}
-			if tc.name == "nested response" && final.ProviderMetadata["size"] != "1024x1024" {
-				t.Fatalf("lost response metadata: %#v", final.ProviderMetadata)
+			for key, want := range tc.wantMetadata {
+				if final.ProviderMetadata[key] != want {
+					t.Fatalf("lost response metadata %s: %#v", key, final.ProviderMetadata)
+				}
 			}
 		})
 	}
