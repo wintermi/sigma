@@ -23,6 +23,11 @@ const (
 // types. Opaque objects (including pointers and callbacks) remain caller-owned.
 func cloneJSONValue(value any, mode cloneMode) any {
 	switch v := value.(type) {
+	case nil, string, bool, json.Number,
+		float64, float32,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64:
+		return value
 	case map[string]any:
 		if v == nil || len(v) == 0 && mode == cloneMetadata {
 			return map[string]any(nil)
@@ -66,6 +71,14 @@ func cloneJSONValue(value any, mode cloneMode) any {
 		if mode == cloneMetadata {
 			return copyStringStringMap(v)
 		}
+		if v == nil {
+			return map[string]string(nil)
+		}
+		result := make(map[string]string, len(v))
+		for key, item := range v {
+			result[key] = item
+		}
+		return result
 	}
 	return cloneJSONContainer(reflect.ValueOf(value), mode).Interface()
 }

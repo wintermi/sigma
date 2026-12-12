@@ -541,8 +541,11 @@ func cloneProviderDefinedOption(value any) any {
 // because tool schemas use {} for "any value" and no-argument properties.
 func cloneAny(value any) any {
 	switch v := value.(type) {
-	case nil:
-		return nil
+	case nil, string, bool, json.Number,
+		float64, float32,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64:
+		return value
 	case map[string]any:
 		if v == nil {
 			return v
