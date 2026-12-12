@@ -1,47 +1,39 @@
 # Sigma Examples
 
-These examples are ordinary Go programs. They use deterministic `sigmatest`
-providers by default, so they compile and run without live credentials.
+From the repository root, run `mise run go:test` to compile all examples.
+Use the commands below to run an individual example offline. Leave
+`SIGMA_EXAMPLE_PROVIDER` and `SIGMA_LOCAL_BASE_URL` unset for local runs.
 
-Run all examples through the repository test suite from the repository root:
-
-```sh
-mise run go:test
-```
-
-Run one example:
-
-```sh
-go run ./examples/chat
-go run ./examples/stream
-go run ./examples/tools
-go run ./examples/images
-go run ./examples/cancel
-go run ./examples/custom-model
-```
+| Example | Command |
+| --- | --- |
+| [Chat](chat/main.go) | `mise run go:run ./examples/chat` |
+| [Streaming](stream/main.go) | `mise run go:run ./examples/stream` |
+| [Tools](tools/main.go) | `mise run go:run ./examples/tools` |
+| [Images](images/main.go) | `mise run go:run ./examples/images` |
+| [Cancellation](cancel/main.go) | `mise run go:run ./examples/cancel` |
+| [Custom model](custom-model/main.go) | `mise run go:run ./examples/custom-model` |
 
 ## Live Text Provider
 
-`examples/chat` defaults to `sigmatest`. To run it against OpenAI Chat
-Completions instead:
+[Chat](chat/main.go) uses a scripted provider by default. Its live mode
+registers a custom Chat Completions model in an isolated registry. The
+[README example](../README.md#call-a-provider) uses the built-in Responses
+model with the same ID.
+
+Set `OPENAI_API_KEY` in the environment. Use `SIGMA_EXAMPLE_MODEL` to override
+the default model, `gpt-4o-mini`.
 
 ```sh
-SIGMA_EXAMPLE_PROVIDER=openai OPENAI_API_KEY=... go run ./examples/chat
-```
-
-Optional:
-
-```sh
-SIGMA_EXAMPLE_MODEL=gpt-4o-mini
+SIGMA_EXAMPLE_PROVIDER=openai mise run go:run ./examples/chat
 ```
 
 ## Live Fireworks Firepass Demo
 
-`examples/fireworks` contains a live CLI demo for the Fireworks Firepass Kimi
-router. It requires `FIREWORKS_API_KEY`.
+[Fireworks](fireworks/main.go) calls the live API. Set `FIREWORKS_API_KEY`
+before running it.
 
 ```sh
-FIREWORKS_API_KEY=... go run ./examples/fireworks
+mise run go:run ./examples/fireworks
 ```
 
 ## Local OpenAI-Compatible Endpoint
@@ -49,20 +41,13 @@ FIREWORKS_API_KEY=... go run ./examples/fireworks
 `examples/custom-model` registers a custom OpenAI-compatible model and exits
 without making a network call unless `SIGMA_LOCAL_BASE_URL` is set.
 
-Examples:
-
 ```sh
-SIGMA_LOCAL_BASE_URL=http://localhost:11434/v1 SIGMA_LOCAL_MODEL=llama3.2 go run ./examples/custom-model
-SIGMA_LOCAL_BASE_URL=http://localhost:1234/v1 SIGMA_LOCAL_MODEL=local-model go run ./examples/custom-model
+SIGMA_LOCAL_BASE_URL=http://localhost:11434/v1 SIGMA_LOCAL_MODEL=llama3.2 mise run go:run ./examples/custom-model
+SIGMA_LOCAL_BASE_URL=http://localhost:1234/v1 SIGMA_LOCAL_MODEL=local-model mise run go:run ./examples/custom-model
 ```
 
-Optional:
+If the server requires authentication, set `SIGMA_LOCAL_API_KEY`.
 
-```sh
-SIGMA_LOCAL_API_KEY=local
-```
-
-The custom model demonstrates compatibility overrides for local
-Ollama/vLLM/LM Studio-style endpoints: unsupported store/developer-role fields,
-streaming usage, strict tools, reasoning, prompt cache control, and tool-result
-message quirks are configured explicitly on `sigma.OpenAICompletionsCompat`.
+Set `SIGMA_LOCAL_PRESET` to `ollama`, `vllm`, `lmstudio`, or `generic` to select
+a compatibility profile. See [custom models](../docs/custom-models.md) for
+the available overrides.

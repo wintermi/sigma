@@ -37,6 +37,7 @@ declaration. For complete runnable programs, use the linked examples.
 | Tool-call validation | `sigma.ValidateToolCall(tools, call)` | Returns the decoded arguments and an `error`; use `sigma.ToolErrorMessage` for retry messages. |
 | Image models | `sigma.GetImageModel(provider, id)`, `sigma.ImageModels()` | Image models are listed separately from text models. |
 | Image generation | `client.GenerateImages(ctx, model, sigma.ImageRequest, opts...)` | Separate from text streaming and completion. |
+| [Embeddings](embeddings.md) | `client.Embed` or `client.EmbedBatch` | Use `client.GetEmbeddingModel` to select a model for vectors. |
 | Deterministic tests | `sigmatest.NewFauxProvider` and `sigmatest.Registry` | Scripted responses with no network calls. See [Testing](testing.md). |
 | Custom endpoints | `sigma.OpenAICompatibleModel` with `BaseURL`, or `openai.WithBaseURL(...)` | Use a custom registry plus `sigma.WithRegistry` for isolated local endpoints or routers. |
 | Credentials | `sigma.WithAPIKey`, `sigma.WithAuthResolver`, `sigma.EnvironmentAuthResolver` | Request API keys override client and default credential resolution. |
@@ -46,7 +47,7 @@ declaration. For complete runnable programs, use the linked examples.
 
 ## Provider coverage
 
-`sigma` is explicit about which providers run out of the box:
+Register the adapter for each type of request you plan to send.
 
 - Built-in text adapters cover OpenAI-compatible Chat Completions, OpenAI
   Responses, Azure OpenAI Responses, OpenAI Codex Responses, Anthropic
@@ -54,6 +55,8 @@ declaration. For complete runnable programs, use the linked examples.
   Bedrock Converse Stream, and Radius gateway Messages.
 - Image generation has OpenRouter, OpenAI Images, Google Gemini API, and Google
   Vertex adapters. See [Images](images.md) for supported operations.
+- [Embeddings](embeddings.md) have OpenAI-compatible, Google Gemini, Vertex,
+  and Amazon Bedrock adapters.
 - Provider packages such as DeepSeek, Groq, Cerebras, xAI, Together, GitHub
   Copilot, Fireworks, OpenCode Zen, OpenCode Go, Kimi, MiniMax, Moonshot, Qwen,
   Xiaomi, Cloudflare, Vercel, and Hugging Face wrap the shared adapters with
@@ -91,7 +94,7 @@ To inspect provider registrations:
 
 ```go
 for _, provider := range client.Registry().ListProviders() {
-	fmt.Println(provider.ID, provider.TextAPI, provider.ImageAPI)
+	fmt.Println(provider.ID, provider.TextAPI, provider.ImageAPI, provider.EmbeddingAPI)
 }
 ```
 
@@ -104,7 +107,9 @@ application-specific model metadata:
 registry := sigma.NewRegistry()
 providerID := sigma.ProviderID("ollama")
 
-_ = openai.Register(registry, providerID)
+if err := openai.Register(registry, providerID); err != nil {
+	return err
+}
 model := sigma.OpenAICompatibleModel(sigma.OpenAICompatibleModelConfig{
 	ID:              "llama3.2",
 	Provider:        providerID,
@@ -113,15 +118,18 @@ model := sigma.OpenAICompatibleModel(sigma.OpenAICompatibleModelConfig{
 	MaxOutputTokens: 8192,
 	SupportedInputs: []sigma.ContentBlockType{sigma.ContentBlockText},
 })
-_ = sigma.RegisterModel(registry, model)
+if err := registry.RegisterModel(model); err != nil {
+	return err
+}
 
 client := sigma.NewClient(sigma.WithRegistry(registry))
 ```
 
-For vLLM, LM Studio, or custom proxies, keep the same pattern and change the
-provider ID, base URL, model ID, headers, and compatibility overrides to match
-the endpoint. This does not mutate generated built-in metadata or the package
-default registry. See [Custom models](custom-models.md).
+For vLLM, LM Studio, or a proxy, match the provider ID, base URL, model ID,
+and compatibility options to the endpoint. Request headers override model
+headers, and resolved credentials take precedence over both. See
+[custom models](custom-models.md) and the
+[runnable example](../examples/custom-model/main.go).
 
 ## Streaming
 
@@ -438,62 +446,23 @@ if err != nil {
 
 See [Errors](errors.md) and [Cancellation](cancellation.md).
 
-## Custom models
-
-- `sigma.OpenAICompatibleModel` can carry a custom base URL, headers, costs,
-  context window, token limits, input support, reasoning support, and Chat
-  Completions compatibility overrides.
-- Provider adapters own the HTTP implementation. Register `openai.Provider` on
-  the same registry as the custom model metadata.
-- Request and client options own credentials, retries, timeouts, and
-  per-request overrides. Per-request headers override model headers, and
-  resolved credentials override both.
-- Plain `sigma.Model` values can still be built manually by setting
-  `API: sigma.APIOpenAICompletions`.
-- Register both the provider implementation and the model metadata on the same
-  `Registry`.
-
-See [examples/custom-model](../examples/custom-model/main.go) for a runnable
-OpenAI-compatible local endpoint example.
-
 ## Conversation serialization
 
-`Request`, `Message`, and `AssistantMessage` are JSON-serializable, but
-`AssistantMessage` and `Message` are distinct types. Persist the conversation as
-messages, and convert assistant results before appending them.
+Append the final assistant turn to `req.Messages` before saving. Copy its
+content, provider, model, stop reason, and thinking level, and record the
+registered model's API. See [appending assistant turns](persistence.md#appending-assistant-turns)
+for the conversion from `AssistantMessage` to `Message`.
+
+Use Sigma's persistence helpers to validate the conversation and preserve
+tool arguments and schemas across a round trip.
 
 ```go
-func assistantMessage(final sigma.AssistantMessage, api sigma.API) sigma.Message {
-	return sigma.Message{
-		Role:                  sigma.RoleAssistant,
-		Content:               final.Content,
-		Provider:              final.Provider,
-		API:                   api,
-		Model:                 final.Model,
-		StopReason:            final.StopReason,
-		ProviderThinkingLevel: final.ProviderThinkingLevel,
-	}
-}
-
-req := sigma.Request{
-	SystemPrompt: "You are a helpful assistant.",
-	Messages:     []sigma.Message{sigma.UserText("What is Go?")},
-	Tools:        []sigma.Tool{weatherTool()},
-}
-
-final, err := client.Complete(ctx, model, req)
+data, err := sigma.MarshalRequest(req)
 if err != nil {
 	return err
 }
-req.Messages = append(req.Messages, assistantMessage(final, model.API))
-
-data, err := json.MarshalIndent(req, "", "  ")
+restored, err := sigma.UnmarshalRequest(data)
 if err != nil {
-	return err
-}
-
-var restored sigma.Request
-if err := json.Unmarshal(data, &restored); err != nil {
 	return err
 }
 restored.Messages = append(restored.Messages, sigma.UserText("Tell me more."))

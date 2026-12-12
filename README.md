@@ -1,53 +1,23 @@
-# sigma
+# Sigma
 
-`sigma` is a Go package for provider-neutral AI model calls. The stable release
-surface is text-first: one root API for model metadata, text streaming,
-completions, tools, request persistence, custom OpenAI-compatible endpoints, and
-deterministic tests. Other documented surfaces, including image generation and
-some provider adapters, are preview or future work until release notes say
-otherwise.
+Sigma is a Go library for calling AI models through a common API. Stream text,
+run tool loops, save conversations, generate images, or embed text. Register
+the providers you use and test the same code offline with `sigmatest`.
 
-The module path is currently:
+## Installation
 
 ```sh
 go get github.com/wintermi/sigma
 ```
 
-The root package name is `sigma`. Version tags follow semantic versioning; see
-[Versioning and compatibility](#versioning-and-compatibility). This checkout is
-licensed under the [MIT License](LICENSE).
-
-### Versioning and compatibility
-
-From `v1.0.0`, sigma follows semantic versioning and Go module semantic import
-versioning. Patch releases fix bugs, and minor releases add features without
-breaking existing callers. A breaking change to the stable API requires a new
-major version with its own module path, such as `github.com/wintermi/sigma/v2`.
-
-The stable API is:
-
-- exported identifiers in the root `sigma` package, the `provider/...` packages,
-  and `sigmatest`
-- the request JSON written by `MarshalRequest` and read by `UnmarshalRequest`,
-  including the field names on `Request`, `Message`, `ContentBlock`, and `Tool`
-
-Outside the stable API, and free to change in any release:
-
-- the built-in model catalog: models, prices, limits, and capability metadata
-  follow providers, and retired models are removed
-- provider wire behavior that follows upstream API changes
-- error message text
-- `internal/...` packages, the `cmd/...` tools such as the surface probe, and
-  `examples/`
-
-Deprecated identifiers carry a `Deprecated:` doc comment and remain until the
-next major version. [CHANGELOG.md](CHANGELOG.md) records every release, and each
-version's release notes give upgrade guidance.
+Import `github.com/wintermi/sigma` as `sigma`. This checkout requires Go 1.27.4
+or later.
 
 ## Quick Start
 
-The fastest path uses `sigmatest`, which is deterministic and makes no network
-calls:
+### Try it offline
+
+This program prints a scripted answer without credentials or network access.
 
 ```go
 package main
@@ -87,15 +57,18 @@ func main() {
 }
 ```
 
-For a real provider, register a provider package on the same registry as the
-model metadata and provide credentials through options, an auth resolver, or the
-documented environment variables:
+### Call a provider
+
+Set `OPENAI_API_KEY` in your environment. The built-in catalog lists
+`gpt-4o-mini` under the Responses API, so register the Responses adapter on
+the same registry you use to look up the model.
 
 ```go
 package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	"github.com/wintermi/sigma"
@@ -103,136 +76,102 @@ import (
 )
 
 func main() {
-	registry := sigma.NewRegistry()
-	if err := openai.Register(registry, sigma.ProviderOpenAI); err != nil {
-		log.Fatal(err)
-	}
-
-	model := sigma.Model{
-		ID:              "gpt-4o-mini",
-		Provider:        sigma.ProviderOpenAI,
-		API:             sigma.APIOpenAICompletions,
-		SupportedInputs: []sigma.ContentBlockType{sigma.ContentBlockText},
-		SupportsTools:   true,
-	}
-	if err := registry.RegisterModel(model); err != nil {
+	registry := sigma.DefaultRegistry()
+	if err := openai.RegisterResponses(registry, sigma.ProviderOpenAI); err != nil {
 		log.Fatal(err)
 	}
 
 	client := sigma.NewClient(sigma.WithRegistry(registry))
+	model, ok := client.GetModel(sigma.ProviderOpenAI, "gpt-4o-mini")
+	if !ok {
+		log.Fatal("model is missing from the catalog")
+	}
+
 	text, err := client.CompleteText(context.Background(), model, "Reply in one sentence.")
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Println(text)
+	fmt.Println(text)
 }
 ```
 
-The OpenAI example above can use `OPENAI_API_KEY` through
-`EnvironmentAuthResolver`, or `sigma.WithAPIKey("...")` for a request-scoped
-override. Tests should prefer `sigmatest` or `httptest.Server`; the repository
-test suite must not make live provider calls.
+For another provider, follow the [setup guide](docs/providers.md). To use a
+local server or supply your own model metadata, see [custom models](docs/custom-models.md).
+
+## Choosing a client method
+
+| Task | Method | Result |
+| --- | --- | --- |
+| Get a plain text answer | `CompleteText` | A string. Non-text blocks return an error. |
+| Keep tool calls, thinking blocks, or usage | `Complete` | The final `AssistantMessage` |
+| Display output as it arrives | `Stream` | A stream of events and a final message |
+| Run a background request on a supported route | `SubmitDeferred` | A `DeferredResponse` with a handle for polling or cancellation |
+| Generate images | `GenerateImages` or `StreamImages` | Final images or a stream of image events |
+| Turn text into vectors | `Embed` or `EmbedBatch` | Indexed vectors for the input texts |
 
 ## Streaming
 
-`Client.Stream` returns a single-consumer `*sigma.Stream`. Read ordered events
-from `Events`, then inspect `Err` and `Final`, or call `sigma.Collect` when you
-only need the final assistant message.
+Use the client and model from the previous example. Read `Events` from one
+goroutine and check `Err` after the channel closes.
 
 ```go
-stream := client.Stream(ctx, model, sigma.Request{
+stream := client.Stream(context.Background(), model, sigma.Request{
 	Messages: []sigma.Message{sigma.UserText("Explain streaming briefly.")},
 })
 defer stream.Close()
 
 for event := range stream.Events() {
-	switch event.Kind {
-	case sigma.EventKindTextDelta:
+	if event.Kind == sigma.EventKindTextDelta {
 		fmt.Print(event.DeltaText)
-	case sigma.EventKindToolCallDelta:
-		// Tool-call JSON may arrive over multiple deltas.
-	case sigma.EventKindDone, sigma.EventKindError:
-		// Terminal events also carry the final assistant message.
 	}
 }
 if err := stream.Err(); err != nil {
-	log.Fatal(err)
+	log.Print(err)
 }
-final, ok := stream.Final()
-_ = final
-_ = ok
 ```
 
-Text, thinking, and tool-call blocks can be interleaved. Use
-`Event.ContentIndex` when building UI or transcript state.
-
-## How Requests Flow
-
-```text
-Client
-  -> Registry lookup for Model and Provider
-  -> Provider.Stream or ImageProvider.Generate
-  -> Stream events
-  -> AssistantMessage
-```
-
-For text calls, `Complete` is implemented by collecting the provider stream. For
-images, `GenerateImages` dispatches to a registered image provider and returns
-`AssistantImages`.
+Use `Event.ContentIndex` to track interleaved text, thinking, and tool calls.
+After the stream ends, `stream.Final()` returns the assembled message and a
+boolean indicating whether one was recorded.
 
 ## Documentation
 
-- [Changelog](CHANGELOG.md) tracks release-visible changes and known
-  limitations.
-- [Release notes](docs/release-notes-v1.2.0.md) summarize the latest closed tag
-  scope and compatibility boundary.
-- [Releasing](RELEASING.md) documents the validation commands and pre-tag
-  checklist used for every release.
-- [TODO](TODO.md) lists deferred work that is outside the current release scope.
-- [Providers](docs/providers.md) covers registration, credentials, environment
-  variables, and caveats.
-- [Streaming](docs/streaming.md) covers event handling and terminal messages.
-- [Tools](docs/tools.md) covers schemas, validation, and tool-result replay.
-- [Images](docs/images.md) covers image input and image generation.
-- [Reasoning](docs/reasoning.md) covers thinking controls and streamed thinking
-  blocks.
-- [Errors](docs/errors.md) covers typed errors, cancellation, retries, and
-  redaction-safe diagnostics.
-- [Routing decisions](docs/routing.md) covers deterministic request
-  classification, tiered model selection, and fallback advice.
-- [Custom models](docs/custom-models.md) covers local OpenAI-compatible models
-  and routers.
-- [Testing](docs/testing.md) covers `sigmatest`, `httptest`, and live-test
-  boundaries.
-- [Request persistence](docs/persistence.md) covers JSON replay.
-- [Core concepts](docs/concepts.md) introduces models, providers, requests,
-  streaming, tools, and errors, and how they fit together.
-- [Provider parity](docs/provider-parity.md) distinguishes implemented, partial,
-  planned, unsupported, and preview provider features.
-- [Capability map](docs/capability-map.md) maps each provider and API family to
-  its Go package and metadata fields.
-- [Security](docs/security.md) covers credential handling and diagnostic
-  redaction.
-- [Generated model metadata](tools/modeldata/README.md) describes catalog
-  refreshes.
-- [Examples](examples/README.md) lists runnable examples.
+| Topic | Guides |
+| --- | --- |
+| Get started | [Core concepts](docs/concepts.md) · [Examples](examples/README.md) · [Testing](docs/testing.md) |
+| Choose a model | [Providers](docs/providers.md) · [Custom models](docs/custom-models.md) · [Routing](docs/routing.md) |
+| Check support | [Capability map](docs/capability-map.md) · [Provider parity](docs/provider-parity.md) · [Model catalog](tools/modeldata/README.md) |
+| Build conversations | [Streaming](docs/streaming.md) · [Tools](docs/tools.md) · [Reasoning](docs/reasoning.md) · [Request persistence](docs/persistence.md) |
+| Work with images and vectors | [Images](docs/images.md) · [Embeddings](docs/embeddings.md) |
+| Handle failures and credentials | [Errors](docs/errors.md) · [Cancellation](docs/cancellation.md) · [Security](docs/security.md) |
+| Track changes | [Changelog](CHANGELOG.md) · [v1.2.0 release notes](docs/release-notes-v1.2.0.md) · [Upcoming v1.3.0](docs/release-notes-v1.3.0.md) |
 
-## Verification
+## Versioning and compatibility
 
-```sh
-mise run go:test
-mise run go:race
-mise run go:vet
-mise run go:generate
-git diff --exit-code
-```
+Since v1.0.0, Sigma follows semantic versioning and Go module versioning.
+The stable API includes exported identifiers in `sigma`, `provider/...`, and
+`sigmatest`, plus the request JSON written by `MarshalRequest` and read by
+`UnmarshalRequest`. This includes field names on `Request`, `Message`,
+`ContentBlock`, and `Tool`.
 
-Run `mise run ci` for the full CI-equivalent suite (package build, formatting, lint,
-vet, and the race-enabled test run). The repository includes a Markdown internal-link
-test and builds the examples as part of `mise run go:test`. External links and
-live provider calls are not checked by default so verification stays
-deterministic and does not require credentials.
+Breaking changes to this API require a new major version and module path,
+such as `github.com/wintermi/sigma/v2`. Deprecated identifiers carry a
+`Deprecated:` doc comment and remain available until the next major version.
 
-`mise run go:build` compiles all library, example, and command packages with CGO
-disabled. It produces no CLI artifact and sets no `main.version` linker value.
-Use `mise run clean` explicitly when you want to remove build output directories.
+The model catalog, prices, limits, provider wire behavior, and error messages
+can change in any release. The same applies to `internal/...`, `cmd/...`, and
+`examples/`. Text generation is the primary supported workflow. Image generation
+and some adapters remain in preview. Check [provider parity](docs/provider-parity.md)
+for the status of a specific route.
+
+## Development
+
+Run `mise run ci` from the project root to check formatting, lint, build, vet,
+tests, and race detection. The suite checks internal Markdown links and compiles
+the examples without live credentials. The build checks packages with CGO
+disabled and produces no CLI artifact.
+
+See [Releasing](RELEASING.md) for catalog verification and the release
+checklist, and [TODO](TODO.md) for deferred work.
+
+Sigma is available under the [MIT License](LICENSE).
