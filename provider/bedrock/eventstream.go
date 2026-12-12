@@ -6,10 +6,16 @@
 package bedrock
 
 import (
+	"bufio"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
 	"io"
+)
+
+const (
+	eventStreamReadBufferSize   = 8192
+	eventStreamMaxRetainedBytes = 64 << 10
 )
 
 type eventStreamFrame struct {
@@ -24,65 +30,74 @@ type eventStreamFrame struct {
 }
 
 type eventStreamDecoder struct {
-	r io.Reader
+	r   *bufio.Reader
+	buf []byte
 }
 
 func newEventStreamDecoder(r io.Reader) *eventStreamDecoder {
-	return &eventStreamDecoder{r: r}
+	return &eventStreamDecoder{r: bufio.NewReaderSize(r, eventStreamReadBufferSize)}
 }
 
-func (d *eventStreamDecoder) Next() (*eventStreamFrame, error) {
+// Next decodes the next EventStream frame. The returned Payload aliases the
+// decoder's internal buffer and is valid only until the next call to Next.
+func (d *eventStreamDecoder) Next() (eventStreamFrame, error) {
 	var prelude [12]byte
 	if _, err := io.ReadFull(d.r, prelude[:]); err != nil {
-		return nil, fmt.Errorf("eventstream: reading prelude: %w", err)
+		return eventStreamFrame{}, fmt.Errorf("eventstream: reading prelude: %w", err)
 	}
 
 	totalLen := binary.BigEndian.Uint32(prelude[0:4])
 	headersLen := binary.BigEndian.Uint32(prelude[4:8])
 	preludeCRC := binary.BigEndian.Uint32(prelude[8:12])
 	if got := crc32.ChecksumIEEE(prelude[0:8]); got != preludeCRC {
-		return nil, fmt.Errorf("eventstream: prelude CRC mismatch: got %08x, want %08x", got, preludeCRC)
+		return eventStreamFrame{}, fmt.Errorf("eventstream: prelude CRC mismatch: got %08x, want %08x", got, preludeCRC)
 	}
 
 	remaining := int(totalLen) - 12 - 4
 	const maxFrameSize = 10 * 1024 * 1024
 	if remaining < 0 || remaining > maxFrameSize {
-		return nil, fmt.Errorf("eventstream: invalid total length %d", totalLen)
+		return eventStreamFrame{}, fmt.Errorf("eventstream: invalid total length %d", totalLen)
 	}
 	if int(headersLen) > remaining {
-		return nil, fmt.Errorf("eventstream: headers length %d exceeds frame payload %d", headersLen, remaining)
+		return eventStreamFrame{}, fmt.Errorf("eventstream: headers length %d exceeds frame payload %d", headersLen, remaining)
 	}
 
-	buf := make([]byte, remaining+4)
+	need := remaining + 4
+	var buf []byte
+	if need <= eventStreamMaxRetainedBytes {
+		if cap(d.buf) < need {
+			d.buf = make([]byte, need)
+		}
+		buf = d.buf[:need]
+	} else {
+		buf = make([]byte, need)
+	}
 	if _, err := io.ReadFull(d.r, buf); err != nil {
-		return nil, fmt.Errorf("eventstream: reading frame body: %w", err)
+		return eventStreamFrame{}, fmt.Errorf("eventstream: reading frame body: %w", err)
 	}
 	messageCRC := binary.BigEndian.Uint32(buf[remaining:])
-	crc := crc32.NewIEEE()
-	_, _ = crc.Write(prelude[:])
-	_, _ = crc.Write(buf[:remaining])
-	if crc.Sum32() != messageCRC {
-		return nil, fmt.Errorf("eventstream: message CRC mismatch")
+	// prelude[0:8] already hashed to preludeCRC; continue updating with prelude[8:12] and body.
+	crc := crc32.Update(preludeCRC, crc32.IEEETable, prelude[8:12])
+	crc = crc32.Update(crc, crc32.IEEETable, buf[:remaining])
+	if crc != messageCRC {
+		return eventStreamFrame{}, fmt.Errorf("eventstream: message CRC mismatch")
 	}
 
-	frame := &eventStreamFrame{Payload: buf[headersLen:remaining]}
-	if err := parseEventStreamHeaders(buf[:headersLen], frame); err != nil {
-		return nil, err
+	frame := eventStreamFrame{Payload: buf[headersLen:remaining]}
+	if err := parseEventStreamHeaders(buf[:headersLen], &frame); err != nil {
+		return eventStreamFrame{}, err
 	}
 	return frame, nil
 }
 
 func parseEventStreamHeaders(headers []byte, frame *eventStreamFrame) error {
 	for off := 0; off < len(headers); {
-		if off >= len(headers) {
-			return nil
-		}
 		nameLen := int(headers[off])
 		off++
 		if off+nameLen > len(headers) {
 			return fmt.Errorf("eventstream: header name overflow")
 		}
-		name := string(headers[off : off+nameLen])
+		nameBytes := headers[off : off+nameLen]
 		off += nameLen
 		if off >= len(headers) {
 			return fmt.Errorf("eventstream: missing header type tag")
@@ -100,22 +115,9 @@ func parseEventStreamHeaders(headers []byte, frame *eventStreamFrame) error {
 			if off+valueLen > len(headers) {
 				return fmt.Errorf("eventstream: string header value overflow")
 			}
-			value := string(headers[off : off+valueLen])
+			valueBytes := headers[off : off+valueLen]
 			off += valueLen
-			switch name {
-			case ":message-type":
-				frame.MessageType = value
-			case ":event-type":
-				frame.EventType = value
-			case ":content-type":
-				frame.ContentType = value
-			case ":exception-type":
-				frame.ExceptionType = value
-			case ":error-code":
-				frame.ErrorCode = value
-			case ":error-message":
-				frame.ErrorMessage = value
-			}
+			assignEventStreamStringHeader(frame, nameBytes, valueBytes)
 		case 0, 1:
 		case 2:
 			off++
@@ -144,4 +146,48 @@ func parseEventStreamHeaders(headers []byte, frame *eventStreamFrame) error {
 		}
 	}
 	return nil
+}
+
+func assignEventStreamStringHeader(frame *eventStreamFrame, nameBytes []byte, valueBytes []byte) {
+	switch string(nameBytes) {
+	case ":message-type":
+		frame.MessageType = internEventStreamHeaderValue(valueBytes)
+	case ":event-type":
+		frame.EventType = internEventStreamHeaderValue(valueBytes)
+	case ":content-type":
+		frame.ContentType = internEventStreamHeaderValue(valueBytes)
+	case ":exception-type":
+		frame.ExceptionType = string(valueBytes)
+	case ":error-code":
+		frame.ErrorCode = string(valueBytes)
+	case ":error-message":
+		frame.ErrorMessage = string(valueBytes)
+	}
+}
+
+func internEventStreamHeaderValue(raw []byte) string {
+	switch string(raw) {
+	case "event":
+		return "event"
+	case "exception":
+		return "exception"
+	case "error":
+		return "error"
+	case "contentBlockDelta":
+		return "contentBlockDelta"
+	case "contentBlockStart":
+		return "contentBlockStart"
+	case "contentBlockStop":
+		return "contentBlockStop"
+	case "messageStart":
+		return "messageStart"
+	case "messageStop":
+		return "messageStop"
+	case "metadata":
+		return "metadata"
+	case "application/json":
+		return "application/json"
+	default:
+		return string(raw)
+	}
 }

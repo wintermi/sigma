@@ -43,6 +43,7 @@ const (
 	codexWebSocketDefaultConnectTimeout = 15 * time.Second
 	codexWebSocketMaxFrameBytes         = 16 << 20
 	codexWebSocketMaxMessageBytes       = 16 << 20
+	codexWebSocketMaxRetainedReadBytes  = 64 << 10
 	codexWebSocketConnectionLimitCode   = "websocket_connection_limit_reached"
 	codexWebSocketPreviousResponseCode  = "previous_response_not_found"
 	webSocketGUID                       = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -55,11 +56,13 @@ const (
 )
 
 type codexWebSocketConnection struct {
-	conn    net.Conn
-	reader  *bufio.Reader
-	stateMu sync.Mutex
-	writeMu sync.Mutex
-	closed  bool
+	conn      net.Conn
+	reader    *bufio.Reader
+	headerBuf [14]byte
+	readBuf   []byte
+	stateMu   sync.Mutex
+	writeMu   sync.Mutex
+	closed    bool
 }
 
 type codexWebSocketSessionEntry struct {
@@ -388,13 +391,13 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	}
 	parser := newResponsesStreamParser(writer, model, streamOptions)
 
-	fullBody := cloneJSONMap(requestBody)
 	sendBody := requestBody
 	if acquired.entry != nil {
 		sendBody = cachedCodexWebSocketRequestBody(acquired.entry, requestBody)
 	}
 	recordCodexWebSocketRequest(opts.SessionID, acquired.reused, sendBody, acquired.entry != nil)
-	wireBody := map[string]any{providerToolOptionTypeKey: "response.create"}
+	wireBody := make(map[string]any, len(sendBody)+1)
+	wireBody[providerToolOptionTypeKey] = "response.create"
 	for key, value := range sendBody {
 		wireBody[key] = value
 	}
@@ -405,15 +408,19 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 	if err := sigma.RunTextPayloadDebugHooks(ctx, opts, model.Provider, sigma.APIOpenAICodexResponses, model.ID, wireData, headers); err != nil {
 		return parser, err
 	}
-	if err := acquired.conn.WriteText(ctx, string(wireData)); err != nil {
+	// Register a single cancellation hook for the full write+read exchange
+	// rather than registering and unregistering per WebSocket frame.
+	stopCancel := context.AfterFunc(ctx, acquired.conn.Close)
+	defer stopCancel()
+	if err := acquired.conn.writeFrame(ctx, webSocketOpcodeText, wireData, false); err != nil {
 		return parser, codexWebSocketTransportError{err: err, reused: acquired.reused}
 	}
 	for {
-		message, err := acquired.conn.ReadText(ctx)
+		message, err := acquired.conn.readTextBytes(ctx, codexWebSocketMaxMessageBytes, false)
 		if err != nil {
 			return parser, codexWebSocketTransportError{err: err, reused: acquired.reused}
 		}
-		completed, err := parser.handleEventData(ctx, "", message)
+		completed, err := parser.handleEventBytes(ctx, "", message)
 		if err != nil {
 			return parser, err
 		}
@@ -426,7 +433,7 @@ func (p *CodexResponsesProvider) processWebSocket(ctx context.Context, writer si
 		acquired.entry.continuation = nil
 		if items, ok := decodedJSONItems(codexResponsesAssistantInputItems(model, final, replay, streamOptions.grammarToolInputProperties)); ok {
 			acquired.entry.continuation = &codexWebSocketContinuation{
-				lastRequestBody:   fullBody,
+				lastRequestBody:   requestBody,
 				lastResponseID:    parser.responseID,
 				lastResponseItems: items,
 			}
@@ -446,12 +453,36 @@ type acquiredCodexWebSocket struct {
 // codexWebSocketFingerprint binds continuation state to the effective route and
 // authentication without retaining another copy of credential-bearing headers.
 func codexWebSocketFingerprint(provider sigma.ProviderID, endpoint string, headers http.Header) [sha256.Size]byte {
-	data, _ := json.Marshal(struct {
-		Provider sigma.ProviderID
-		Endpoint string
-		Headers  http.Header
-	}{provider, endpoint, headers})
-	return sha256.Sum256(data)
+	hasher := sha256.New()
+	var lenBuf [8]byte
+	writePart := func(value string) {
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(value)))
+		_, _ = hasher.Write(lenBuf[:])
+		_, _ = io.WriteString(hasher, value)
+	}
+	writePart(string(provider))
+	writePart(endpoint)
+	if len(headers) > 0 {
+		keys := make([]string, 0, len(headers))
+		for key := range headers {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(keys)))
+		_, _ = hasher.Write(lenBuf[:])
+		for _, key := range keys {
+			writePart(key)
+			values := headers[key]
+			binary.BigEndian.PutUint64(lenBuf[:], uint64(len(values)))
+			_, _ = hasher.Write(lenBuf[:])
+			for _, value := range values {
+				writePart(value)
+			}
+		}
+	}
+	var sum [sha256.Size]byte
+	hasher.Sum(sum[:0])
+	return sum
 }
 
 func acquireCodexWebSocket(ctx context.Context, wsURL string, headers http.Header, sessionID string, accountID string, connectTimeout time.Duration, fingerprint [sha256.Size]byte) (*acquiredCodexWebSocket, error) {
@@ -752,15 +783,14 @@ func codexWebSocketInputDelta(body map[string]any, continuation *codexWebSocketC
 	if !ok {
 		return nil, false
 	}
-	baseline := append([]any{}, last...)
-	baseline = append(baseline, continuation.lastResponseItems...)
-	if len(current) < len(baseline) {
+	baselineLen := len(last) + len(continuation.lastResponseItems)
+	if len(current) < baselineLen {
 		return nil, false
 	}
-	if !decodedJSONEqual(current[:len(baseline)], baseline) {
+	if !decodedJSONEqual(current[:len(last)], last) || !decodedJSONEqual(current[len(last):baselineLen], continuation.lastResponseItems) {
 		return nil, false
 	}
-	return current[len(baseline):], true
+	return current[baselineLen:], true
 }
 
 // codexRequestWithoutInput returns the request fields that must match for a
@@ -1254,7 +1284,7 @@ func (c *codexWebSocketConnection) handshake(ctx context.Context, parsed *url.UR
 }
 
 func (c *codexWebSocketConnection) WriteText(ctx context.Context, text string) error {
-	return c.writeFrame(ctx, webSocketOpcodeText, []byte(text))
+	return c.writeFrame(ctx, webSocketOpcodeText, []byte(text), true)
 }
 
 func (c *codexWebSocketConnection) ReadText(ctx context.Context) (string, error) {
@@ -1262,46 +1292,59 @@ func (c *codexWebSocketConnection) ReadText(ctx context.Context) (string, error)
 }
 
 func (c *codexWebSocketConnection) readText(ctx context.Context, maxMessageBytes int) (string, error) {
+	payload, err := c.readTextBytes(ctx, maxMessageBytes, true)
+	if err != nil {
+		return "", err
+	}
+	return string(payload), nil
+}
+
+func (c *codexWebSocketConnection) readTextBytes(ctx context.Context, maxMessageBytes int, watchCancel bool) ([]byte, error) {
 	var message bytes.Buffer
 	for {
-		opcode, final, payload, err := c.readFrame(ctx)
+		opcode, final, payload, err := c.readFrame(ctx, watchCancel, message.Len() == 0)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		switch opcode {
 		case webSocketOpcodeText, webSocketOpcodeContinuation:
 			remaining := maxMessageBytes - message.Len()
 			if remaining < 0 || len(payload) > remaining {
-				return "", fmt.Errorf("openai codex responses: websocket message exceeds %d bytes", maxMessageBytes)
+				return nil, fmt.Errorf("openai codex responses: websocket message exceeds %d bytes", maxMessageBytes)
+			}
+			if final && message.Len() == 0 {
+				return payload, nil
 			}
 			message.Write(payload)
 			if final {
-				return message.String(), nil
+				return message.Bytes(), nil
 			}
 		case webSocketOpcodePing:
-			if err := c.writeFrame(ctx, webSocketOpcodePong, payload); err != nil {
-				return "", err
+			if err := c.writeFrame(ctx, webSocketOpcodePong, payload, watchCancel); err != nil {
+				return nil, err
 			}
 		case webSocketOpcodePong:
 			continue
 		case webSocketOpcodeClose:
 			c.Close()
-			return "", io.EOF
+			return nil, io.EOF
 		default:
-			return "", fmt.Errorf("openai codex responses: unsupported websocket frame opcode %d", opcode)
+			return nil, fmt.Errorf("openai codex responses: unsupported websocket frame opcode %d", opcode)
 		}
 	}
 }
 
-func (c *codexWebSocketConnection) readFrame(ctx context.Context) (byte, bool, []byte, error) {
+func (c *codexWebSocketConnection) readFrame(ctx context.Context, watchCancel bool, reuseBuf bool) (byte, bool, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		c.Close()
 		return 0, false, nil, err
 	}
-	stopCancel := context.AfterFunc(ctx, c.Close)
-	defer stopCancel()
+	if watchCancel {
+		stopCancel := context.AfterFunc(ctx, c.Close)
+		defer stopCancel()
+	}
 
-	header := make([]byte, 2)
+	header := c.headerBuf[:2]
 	if _, err := io.ReadFull(c.reader, header); err != nil {
 		return 0, false, nil, fmt.Errorf("openai codex responses: websocket read: %w", err)
 	}
@@ -1311,15 +1354,17 @@ func (c *codexWebSocketConnection) readFrame(ctx context.Context) (byte, bool, [
 	length := uint64(header[1] & 0x7f)
 	switch length {
 	case 126:
-		var extended uint16
-		if err := binary.Read(c.reader, binary.BigEndian, &extended); err != nil {
-			return 0, false, nil, err
+		ext := c.headerBuf[:2]
+		if _, err := io.ReadFull(c.reader, ext); err != nil {
+			return 0, false, nil, fmt.Errorf("openai codex responses: websocket read length: %w", err)
 		}
-		length = uint64(extended)
+		length = uint64(binary.BigEndian.Uint16(ext))
 	case 127:
-		if err := binary.Read(c.reader, binary.BigEndian, &length); err != nil {
-			return 0, false, nil, err
+		ext := c.headerBuf[:8]
+		if _, err := io.ReadFull(c.reader, ext); err != nil {
+			return 0, false, nil, fmt.Errorf("openai codex responses: websocket read length: %w", err)
 		}
+		length = binary.BigEndian.Uint64(ext)
 	}
 	if length > codexWebSocketMaxFrameBytes {
 		return 0, false, nil, fmt.Errorf("openai codex responses: websocket frame exceeds %d bytes", codexWebSocketMaxFrameBytes)
@@ -1330,25 +1375,36 @@ func (c *codexWebSocketConnection) readFrame(ctx context.Context) (byte, bool, [
 			return 0, false, nil, fmt.Errorf("openai codex responses: websocket read mask: %w", err)
 		}
 	}
-	payload := make([]byte, length)
+	n := int(length)
+	var payload []byte
+	if reuseBuf && n <= codexWebSocketMaxRetainedReadBytes {
+		if cap(c.readBuf) < n {
+			c.readBuf = make([]byte, n)
+		}
+		payload = c.readBuf[:n]
+	} else {
+		payload = make([]byte, n)
+	}
 	if _, err := io.ReadFull(c.reader, payload); err != nil {
 		return 0, false, nil, fmt.Errorf("openai codex responses: websocket read payload: %w", err)
 	}
 	if masked {
 		for i := range payload {
-			payload[i] ^= mask[i%4]
+			payload[i] ^= mask[i&3]
 		}
 	}
 	return opcode, final, payload, nil
 }
 
-func (c *codexWebSocketConnection) writeFrame(ctx context.Context, opcode byte, payload []byte) error {
+func (c *codexWebSocketConnection) writeFrame(ctx context.Context, opcode byte, payload []byte, watchCancel bool) error {
 	if err := ctx.Err(); err != nil {
 		c.Close()
 		return err
 	}
-	stopCancel := context.AfterFunc(ctx, c.Close)
-	defer stopCancel()
+	if watchCancel {
+		stopCancel := context.AfterFunc(ctx, c.Close)
+		defer stopCancel()
+	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -1361,23 +1417,36 @@ func (c *codexWebSocketConnection) writeFrame(ctx context.Context, opcode byte, 
 	if _, err := rand.Read(mask[:]); err != nil {
 		return fmt.Errorf("openai codex responses: websocket mask: %w", err)
 	}
-	var frame bytes.Buffer
-	frame.WriteByte(0x80 | opcode)
-	switch length := len(payload); {
+	length := len(payload)
+	headerLen := 2 + 4
+	switch {
 	case length < 126:
-		frame.WriteByte(0x80 | byte(length))
 	case length <= 0xffff:
-		frame.WriteByte(0x80 | 126)
-		_ = binary.Write(&frame, binary.BigEndian, uint16(length))
+		headerLen += 2
 	default:
-		frame.WriteByte(0x80 | 127)
-		_ = binary.Write(&frame, binary.BigEndian, uint64(length))
+		headerLen += 8
 	}
-	frame.Write(mask[:])
+	frame := make([]byte, headerLen+length)
+	frame[0] = 0x80 | opcode
+	off := 2
+	switch {
+	case length < 126:
+		frame[1] = 0x80 | byte(length)
+	case length <= 0xffff:
+		frame[1] = 0x80 | 126
+		binary.BigEndian.PutUint16(frame[2:4], uint16(length))
+		off = 4
+	default:
+		frame[1] = 0x80 | 127
+		binary.BigEndian.PutUint64(frame[2:10], uint64(length))
+		off = 10
+	}
+	copy(frame[off:off+4], mask[:])
+	dst := frame[headerLen:]
 	for i, b := range payload {
-		frame.WriteByte(b ^ mask[i%4])
+		dst[i] = b ^ mask[i&3]
 	}
-	if err := writeCodexWebSocketFrame(c.conn, frame.Bytes()); err != nil {
+	if err := writeCodexWebSocketFrame(c.conn, frame); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -1505,25 +1574,39 @@ func lenAnySlice(value any) int {
 // the whole history on every turn.
 func decodedJSONEqual(a any, b any) bool {
 	switch a := a.(type) {
+	case nil:
+		return b == nil
+	case string:
+		bStr, ok := b.(string)
+		return ok && a == bStr
+	case json.Number:
+		bNum, ok := b.(json.Number)
+		return ok && a == bNum
+	case bool:
+		bBool, ok := b.(bool)
+		return ok && a == bBool
+	case float64:
+		bFloat, ok := b.(float64)
+		return ok && a == bFloat
 	case map[string]any:
-		b, ok := b.(map[string]any)
-		if !ok || len(a) != len(b) {
+		bMap, ok := b.(map[string]any)
+		if !ok || len(a) != len(bMap) {
 			return false
 		}
 		for key, value := range a {
-			other, ok := b[key]
+			other, ok := bMap[key]
 			if !ok || !decodedJSONEqual(value, other) {
 				return false
 			}
 		}
 		return true
 	case []any:
-		b, ok := b.([]any)
-		if !ok || len(a) != len(b) {
+		bSlice, ok := b.([]any)
+		if !ok || len(a) != len(bSlice) {
 			return false
 		}
 		for i := range a {
-			if !decodedJSONEqual(a[i], b[i]) {
+			if !decodedJSONEqual(a[i], bSlice[i]) {
 				return false
 			}
 		}

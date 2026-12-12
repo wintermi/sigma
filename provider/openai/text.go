@@ -5,8 +5,22 @@
 
 package openai
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+	"unicode/utf8"
+)
 
 func providerText(text string) string {
+	if utf8.ValidString(text) {
+		return text
+	}
 	return strings.ToValidUTF8(text, "")
+}
+
+func providerTextBytes(data []byte) []byte {
+	if utf8.Valid(data) {
+		return data
+	}
+	return bytes.ToValidUTF8(data, nil)
 }

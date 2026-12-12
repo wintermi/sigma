@@ -751,7 +751,7 @@ func newHTTPConverseStream(body io.ReadCloser, model sigma.ModelID, requestID st
 		body:      body,
 		model:     model,
 		requestID: requestID,
-		events:    make(chan ConverseEvent),
+		events:    make(chan ConverseEvent, 32),
 		done:      make(chan struct{}),
 	}
 	go stream.forward()
@@ -791,7 +791,7 @@ func (s *httpConverseStream) forward() {
 			}
 			return
 		}
-		event, ok := converseEventFromFrame(frame)
+		event, ok := converseEventFromFrame(&frame)
 		if !ok {
 			continue
 		}
@@ -930,24 +930,24 @@ func deltaEvent(payload map[string]any) ConverseEvent {
 	return converted
 }
 
-// converseDeltaPayload is a contentBlockDelta payload. Fields that deltaEvent
-// reads with type checks are any, so values of an unexpected type are ignored
-// as they are there.
+// converseDeltaPayload is a concrete-typed contentBlockDelta payload for the
+// common streaming path. Any unexpected JSON field type causes json.Unmarshal
+// to fail and fall back to deltaEvent(map), preserving lenient parsing.
 type converseDeltaPayload struct {
-	ContentBlockIndex any `json:"contentBlockIndex"`
-	Delta             *struct {
-		Text    any `json:"text"`
-		ToolUse *struct {
-			Input any `json:"input"`
+	ContentBlockIndex int `json:"contentBlockIndex"`
+	Delta             struct {
+		Text    string `json:"text"`
+		ToolUse struct {
+			Input string `json:"input"`
 		} `json:"toolUse"`
-		ReasoningContent *struct {
-			Text          any `json:"text"`
-			Signature     any `json:"signature"`
+		ReasoningContent struct {
+			Text          string `json:"text"`
+			Signature     string `json:"signature"`
 			ReasoningText *struct {
-				Text      any `json:"text"`
-				Signature any `json:"signature"`
+				Text      string `json:"text"`
+				Signature string `json:"signature"`
 			} `json:"reasoningText"`
-			RedactedContent any `json:"redactedContent"`
+			RedactedContent string `json:"redactedContent"`
 		} `json:"reasoningContent"`
 	} `json:"delta"`
 }
@@ -964,32 +964,16 @@ func typedDeltaEvent(data []byte) (ConverseEvent, bool) {
 	}
 	converted := ConverseEvent{
 		Kind:              ConverseEventContentBlockDelta,
-		ContentBlockIndex: numberInt(payload.ContentBlockIndex),
+		ContentBlockIndex: payload.ContentBlockIndex,
+		TextDelta:         payload.Delta.Text,
+		ToolInputDelta:    payload.Delta.ToolUse.Input,
+		ThinkingDelta:     payload.Delta.ReasoningContent.Text,
+		ThinkingSignature: payload.Delta.ReasoningContent.Signature,
+		RedactedThinking:  payload.Delta.ReasoningContent.RedactedContent,
 	}
-	delta := payload.Delta
-	if delta == nil {
-		return converted, true
-	}
-	if text, ok := delta.Text.(string); ok {
-		converted.TextDelta = text
-	}
-	if delta.ToolUse != nil {
-		converted.ToolInputDelta, _ = delta.ToolUse.Input.(string)
-	}
-	if reasoning := delta.ReasoningContent; reasoning != nil {
-		if text, ok := reasoning.Text.(string); ok {
-			converted.ThinkingDelta = text
-		}
-		if signature, ok := reasoning.Signature.(string); ok {
-			converted.ThinkingSignature = signature
-		}
-		if wrapped := reasoning.ReasoningText; wrapped != nil {
-			converted.ThinkingDelta, _ = wrapped.Text.(string)
-			converted.ThinkingSignature, _ = wrapped.Signature.(string)
-		}
-		if redacted, ok := reasoning.RedactedContent.(string); ok {
-			converted.RedactedThinking = redacted
-		}
+	if wrapped := payload.Delta.ReasoningContent.ReasoningText; wrapped != nil {
+		converted.ThinkingDelta = wrapped.Text
+		converted.ThinkingSignature = wrapped.Signature
 	}
 	return converted, true
 }

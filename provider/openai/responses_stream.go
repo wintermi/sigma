@@ -125,7 +125,10 @@ type incompleteDetails struct {
 	Reason string `json:"reason"`
 }
 
+const responsesStreamMaxRetainedBuf = 64 << 10
+
 type responsesStreamParser struct {
+	buf []byte
 	// reasoningRemovals are replayed reasoning items the API withheld from
 	// the model, reported in input_transformations.
 	reasoningRemovals   []any
@@ -311,9 +314,21 @@ func (p *responsesStreamParser) handleSSEEvent(ctx context.Context, event sse.Ev
 }
 
 func (p *responsesStreamParser) handleEventData(ctx context.Context, eventName string, data string) (bool, error) {
-	var parsed responsesEvent
 	data = providerText(data)
-	if err := json.Unmarshal([]byte(data), &parsed); err != nil {
+	var raw []byte
+	if len(data) <= responsesStreamMaxRetainedBuf {
+		p.buf = append(p.buf[:0], data...)
+		raw = p.buf
+	} else {
+		raw = []byte(data)
+	}
+	return p.handleEventBytes(ctx, eventName, raw)
+}
+
+func (p *responsesStreamParser) handleEventBytes(ctx context.Context, eventName string, data []byte) (bool, error) {
+	var parsed responsesEvent
+	data = providerTextBytes(data)
+	if err := json.Unmarshal(data, &parsed); err != nil {
 		return false, fmt.Errorf("openai responses: decode stream event: %w", err)
 	}
 	if parsed.Type == "" {
