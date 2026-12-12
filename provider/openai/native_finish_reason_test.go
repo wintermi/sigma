@@ -191,6 +191,8 @@ func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 		{`{"choices":[{"delta":{"content":"answer","function_call":{"name":"read"}}}]}`, `{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`},
 		{`{"choices":[{"delta":{"content":"answer","function_call":{"name":"read"}},"finish_reason":"function_call"}]}`},
 		{`{"choices":[{"delta":{"content":"answer","tool_calls":[{"id":"bad","function":{"arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`},
+		{`{"choices":[{"delta":{"content":"answer","tool_calls":[{"id":"bad","function":{"arguments":"{}"}}]},"finish_reason":"stop"}]}`},
+		{`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"finish_reason":"stop"}]}`},
 	} {
 		if _, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "", frames...); !errors.Is(err, sigma.ErrProviderResponse) {
 			t.Fatalf("frames %v: expected a provider error, got %v", frames, err)
