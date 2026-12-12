@@ -321,3 +321,26 @@ func TestResponsesPreservesSafeBoundaryCallIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestResponsesToolResultUsesPrecedingTurn(t *testing.T) {
+	t.Parallel()
+	for _, names := range [][]string{{"parse", "read"}, {"read", "parse"}} {
+		var req sigma.Request
+		for _, name := range names {
+			req.Messages = append(req.Messages, sigma.Message{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("0", name, map[string]any{"command": "x"})}}, sigma.ToolResult("0", "result"))
+		}
+		items, _, err := responsesInput(sigma.Model{}, req, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, false)
+		if err != nil || len(items) != 4 {
+			t.Fatalf("items %v, error %v", items, err)
+		}
+		for i, name := range names {
+			want := "function_call_output"
+			if name == "parse" {
+				want = "custom_tool_call_output"
+			}
+			if got := items[2*i+1]["type"]; got != want {
+				t.Errorf("result for %s got %v, want %s", name, got, want)
+			}
+		}
+	}
+}

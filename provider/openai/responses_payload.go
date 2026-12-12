@@ -324,7 +324,7 @@ func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode resp
 	items := make([]map[string]any, 0, len(req.Messages)+1)
 	loadedToolNames := make(map[string]struct{})
 	ids := newResponsesIDs(req.Messages)
-	toolNamesByCallID := responsesToolNamesByCallID(req.Messages, ids)
+	toolNamesByCallID := make(map[string]string)
 	effortUpdates := model.OpenAIResponsesCompat != nil && model.OpenAIResponsesCompat.SupportsMidConversationEffort
 	var slots []effortSlot
 	for index, message := range req.Messages {
@@ -341,25 +341,18 @@ func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode resp
 	return items, slots, nil
 }
 
-func responsesToolNamesByCallID(messages []sigma.Message, ids *responsesIDs) map[string]string {
-	names := make(map[string]string)
-	for _, message := range messages {
-		if message.Role != sigma.RoleAssistant {
+func recordResponsesToolNames(names map[string]string, message sigma.Message, ids *responsesIDs) {
+	for _, block := range message.Content {
+		if block.Type != sigma.ContentBlockToolCall || block.ToolName == "" {
 			continue
 		}
-		for _, block := range message.Content {
-			if block.Type != sigma.ContentBlockToolCall || block.ToolName == "" {
-				continue
-			}
-			raw := firstNonEmpty(block.ToolCallID, providerMetadataString(block.ProviderMetadata, "call_id"))
-			if raw == "" {
-				continue
-			}
-			names[raw] = block.ToolName
-			names[ids.callID(raw)] = block.ToolName
+		raw := firstNonEmpty(block.ToolCallID, providerMetadataString(block.ProviderMetadata, "call_id"))
+		if raw == "" {
+			continue
 		}
+		names[raw] = block.ToolName
+		names[ids.callID(raw)] = block.ToolName
 	}
-	return names
 }
 
 func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int, ids *responsesIDs, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, loadedToolNames map[string]struct{}, toolNamesByCallID map[string]string, grammarToolInputProperties map[string]string, storedItems bool) ([]map[string]any, error) {
@@ -374,6 +367,9 @@ func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int
 			"content":          content,
 		}}, nil
 	case sigma.RoleAssistant:
+		// Call IDs can be reused in later turns. Only the current turn can supply a result's name.
+		clear(toolNamesByCallID)
+		recordResponsesToolNames(toolNamesByCallID, message, ids)
 		return responsesAssistantItems(model, message, messageIndex, ids, deferredTools, grammarToolInputProperties, storedItems)
 	case sigma.RoleTool:
 		output, err := responsesToolOutput(model, message)
