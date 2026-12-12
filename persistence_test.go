@@ -619,6 +619,18 @@ func TestPersistReasoningItemWithoutSummary(t *testing.T) {
 	if err := sigma.ValidateRequest(req); err == nil {
 		t.Fatal("accepted empty thinking for a different API")
 	}
+	req.Messages[0].API = sigma.APIAzureOpenAIResponses
+	block.ProviderMetadata = map[string]any{"item_id": "rs_2"}
+	req.Messages[0].Content[0] = block
+	if err := sigma.ValidateRequest(req); err != nil {
+		t.Fatal(err)
+	}
+	for _, metadata := range []map[string]any{{"item_id": 42}, {"item_id": ""}, {"other": "rs_1"}} {
+		req.Messages[0].Content[0].ProviderMetadata = metadata
+		if err := sigma.ValidateRequest(req); err == nil {
+			t.Fatalf("accepted empty thinking with metadata %v", metadata)
+		}
+	}
 }
 
 func TestByteSchemasSurviveRequestPersistence(t *testing.T) {

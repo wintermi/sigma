@@ -12,6 +12,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/wintermi/sigma/internal/providertext"
 )
 
 const (
@@ -147,14 +149,11 @@ func validateContentBlock(message Message, block ContentBlock, messageIndex int,
 	case ContentBlockText:
 		// A tool that succeeded with no output is answered with empty text,
 		// as ToolResult builds it.
-		if block.Text == "" && role != RoleTool && (role != RoleAssistant || block.Signature == "" && block.ProviderSignature == "" && block.ProviderMetadata["anthropic_hosted_replay"] == nil) {
+		if block.Text == "" && role != RoleTool && !hasAssistantReplayData(message, block) {
 			return invalidRequestError("message %d content %d: text block is empty", messageIndex, contentIndex)
 		}
 	case ContentBlockThinking:
-		// Stored reasoning can be replayed by item ID alone on the originating model.
-		id, _ := block.ProviderMetadata["id"].(string)
-		storedItem := id != "" && message.Model != "" && (message.API == APIOpenAIResponses || message.API == APIAzureOpenAIResponses)
-		if block.ThinkingText == "" && block.Signature == "" && block.ProviderSignature == "" && !block.Redacted && !storedItem {
+		if block.ThinkingText == "" && !hasAssistantReplayData(message, block) {
 			return invalidRequestError("message %d content %d: thinking block has no thinking text or signature", messageIndex, contentIndex)
 		}
 	case ContentBlockImage:
@@ -179,6 +178,30 @@ func validateContentBlock(message Message, block ContentBlock, messageIndex int,
 		return invalidRequestError("message %d content %d: unsupported content block type %q", messageIndex, contentIndex, block.Type)
 	}
 	return nil
+}
+
+// hasAssistantReplayData identifies empty blocks that carry continuation
+// data. The destination adapter decides whether that data can be replayed.
+func hasAssistantReplayData(message Message, block ContentBlock) bool {
+	if message.Role != RoleAssistant {
+		return false
+	}
+	if block.Signature != "" || block.ProviderSignature != "" {
+		return true
+	}
+	switch block.Type {
+	case ContentBlockText:
+		return block.ProviderMetadata["anthropic_hosted_replay"] != nil
+	case ContentBlockThinking:
+		if block.Redacted {
+			return true
+		}
+		return message.Provider != "" && message.Model != "" &&
+			(message.API == APIOpenAIResponses || message.API == APIAzureOpenAIResponses) &&
+			providertext.ResponsesItemID(block.ProviderMetadata) != ""
+	default:
+		return false
+	}
 }
 
 func roleAllowsContentBlock(role Role, blockType ContentBlockType) bool {

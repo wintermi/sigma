@@ -27,6 +27,8 @@ func TestResponsesReplaysOnlyResolvableReasoningItems(t *testing.T) {
 		}
 		return block
 	}
+	stored := sigma.Thinking("", "")
+	stored.ProviderMetadata = map[string]any{"item_id": "rs_abc"}
 	tests := []struct {
 		name     string
 		block    sigma.ContentBlock
@@ -38,6 +40,8 @@ func TestResponsesReplaysOnlyResolvableReasoningItems(t *testing.T) {
 		{name: "no provider id", block: reasoning("", "")},
 		{name: "stored provider id", block: reasoning("rs_abc", ""), store: true, wantItem: true},
 		{name: "stored without provider id", block: reasoning("", ""), store: true},
+		{name: "stored item_id without summary", block: stored, store: true, wantItem: true},
+		{name: "item_id without storage", block: stored},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -65,7 +69,15 @@ func TestResponsesReplaysOnlyResolvableReasoningItems(t *testing.T) {
 				opts = append(opts, sigma.WithProviderOption(providerID, "store", true))
 			}
 			req := sigma.Request{Messages: []sigma.Message{sigma.UserText("q"), assistant, sigma.UserText("again")}}
-			if _, err := client.Complete(context.Background(), model, req, opts...); err != nil {
+			data, err := sigma.MarshalRequest(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			restored, err := sigma.UnmarshalRequest(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.Complete(context.Background(), model, restored, opts...); err != nil {
 				t.Fatalf("Complete returned error: %v", err)
 			}
 

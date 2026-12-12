@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/toolschema"
 	"github.com/wintermi/sigma/internal/transform"
 )
@@ -497,7 +498,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 				flushMessage()
 				messagePhase = phase
 			}
-			messageID = firstNonEmpty(messageID, providerID(block.ProviderMetadata))
+			messageID = firstNonEmpty(messageID, providertext.ResponsesItemID(block.ProviderMetadata))
 			part := map[string]any{
 				providerToolOptionTypeKey: "output_text",
 				providerOptionText:        providerText(block.Text),
@@ -520,7 +521,8 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			// A reasoning item resolves only through its encrypted content, or
 			// through its provider ID when the provider stores response items.
 			encrypted := replaySignatures && block.ProviderSignature != ""
-			stored := storedItems && replaySignatures && providerID(block.ProviderMetadata) != ""
+			itemID := providertext.ResponsesItemID(block.ProviderMetadata)
+			stored := storedItems && replaySignatures && itemID != ""
 			if !encrypted && !stored {
 				reasoningDropped = true
 				continue
@@ -533,7 +535,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 					providerOptionText:        providerText(block.ThinkingText),
 				}},
 			}
-			item["id"] = ids.itemID("rs", providerID(block.ProviderMetadata), fmt.Sprintf("rs_sigma_%d_%d", messageIndex, blockIndex))
+			item["id"] = ids.itemID("rs", itemID, fmt.Sprintf("rs_sigma_%d_%d", messageIndex, blockIndex))
 			if replaySignatures && block.Signature != "" {
 				item["signature"] = block.Signature
 			}
@@ -1066,13 +1068,6 @@ func grammarToolCallInput(api string, toolName string, arguments any, property s
 		return "", fmt.Errorf("%s: grammar tool %q arguments must contain string property %q", api, toolName, property)
 	}
 	return input, nil
-}
-
-func providerID(metadata map[string]any) string {
-	if id := providerMetadataString(metadata, "id"); id != "" {
-		return id
-	}
-	return providerMetadataString(metadata, "item_id")
 }
 
 func providerContentID(metadata map[string]any) string {

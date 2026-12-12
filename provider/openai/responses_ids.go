@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/providertext"
 )
 
 // responsesIDs keeps normalization consistent across calls and their results without
@@ -30,7 +31,7 @@ func newResponsesIDs(messages []sigma.Message) *responsesIDs {
 			originals = append(originals, message.ToolCallID)
 		}
 		for _, block := range message.Content {
-			raw := providerID(block.ProviderMetadata)
+			raw := providertext.ResponsesItemID(block.ProviderMetadata)
 			if block.Type == sigma.ContentBlockToolCall {
 				call := firstNonEmpty(block.ToolCallID, providerMetadataString(block.ProviderMetadata, "call_id"))
 				originals = append(originals, call)
@@ -123,7 +124,7 @@ func responsesToolItemID(prefix, raw, fallback string) string {
 
 func (ids *responsesIDs) toolIDs(block sigma.ContentBlock, prefix, fallback string) (string, string) {
 	raw := firstNonEmpty(block.ToolCallID, providerMetadataString(block.ProviderMetadata, "call_id"))
-	item := providerID(block.ProviderMetadata)
+	item := providertext.ResponsesItemID(block.ProviderMetadata)
 	if _, compoundItem, ok := strings.Cut(raw, "|"); ok && item == "" {
 		item = compoundItem
 	}

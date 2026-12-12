@@ -30,3 +30,13 @@ func ToolArgumentsText(arguments any) (string, error) {
 	}
 	return string(data), nil
 }
+
+// ResponsesItemID returns the provider item identifier, preferring id when
+// both supported metadata keys are present.
+func ResponsesItemID(metadata map[string]any) string {
+	if id, ok := metadata["id"].(string); ok && id != "" {
+		return id
+	}
+	id, _ := metadata["item_id"].(string)
+	return id
+}
