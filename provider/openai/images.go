@@ -850,6 +850,11 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 		}
 		partial := strings.Contains(decoded.Type, "partial")
 		images := decoded.outputImages(req)
+		// Preview bytes can accompany a final snapshot even without a partial event type.
+		preview := len(images) == 0 && decoded.PartialImageB64 != ""
+		if preview {
+			images = []sigma.ImageInput{sigma.ImageOutputData(outputMIMEType("", req.MIMEType), decoded.PartialImageB64)}
+		}
 		if decoded.Response != nil {
 			response, err := decoded.Response.images(nil, model, req)
 			if err != nil {
@@ -879,7 +884,7 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 				sequence = *decoded.OutputIndex
 			}
 			kind := sigma.ImageEventKindImage
-			if partial {
+			if partial || preview {
 				kind = sigma.ImageEventKindPartial
 			} else {
 				final.Images = append(final.Images, image)
@@ -923,10 +928,8 @@ func (event imagesStreamEvent) outputImages(req sigma.ImageRequest) []sigma.Imag
 		}
 		return images
 	}
-	mimeType := outputMIMEType("", req.MIMEType)
-	b64 := firstNonEmpty(event.B64JSON, event.PartialImageB64)
-	if b64 != "" {
-		return []sigma.ImageInput{sigma.ImageOutputData(mimeType, b64)}
+	if event.B64JSON != "" {
+		return []sigma.ImageInput{sigma.ImageOutputData(outputMIMEType("", req.MIMEType), event.B64JSON)}
 	}
 	if event.URL != "" {
 		return []sigma.ImageInput{sigma.ImageOutputURL("", event.URL)}

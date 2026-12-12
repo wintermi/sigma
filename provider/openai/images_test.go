@@ -767,6 +767,7 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 		name, body                          string
 		wantImages, wantPartials, wantUsage int
 		wantMetadata                        map[string]string
+		wantData                            string
 		complete                            bool
 	}{
 		{name: "empty"},
@@ -784,6 +785,22 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 			body: "data: " + `{"data":[{"b64_json":"ZmluYWw="}]}` + "\n\ndata: " +
 				`{"type":"image_generation.completed","response":{"usage":{"total_tokens":5}}}` + "\n\n",
 			complete: true, wantImages: 1, wantUsage: 5,
+		},
+		{
+			name: "untyped preview followed by usage only",
+			body: "data: " + `{"partial_image_b64":"cGFydGlhbA=="}` + "\n\ndata: " +
+				`{"type":"image_generation.completed","response":{"usage":{"total_tokens":5}}}` + "\n\n",
+			complete: true, wantPartials: 1, wantUsage: 5,
+		},
+		{
+			name:     "final bytes take precedence over preview bytes",
+			body:     "data: " + `{"type":"image_generation.completed","b64_json":"ZmluYWw=","partial_image_b64":"cGFydGlhbA=="}` + "\n\n",
+			complete: true, wantImages: 1, wantData: "ZmluYWw=",
+		},
+		{
+			name:     "preview alongside final snapshot",
+			body:     "data: " + `{"type":"image_edit.completed","partial_image_b64":"cGFydGlhbA==","response":{"data":[{"b64_json":"ZmluYWw="}]}}` + "\n\n",
+			complete: true, wantImages: 1, wantData: "ZmluYWw=", wantPartials: 1,
 		},
 		{
 			name: "embedded preview without final image",
@@ -837,6 +854,9 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 			}
 			if len(final.Images) != tc.wantImages || partials != tc.wantPartials {
 				t.Fatalf("images=%d partials=%d, want %d/%d", len(final.Images), partials, tc.wantImages, tc.wantPartials)
+			}
+			if tc.wantData != "" && final.Images[0].Data != tc.wantData {
+				t.Fatalf("got final image %q, want %q", final.Images[0].Data, tc.wantData)
 			}
 			if tc.wantUsage > 0 && (final.Usage == nil || final.Usage.TotalTokens != tc.wantUsage) {
 				t.Fatalf("lost usage: %#v", final.Usage)
