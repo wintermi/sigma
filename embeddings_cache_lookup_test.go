@@ -7,6 +7,7 @@ package sigma_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -124,5 +125,29 @@ func TestEmbedBatchRetainsCacheHitsThroughRecovery(t *testing.T) {
 				t.Fatalf("input %d: got %v, want %v", i, v, want)
 			}
 		}
+	}
+}
+
+func TestEmbedBatchDiscardsFailedProviderVectors(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("permanent provider failure")
+	provider := sigmatest.NewFauxEmbeddingProvider(
+		sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: []sigma.Embedding{{Index: 0, Vector: []float32{7}}}}},
+		sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: []sigma.Embedding{{Index: 0, Vector: []float32{99}}}}, Err: failure},
+	)
+	registry, err := sigmatest.EmbeddingRegistry(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	cache := &countingEmbeddingCache{gets: make(map[sigma.EmbeddingCacheKey]int), values: make(map[sigma.EmbeddingCacheKey]sigma.Embedding)}
+	cfg := sigma.EmbeddingBatchConfig{MaxRetries: 1, SplitOversized: true, CacheNamespace: "test", Cache: cache}
+	model := sigmatest.EmbeddingModel()
+	if _, err := client.EmbedBatch(t.Context(), model, sigma.EmbeddingDocuments([]string{"cached"}), cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.EmbedBatch(t.Context(), model, sigma.EmbeddingDocuments([]string{"uncached", "cached"}), cfg)
+	if !errors.Is(err, failure) || len(got.Embeddings.Vectors) != 0 || len(cache.values) != 1 {
+		t.Fatalf("failed batch returned %v, cache entries %d, error %v", got.Embeddings.Vectors, len(cache.values), err)
 	}
 }

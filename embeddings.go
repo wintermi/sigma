@@ -639,14 +639,20 @@ func (b *embeddingBatcher) embedJobs(jobs []embeddingBatchJob, attempt int) ([]E
 		if !classification.RetryHint.Retryable && !classification.SplitRecoverable {
 			return nil, err
 		}
-		embeddings.Vectors, err = b.embedSplitBatches(jobs, attempt+1)
-	} else if b.config.SplitOversized && classification.SplitRecoverable {
-		embeddings.Vectors, err = b.embedOversizedSingleton(jobs[0], attempt+1, "provider_error")
+		vectors, err := b.embedSplitBatches(jobs, attempt+1)
+		if err != nil {
+			return nil, err
+		}
+		return appendEmbeddingSlices(cached, vectors), nil
 	}
+	if !b.config.SplitOversized || !classification.SplitRecoverable {
+		return nil, err
+	}
+	vectors, err := b.embedOversizedSingleton(jobs[0], attempt+1, "provider_error")
 	if err != nil {
 		return nil, err
 	}
-	return appendEmbeddingSlices(cached, embeddings.Vectors), nil
+	return appendEmbeddingSlices(cached, vectors), nil
 }
 
 func (b *embeddingBatcher) callProvider(jobs []embeddingBatchJob, attempt int) (Embeddings, error) {
