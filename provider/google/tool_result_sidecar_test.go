@@ -105,3 +105,37 @@ func TestParallelToolResultsFollowCallOrderWhenIDsAreOmitted(t *testing.T) {
 		})
 	}
 }
+
+func TestParallelToolResultsKeepUnmatchedResultsAfterMatchedCalls(t *testing.T) {
+	t.Parallel()
+
+	model := sigma.Model{Provider: sigma.ProviderGoogleVertex, API: sigma.APIGoogleVertex, ID: "gemini-2.5-flash"}
+	req := sigma.Request{Messages: []sigma.Message{
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{
+			sigma.Text("checking"),
+			sigma.ToolCallBlock("call_z", "lookup", map[string]any{"key": "first"}),
+			sigma.ToolCallBlock("call_a", "lookup", map[string]any{"key": "second"}),
+		}},
+		{Role: sigma.RoleTool, ToolCallID: "call_orphan", ToolName: "stale", Content: []sigma.ContentBlock{sigma.Text("orphan")}},
+		sigma.ToolResult("call_a", "second result"),
+		sigma.ToolResult("call_z", "first result"),
+	}}
+
+	payload, err := generativePayload(model, req, sigma.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turns := payload["contents"].([]map[string]any)
+	parts := turns[1]["parts"].([]map[string]any)
+	if len(parts) != 3 {
+		t.Fatalf("expected 3 functionResponse parts, got %v", parts)
+	}
+	got := []any{
+		parts[0]["functionResponse"].(map[string]any)["response"].(map[string]any)["output"],
+		parts[1]["functionResponse"].(map[string]any)["response"].(map[string]any)["output"],
+		parts[2]["functionResponse"].(map[string]any)["response"].(map[string]any)["output"],
+	}
+	if got[0] != "first result" || got[1] != "second result" || got[2] != "orphan" {
+		t.Fatalf("functionResponse outputs = %v, want [first result, second result, orphan]", got)
+	}
+}

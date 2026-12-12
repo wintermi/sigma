@@ -160,12 +160,18 @@ func orderParallelToolResults(calls []sigma.ContentBlock, following []sigma.Mess
 	results := following[:end]
 	positions := make(map[string]int, end)
 	for i, block := range calls {
-		if block.Type == sigma.ContentBlockToolCall {
+		if block.Type == sigma.ContentBlockToolCall && block.ToolCallID != "" {
 			positions[block.ToolCallID] = i
 		}
 	}
+	position := func(id string) int {
+		if pos, ok := positions[id]; ok {
+			return pos
+		}
+		return len(calls)
+	}
 	sort.SliceStable(results, func(i, j int) bool {
-		return positions[results[i].ToolCallID] < positions[results[j].ToolCallID]
+		return position(results[i].ToolCallID) < position(results[j].ToolCallID)
 	})
 }
 
