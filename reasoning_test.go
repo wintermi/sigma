@@ -214,3 +214,23 @@ func TestCacheRetentionHelpers(t *testing.T) {
 		t.Fatal("persistent cache retention was not long-lived")
 	}
 }
+
+func TestThinkingLevelRequiresExplicitCustomSupport(t *testing.T) {
+	t.Parallel()
+	model := sigma.Model{SupportsThinking: true}
+	if model.SupportsThinkingLevel("hgh") {
+		t.Fatal("typo accepted as implicit level")
+	}
+	model.ThinkingLevelMap = map[sigma.ThinkingLevel]string{"custom": "special"}
+	if model.SupportsThinkingLevel("hgh") {
+		t.Fatal("unmapped typo accepted")
+	}
+	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "special" {
+		t.Fatalf("custom level %q, %v", got, ok)
+	}
+	model.ThinkingLevelMap = nil
+	model.ThinkingLevels = []sigma.ThinkingLevel{"custom"}
+	if !model.SupportsThinkingLevel("custom") {
+		t.Fatal("explicit level rejected")
+	}
+}

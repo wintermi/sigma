@@ -64,10 +64,14 @@ func (model Model) SupportsThinkingLevel(level ThinkingLevel) bool {
 	return model.SupportsThinking && !requiresExplicitThinkingLevel(level)
 }
 
-// requiresExplicitThinkingLevel reports levels above high, which only models
-// that list them support.
+// Extended and custom levels require explicit model support.
 func requiresExplicitThinkingLevel(level ThinkingLevel) bool {
-	return level == ThinkingLevelXHigh || level == ThinkingLevelMax
+	switch level {
+	case ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh:
+		return false
+	default:
+		return true
+	}
 }
 
 func (model Model) unsupportedThinkingLevel(level ThinkingLevel) bool {

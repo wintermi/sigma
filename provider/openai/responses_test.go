@@ -4044,3 +4044,19 @@ func responsesUsageEvent(serviceTier string) string {
 	return `data: {"type":"response.completed","response":{"id":"resp_usage","model":"gpt-test","status":"completed","service_tier":"` + serviceTier + `","output":[{"type":"message","id":"msg_usage","role":"assistant","content":[{"type":"output_text","id":"text_usage","text":"ok"}]}],"usage":{"input_tokens":1000000,"output_tokens":1000000,"total_tokens":2000000,"input_tokens_details":{"cached_tokens":0}}}}
 `
 }
+
+func TestResponsesRejectsUnknownReasoningBeforeTransport(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("invalid reasoning level reached transport")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(server.Close)
+	model := responsesTestModel(sigma.ProviderOpenAI)
+	model.ThinkingLevelMap = nil
+	client := responsesTestClient(t, model.Provider, model, server.URL)
+	_, err := client.Complete(t.Context(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, sigma.WithReasoningLevel("hgh"))
+	if !errors.Is(err, sigma.ErrInvalidOptions) {
+		t.Fatalf("unexpected error %v", err)
+	}
+}
