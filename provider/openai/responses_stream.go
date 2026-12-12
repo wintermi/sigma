@@ -1350,7 +1350,7 @@ func responsesStreamOptionsForRequest(model sigma.Model, req sigma.Request, opts
 	if err != nil {
 		return responsesStreamOptions{}, err
 	}
-	options.storedItems = responsesStoresItems(model, opts, false)
+	options.storedItems = responsesStorageForRequest(model, opts, false).enabled
 	options.grammarToolInputProperties = properties
 	options.providerThinkingLevel = responsesConfigurationUpdateEffort(model, opts)
 	return options, nil

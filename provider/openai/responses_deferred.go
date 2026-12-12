@@ -298,7 +298,7 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 
 func deferredResponsesStreamOptions(handle sigma.DeferredResponseHandle, opts sigma.Options) responsesStreamOptions {
 	options := responsesStreamOptions{
-		storedItems:           providertext.ResponsesStored(handle.ProviderMetadata),
+		storedItems:           providertext.ResponsesStored(handle.ProviderMetadata, true),
 		requestServiceTier:    openAIRequestServiceTier(opts),
 		applyServiceTierCosts: true,
 	}

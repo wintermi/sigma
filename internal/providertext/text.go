@@ -34,10 +34,15 @@ func ToolArgumentsText(arguments any) (string, error) {
 // ResponsesStoredKey records whether the originating request stored response items.
 const ResponsesStoredKey = "responses_stored"
 
-// ResponsesStored preserves ID replay for histories and deferred handles
-// saved before storage tracking. Only an explicit false disables it.
-func ResponsesStored(metadata map[string]any) bool {
-	return metadata[ResponsesStoredKey] != false
+// ResponsesStored uses the caller's fallback only for records that predate
+// storage tracking. Malformed values never establish storage.
+func ResponsesStored(metadata map[string]any, legacyDefault bool) bool {
+	value, exists := metadata[ResponsesStoredKey]
+	if !exists {
+		return legacyDefault
+	}
+	stored, _ := value.(bool)
+	return stored
 }
 
 // HasResponsesItem reports whether a block carries a tracked Responses

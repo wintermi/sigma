@@ -69,8 +69,8 @@ func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
-	stored := responsesStoresItems(model, opts, defaultStore)
-	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, stored)
+	storage := responsesStorageForRequest(model, opts, defaultStore)
+	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, storage)
 	if err != nil {
 		return nil, responsesReplay{}, err
 	}
@@ -81,7 +81,7 @@ func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma
 	payload := openAIPayloadWithModelSamplingDefaults(model)
 	payload["model"] = string(model.ID)
 	payload["input"] = input
-	payload["store"] = stored
+	payload["store"] = storage.enabled
 	payload["stream"] = true
 	if cleaned.SystemPrompt != "" {
 		payload["instructions"] = providerText(cleaned.SystemPrompt)
@@ -309,23 +309,28 @@ func responsesSupportsMaxOutputTokens(model sigma.Model) bool {
 		model.OpenAIResponsesCompat.SupportsMaxOutputTokens != sigma.OpenAICompatUnsupported
 }
 
-// responsesStoresItems reports whether the request asks the provider to store
-// response items, letting replay reference them by ID. Codex never stores.
-func responsesStoresItems(model sigma.Model, opts sigma.Options, defaultStore bool) bool {
+// Defaulting a deferred request to storage does not establish that older
+// reasoning IDs were stored. Only explicit storage opts into legacy ID replay.
+type responsesStorage struct {
+	enabled  bool
+	explicit bool
+}
+
+func responsesStorageForRequest(model sigma.Model, opts sigma.Options, defaultStore bool) responsesStorage {
 	if model.API == sigma.APIOpenAICodexResponses {
-		return false
+		return responsesStorage{}
 	}
 	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
 	if !ok {
-		return defaultStore
+		return responsesStorage{enabled: defaultStore}
 	}
-	return stored
+	return responsesStorage{enabled: stored, explicit: true}
 }
 
 // responsesInput converts the request's messages into input items and returns
 // an effort slot before each earlier turn of this model that recorded its
 // effort, where planEffortUpdates may place a configuration_update item.
-func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storedItems bool) ([]map[string]any, []effortSlot, error) {
+func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storage responsesStorage) ([]map[string]any, []effortSlot, error) {
 	items := make([]map[string]any, 0, len(req.Messages)+1)
 	loadedToolNames := make(map[string]struct{})
 	ids := newResponsesIDs(req.Messages)
@@ -333,7 +338,7 @@ func responsesInput(model sigma.Model, req sigma.Request, deferredToolsMode resp
 	effortUpdates := model.OpenAIResponsesCompat != nil && model.OpenAIResponsesCompat.SupportsMidConversationEffort
 	var slots []effortSlot
 	for index, message := range req.Messages {
-		converted, err := responsesMessage(model, message, index, ids, deferredToolsMode, deferredTools, loadedToolNames, toolNamesByCallID, grammarToolInputProperties, storedItems)
+		converted, err := responsesMessage(model, message, index, ids, deferredToolsMode, deferredTools, loadedToolNames, toolNamesByCallID, grammarToolInputProperties, storage)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -360,7 +365,7 @@ func recordResponsesToolNames(names map[string]string, message sigma.Message, id
 	}
 }
 
-func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int, ids *responsesIDs, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, loadedToolNames map[string]struct{}, toolNamesByCallID map[string]string, grammarToolInputProperties map[string]string, storedItems bool) ([]map[string]any, error) {
+func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int, ids *responsesIDs, deferredToolsMode responsesDeferredToolsMode, deferredTools map[string]sigma.Tool, loadedToolNames map[string]struct{}, toolNamesByCallID map[string]string, grammarToolInputProperties map[string]string, storage responsesStorage) ([]map[string]any, error) {
 	switch message.Role {
 	case sigma.RoleUser, sigma.RoleDeveloper:
 		content, err := responsesInputContent(model, message)
@@ -374,7 +379,7 @@ func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int
 	case sigma.RoleAssistant:
 		// Each result uses the most recent preceding call with its ID.
 		recordResponsesToolNames(toolNamesByCallID, message, ids)
-		return responsesAssistantItems(model, message, messageIndex, ids, deferredTools, grammarToolInputProperties, storedItems)
+		return responsesAssistantItems(model, message, messageIndex, ids, deferredTools, grammarToolInputProperties, storage)
 	case sigma.RoleTool:
 		output, err := responsesToolOutput(model, message)
 		if err != nil {
@@ -451,7 +456,7 @@ func responsesInputFile(block sigma.ContentBlock) (map[string]any, error) {
 	return file, nil
 }
 
-func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIndex int, ids *responsesIDs, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storedItems bool) ([]map[string]any, error) {
+func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIndex int, ids *responsesIDs, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string, storage responsesStorage) ([]map[string]any, error) {
 	omitToolItemID := sameProviderDifferentModel(model, message)
 	// An item ID paired with a reasoning item that is not replayed fails
 	// OpenAI's reasoning-pairing validation, so the ID is omitted with it.
@@ -522,7 +527,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			// through its provider ID when the provider stores response items.
 			encrypted := replaySignatures && block.ProviderSignature != ""
 			itemID := providertext.ResponsesItemID(block.ProviderMetadata)
-			stored := storedItems && replaySignatures && itemID != "" && providertext.ResponsesStored(block.ProviderMetadata)
+			stored := storage.enabled && replaySignatures && itemID != "" && providertext.ResponsesStored(block.ProviderMetadata, storage.explicit)
 			if !encrypted && !stored {
 				reasoningDropped = true
 				continue

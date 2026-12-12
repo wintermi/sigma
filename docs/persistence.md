@@ -57,9 +57,11 @@ Reasoning blocks with an ID record the original storage setting in
 allow a block without a summary to survive persistence when a routed model
 records its catalog API. The assistant message still needs provider, API and
 model. A later request can replay an unstored block only with encrypted
-content. Older histories without this setting retain their previous ID replay
-behavior. Unresolvable items stay in saved history and are omitted from the
-request.
+content. For histories without this setting, ID-only replay requires an
+explicit `store: true` option. Deferred requests enable storage by default,
+but this default only permits replay by ID when the original block records
+`responses_stored: true`. Unresolvable items stay in saved history and are
+omitted from the request.
 
 Chat Completions applies the
 same nonempty provenance requirement to both ordered `openai_reasoning_details`

@@ -159,7 +159,7 @@ func TestResponsesReplayIDsPreserveCallResultIdentity(t *testing.T) {
 	}
 	before, _ := json.Marshal(req)
 	run := func() []map[string]any {
-		items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+		items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, responsesStorage{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestResponsesGeneratedItemIDsReserveNativeIDs(t *testing.T) {
 		return sigma.Message{Role: sigma.RoleAssistant, Content: content, Provider: model.Provider, API: model.API, Model: model.ID}
 	}
 	req := sigma.Request{Messages: []sigma.Message{assistant(blocks), assistant(native)}}
-	items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+	items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, responsesStorage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestResponsesSignatureReplayRequiresExactProvenance(t *testing.T) {
 			}
 			req := sigma.Request{Messages: []sigma.Message{message}}
 			before, _ := json.Marshal(req)
-			items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, false)
+			items, _, err := responsesInput(model, req, responsesDeferredToolsAdditional, nil, map[string]string{"grammar": "input"}, responsesStorage{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -299,7 +299,7 @@ func TestResponsesDeferredIDsAvoidHistoryCollisions(t *testing.T) {
 	result.AddedToolNames = []string{"late"}
 	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock(raw, "lookup", nil), sigma.ToolCallBlock(reserved, "other", nil)}}, result, sigma.ToolResult(reserved, "ok")}}
 	tools := map[string]sigma.Tool{"late": {Name: "late", InputSchema: sigma.Schema{"type": "object"}}}
-	items, _, err := responsesInput(model, req, responsesDeferredToolsSearch, tools, nil, false)
+	items, _, err := responsesInput(model, req, responsesDeferredToolsSearch, tools, nil, responsesStorage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +329,7 @@ func TestResponsesToolResultUsesPrecedingTurn(t *testing.T) {
 		for _, name := range names {
 			req.Messages = append(req.Messages, sigma.Message{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("0", name, map[string]any{"command": "x"})}}, sigma.ToolResult("0", "result"))
 		}
-		items, _, err := responsesInput(sigma.Model{}, req, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, false)
+		items, _, err := responsesInput(sigma.Model{}, req, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, responsesStorage{})
 		if err != nil || len(items) != 4 {
 			t.Fatalf("items %v, error %v", items, err)
 		}
@@ -360,7 +360,7 @@ func TestResponsesRetainsEarlierToolNameUntilIDIsReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _, err := responsesInput(sigma.Model{}, restored, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, false)
+	items, _, err := responsesInput(sigma.Model{}, restored, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, responsesStorage{})
 	if err != nil || len(items) != 4 || items[3]["type"] != "custom_tool_call_output" || items[3]["call_id"] != items[0]["call_id"] || items[3]["call_id"] == items[2]["call_id"] {
 		t.Fatalf("lost distinct results: %v, %v", items, err)
 	}

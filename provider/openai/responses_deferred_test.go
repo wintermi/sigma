@@ -417,10 +417,17 @@ func TestResponsesDeferredStorageControlsReplay(t *testing.T) {
 		}
 		payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
 		first := payload["input"].([]any)[0].(map[string]any)
-		want := store != false
-		if payload["store"] != want || (first["id"] == "rs_test") != want {
+		if payload["store"] != (store != false) || (first["id"] == "rs_test") != (store == true) {
 			t.Fatalf("store option %v: %v", store, payload)
 		}
+	}
+	past.ProviderMetadata["responses_stored"] = "false"
+	if _, err := client.SubmitDeferred(t.Context(), model, req, sigma.WithProviderOption(model.Provider, "store", true)); err != nil {
+		t.Fatal(err)
+	}
+	payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
+	if first := payload["input"].([]any)[0].(map[string]any); first["id"] == "rs_test" {
+		t.Fatal("replayed ID with invalid storage metadata")
 	}
 }
 

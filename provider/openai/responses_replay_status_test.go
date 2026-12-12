@@ -34,7 +34,7 @@ func TestResponsesReplayStatusFollowsTheTurnsStopReason(t *testing.T) {
 			Model:      model.ID,
 			StopReason: stop,
 		}
-		items, err := responsesAssistantItems(model, message, 0, newResponsesIDs([]sigma.Message{message}), nil, nil, false)
+		items, err := responsesAssistantItems(model, message, 0, newResponsesIDs([]sigma.Message{message}), nil, nil, responsesStorage{})
 		if err != nil {
 			t.Fatalf("%s: responsesAssistantItems returned error: %v", stop, err)
 		}

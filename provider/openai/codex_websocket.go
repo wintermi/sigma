@@ -791,7 +791,7 @@ func codexResponsesAssistantInputItems(model sigma.Model, final sigma.AssistantM
 	// Replay IDs are allocated across the whole history, as the next request
 	// allocates them, so an ID an earlier message holds is not reused.
 	ids := newResponsesIDs(append(slices.Clip(replay.messages), message))
-	items, err := responsesAssistantItems(model, message, len(replay.messages), ids, nil, grammarToolInputProperties, false)
+	items, err := responsesAssistantItems(model, message, len(replay.messages), ids, nil, grammarToolInputProperties, responsesStorage{})
 	if err != nil {
 		return nil
 	}
