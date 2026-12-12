@@ -1,12 +1,305 @@
 # TODO
 
-Deferred work that is outside the current release scope. None of these are
-current release gates. Each item should land with the same evidence bar as MVP
-features — deterministic fixtures, golden payloads, or fake clients, plus
-cancellation/error coverage (see the coverage standards in
-[RELEASING.md](RELEASING.md)) — before it can be promoted out of "future" status.
+These items are outside the current release. Before promoting a feature,
+cover its behavior, cancellation, and errors with deterministic fixtures,
+golden payloads, or fake clients. See the [release checklist](RELEASING.md)
+and [provider parity](docs/provider-parity.md).
 
-## Completed reliability corrections
+Jump to [model registry generation](#model-registry-generation),
+[public API consistency](#public-api-consistency), or
+[completed work](#completed-work).
+
+## Credential ergonomics
+
+- [ ] Keep ambient cloud credential probing beyond the documented Bedrock default
+      chain, AWS SDK/SSO integration, and automatic OAuth token persistence
+      deferred unless they get separate public API contracts.
+
+## Request budgeting
+
+- [ ] Keep tokenizer-exact context budgeting deferred unless Sigma adopts a
+      provider tokenizer dependency or caller-supplied tokenizer contract.
+
+## Image generation
+
+- [ ] Decide whether image generation graduates from preview into the MVP
+      boundary and update release docs accordingly.
+- [ ] Add an adapter for OpenRouter's `POST /images` endpoint, and choose it or
+      `/chat/completions` per model from the `endpoints` OpenRouter lists for
+      it. Image models served only on `/images`, such as the FLUX.2, Seedream,
+      Recraft, and GPT Image 2 rows, fail today because every OpenRouter image
+      request goes to `/chat/completions`.
+- [ ] Price image output separately from text output. `ImageModel` has no
+      pricing fields, and OpenRouter image rows take their output price from
+      the text completion rate, so image costs are under-reported.
+
+## Embeddings
+
+- [ ] Add external vector-store integration only as an explicit new surface,
+      not as part of provider dispatch.
+- [ ] Add tokenizer-aware or format-specific text chunking without making
+      provider tokenizers a hidden runtime dependency.
+- [ ] Add tokenizer-based embedding input estimates without making provider
+      tokenizers a hidden runtime dependency.
+- [ ] Add provider-selection fallback only after settling provider/model
+      precedence semantics for embeddings as a separate public API decision.
+- [ ] Add opt-in live embedding probes without making live provider calls part
+      of `mise run ci`.
+
+## OpenAI-compatible parity
+
+- [ ] Keep file-backed, encrypted, OS keychain, or UI-driven OpenAI Codex token
+      persistence deferred to caller-owned integrations.
+
+## Vertex MaaS
+
+- [ ] Add Mistral-on-Vertex `rawPredict`/`streamRawPredict` support only after
+      settling its Chat Completions-shaped request and response fixtures.
+- [ ] Add an opt-in live Vertex OpenAI-compatible MaaS probe without making
+      provider calls part of `mise run ci`.
+- [ ] Add a live Mistral-on-Vertex probe only after its runtime route and
+      deterministic request/response fixtures exist.
+
+## Provider replay and metadata hardening
+
+- [ ] Keep provider-neutral end-turn control semantics deferred until agent
+      orchestration has an explicit typed contract.
+- [ ] Keep Responses hosted-tool execution, namespace-definition authoring,
+      Azure and Codex background support, automatic polling, resumable
+      background streams, webhooks, and provider-neutral agent orchestration
+      outside the focused deferred response lifecycle.
+- [ ] Add broader provider-neutral sampling controls such as top-p, top-k,
+      seed, and penalty fields only after settling cross-provider semantics.
+- [ ] Keep external schema references, unsupported JSON Schema vocabulary, and
+      default primitive coercion deferred unless Sigma adds a broader validation
+      contract.
+
+## First-class provider rows
+
+- [ ] Keep provider packages that do not yet have Sigma-native adapters behind
+      first-class row promotion, with deterministic request, stream, error,
+      redaction, and cancellation coverage before registration.
+- [ ] DeepSeek — keep automatic peak/off-peak price-window selection deferred
+      until Sigma defines provider-neutral schedule and timezone semantics;
+      direct model metadata uses conservative peak-rate estimates meanwhile.
+- [ ] Baseten — expand the remaining catalog, hosted-tool behavior, and live
+      provider coverage only after those contracts have reviewable metadata
+      and deterministic request-shape evidence.
+- [ ] Keep generic chat-template argument configuration and provider-neutral
+      deferred/background response lifecycles out of the focused Baseten route
+      until multiple production providers require shared public contracts.
+- [ ] Hugging Face Router — add broader live-provider and hosted-tool coverage
+      only if route-specific behavior needs evidence beyond the shared
+      OpenAI-compatible adapter.
+- [ ] OpenRouter — add broader live-provider and hosted-tool coverage only if
+      route-specific behavior needs evidence beyond the shared
+      OpenAI-compatible adapter.
+- [ ] DeepSeek, Groq, Cerebras, and Together — add broader live-provider and
+      hosted-tool coverage only if route-specific behavior needs evidence
+      beyond the shared OpenAI-compatible adapter.
+- [ ] NVIDIA NIM — expand broader live-provider fixture coverage for redaction,
+      cancellation, embedding models, and route behavior only if the provider
+      needs behavior beyond the shared OpenAI-compatible adapters.
+- [ ] Z.ai and Z.ai Coding CN — add broader live-provider fixture coverage for
+      streaming, tools, usage, redaction, and cancellation if the providers need
+      behavior beyond the shared OpenAI-compatible adapter.
+- [ ] Moonshot AI and Moonshot AI CN — add broader live-provider fixture
+      coverage for streaming, tools, usage, redaction, and cancellation if the
+      providers need behavior beyond the shared OpenAI-compatible adapter.
+- [ ] MiniMax and MiniMax CN — add broader live-provider fixture coverage for
+      streaming, tools, usage, redaction, and cancellation if the providers need
+      behavior beyond the shared Anthropic-compatible adapter.
+- [ ] Qwen Token Plan — expand the remaining catalog and add provider-specific
+      hosted-tool behavior only after those contracts have deterministic
+      request-shape coverage.
+- [ ] For each promoted provider, add streaming, tools, usage, typed error
+      classification, redaction, and cancellation coverage.
+
+## xAI/Grok parity
+
+- [ ] Keep future xAI/Grok generated metadata refreshes tied to deterministic
+      modeldata, payload, error, and compatibility coverage.
+- [ ] Evaluate direct xAI/Grok image-provider semantics only after the API
+      shape is backed by deterministic request and response fixtures.
+
+## Model registry generation
+
+- [ ] Keep explicit source precedence and override rules near the generator:
+      `models.dev` for broad text model discovery, provider APIs for surfaces
+      not covered there, and hand-curated overrides for known endpoint behavior
+      mismatches.
+- [ ] Add provider-catalog overlay inputs only after each source has explicit
+      precedence, reviewable diffs, and deterministic fixture coverage.
+- [ ] Expand OpenRouter text metadata beyond the curated route cohort only
+      through the catalog refresh workflow, with deterministic diffs and
+      reviewable routing, cost, mandatory-reasoning, disabled-reasoning, and
+      supported-effort changes instead of ad hoc catalog imports.
+- [ ] Keep Bedrock model families without a documented provider-neutral
+      Converse reasoning-control mapping conservative, even when they emit
+      reasoning content.
+- [ ] Evaluate Anthropic-routed aliases through Cloudflare AI Gateway,
+      OpenRouter, Vercel AI Gateway, OpenCode, and Bedrock only after route
+      shape, auth, compatibility metadata, pricing, and regional availability
+      are reviewed per provider family.
+- [ ] Add Fireworks `accounts/fireworks/models/ember-1` once surface probes
+      pass reliably; it returned repeated 500 errors and timeouts on the
+      Anthropic-compatible route on November 22, 2026.
+- [ ] Add Fireworks Spot models (`accounts/fireworks/models/glm-5p3-spot`,
+      `kimi-k3-spot`, `deepseek-v4p1-flash-spot`, and
+      `deepseek-v4p1-flash-1017-spot`) once a Spot-enabled account confirms
+      them with the surface probe; Spot prices are 30% below Standard.
+- [ ] Recheck catalog retirements due after the November 22, 2026 review:
+      Claude Sonnet 4.5 on Anthropic and Vertex (November 30), direct Gemini
+      2.5 Pro and Flash (December 1), OpenAI GPT-5, GPT-5 Mini, Nano, and Pro,
+      o3, and o3-pro (December 11), Moonshot Kimi K2.6 and K2.7 Code (late
+      December), and Vertex GLM-5.2 MaaS (available until at least
+      November 30). Also recheck Google image retirement notices, Google Flash
+      introductory pricing before January 1, 2027, and the GPT-5.6 Sol
+      promotional pricing period.
+- [ ] Review the remaining regional, hosted, and image candidates identified in
+      the September registry report with exact route, currency, capability,
+      size/format, and availability evidence before importing them.
+- [ ] Expand broad Hugging Face Router metadata only through the catalog refresh
+      workflow, with deterministic diffs and reviewable routing/cost changes.
+- [ ] Expand broad Vercel AI Gateway and OpenRouter text catalogs only after
+      source-aware provider/API mapping, tool-capable filtering, reasoning
+      metadata, and cost/routing diff reports are in place.
+- [ ] Preserve Sigma's current generated-output contract: deterministic order,
+      validated `internal/modeldata/catalog.json`, generated Go code, checksum
+      tests, and metadata-only default registry entries.
+- [ ] Add source-aware tests for provider/API mapping, tool-capable filtering,
+      reasoning metadata, thinking-level maps, provider headers, auth env vars,
+      and compatibility metadata.
+- [ ] Expand generated metadata only after matching provider adapters or
+      compatibility routes have deterministic payload/error coverage.
+
+## OpenCode parity
+
+- [ ] Verify which OpenCode Go models require workspace-level China-hosting
+      opt-in, then add explicit availability metadata and actionable diagnostics
+      without duplicating provider IDs unless a distinct endpoint or credential
+      boundary is introduced.
+- [ ] Keep `cmd/sigma-surface-probe` as an opt-in live diagnostic tool for
+      route-shape regressions, capability limits, and upstream availability
+      changes; do not add live OpenCode calls to `mise run ci`.
+
+## Fireworks parity
+
+- [ ] Keep live Fireworks probing out of `mise run ci`; use it only for manual
+      compatibility investigation with `FIREWORKS_API_KEY`.
+- [ ] Keep broader Fireworks catalog discovery, unrequested payload/error
+      behavior, and live-provider coverage deferred until specific routes need
+      evidence beyond the shared adapters.
+
+## Google parity
+
+- [ ] Keep live Google Gemini API and Vertex AI validation out of `mise run ci`;
+      use credential-gated probes only for manual compatibility investigation.
+- [ ] Keep ambient Vertex project/location environment fallback and built-in ADC
+      token discovery deferred unless Sigma adds a broader provider credential
+      loading policy.
+- [ ] Add broader Vertex-specific fixtures only when Vertex behavior diverges
+      from the shared Google payload or stream parser.
+- [ ] Expand Google and Vertex catalog coverage only through the catalog refresh
+      workflow, with deterministic modeldata, payload, error, and compatibility
+      coverage for promoted rows.
+
+## Mistral parity
+
+- [ ] Add Mistral file image references only after Sigma defines an explicit
+      chat-level file-loading policy.
+- [ ] Add remaining Mistral server-side code interpreter, image generation, and
+      external connector tools after their result payloads have deterministic
+      provider-defined-tool and stream fixtures.
+- [ ] Add Mistral Conversations append and restart support only if Sigma exposes
+      provider conversation lifecycle operations beyond single-turn streaming.
+- [ ] Expand broad Mistral generated metadata only through the catalog refresh
+      workflow, with deterministic modeldata, payload, error, and compatibility
+      coverage for promoted rows.
+
+## Bedrock parity
+
+- [ ] Keep live Bedrock validation out of `mise run ci`; use credential-gated
+      checks only for manual compatibility investigation.
+- [ ] Expand broad Bedrock generated metadata only through the catalog refresh
+      workflow, with deterministic modeldata, payload, error, regional routing,
+      and compatibility coverage for promoted rows.
+- [ ] Keep AWS SSO and full SDK-equivalent credential-chain behavior outside
+      the built-in stdlib Bedrock adapter unless Sigma adopts an AWS SDK
+      credential integration.
+
+## Authentication and credentials
+
+- [ ] Keep file-backed, encrypted, OS keychain, UI-driven, and broader
+      OAuth-provider token persistence deferred to caller-owned integrations.
+
+## Anthropic-compatible routing
+
+- [ ] Add opt-in live Anthropic-compatible provider probes for compatibility
+      metadata, separate from the deterministic release gate.
+
+## Transports
+
+- [ ] Add WebSocket transport support for other provider routes only when their
+      route-specific wire protocols are covered by deterministic fixtures.
+
+## Usage and cost reporting
+
+- [ ] Add tokenizer-based token estimates as an alternative to provider-reported
+      usage.
+- [ ] Reconcile tokenizer estimates against provider usage data and model
+      metadata so reported cost stays consistent.
+
+## Request controls
+
+- [ ] Keep broader provider-neutral structured-output mappings deferred until
+      each provider family has explicit request, response, and fallback
+      semantics.
+
+## Public API consistency
+
+Changes to exported signatures require a major release or a deprecation cycle.
+
+- [ ] Make `opencode.RegisterDefault` register into the default registry like
+      every other provider package's `RegisterDefault`. It takes a
+      `*sigma.Registry` and registers both Zen and Go into it, so a caller
+      expecting the default registry gets a compile error, and there is no
+      single call that registers both on the default registry.
+- [ ] Pick one naming order for default-registry variants. Packages mix
+      `RegisterDefault<Variant>` (`moonshot.RegisterDefaultCN`,
+      `qwen.RegisterDefaultCN`, `nvidia.RegisterDefaultEmbeddings`,
+      `githubcopilot.RegisterDefaultAnthropic`,
+      `fireworks.RegisterDefaultAnthropic`) with `Register<Variant>Default`
+      (`minimax.RegisterCNDefault`, `openai.RegisterEmbeddingsDefault`,
+      `RegisterResponsesDefault`), so callers have to look each one up.
+- [ ] Replace the exported mutable `Tools` struct variables in the `openai`,
+      `anthropic`, `google`, and `mistral` packages with functions or an
+      immutable value. Any package can reassign a factory today, which changes
+      the tools every other caller builds.
+
+## Platform reach
+
+- [ ] Add browser-specific behavior support (the MVP package stays server/CLI
+      friendly).
+- [ ] Confirm build constraints / packaging keep server/CLI builds unaffected.
+
+## Agent runtime and orchestration
+
+- [ ] Add agent runtime integration on top of the provider-neutral primitives
+      `sigma` exposes (orchestration is deferred to later integration cards),
+      then add agent-backed evaluation scenarios for isolated workspaces,
+      agent-owned tool orchestration, resource reloads, and native session
+      snapshots.
+- [ ] Add file-backed, encrypted, OS keychain, or UI-driven credential
+      persistence only as separate caller-owned integrations on top of
+      CredentialStore; keep Sigma's built-in store process-local.
+
+## Completed work
+
+<details>
+<summary>Show completed tasks by area</summary>
+
+### Completed reliability corrections
 
 - [x] Remove the Vertex Gemini Flash and Flash-Lite latest aliases that Vertex no longer serves.
 - [x] Validate surface-probe json_schema replies against the requested schema.
@@ -219,14 +512,12 @@ cancellation/error coverage (see the coverage standards in
 - [x] Classify overflow messages behind generic invalid-request codes and align `IsContextOverflow`.
 - [x] Persist started OAuth refreshes despite caller cancellation, bounded by a timeout.
 - [x] Route OpenAI Codex requests to the ChatGPT `/codex/responses` endpoint.
-
 - [x] Preserve signed empty Google text blocks and exact-provenance replay.
 - [x] Keep stream-wrapped credential and network failures correctly classified.
 - [x] Validate final-payload embedding dimensions and batch/cache consistency;
   advance cache keys to version 3 without modifying older entries.
 - [x] Retain provider/model identity in cancellation-generated text finals.
 - [x] Replace the removed image preview ID in the comparison example.
-
 - [x] Replay Bedrock reasoning with model-appropriate signatures and text fallback
   for unsigned Claude thinking, without changing persisted histories.
 - [x] Fit manual Claude Bedrock thinking budgets within output caps, preserving
@@ -235,7 +526,6 @@ cancellation/error coverage (see the coverage standards in
 - [x] Preserve accumulated Anthropic raw usage and independent snapshots across
   sparse streaming updates, including explicit zero/null and unknown fields.
 - [x] Correct the stored-auth documentation example to use `WithRegistry`.
-
 - [x] Preserve supplied Responses cache-write usage in normalized and raw accounting,
   deduct cache reads and writes from ordinary input, and apply existing pricing
   and tier adjustments across streaming and deferred results, Azure, and Codex.
@@ -252,17 +542,14 @@ cancellation/error coverage (see the coverage standards in
   reasoning is omitted while ordinary text, tool calls, and results are retained.
 - [x] Reconcile Azure, Codex, and Xiaomi provider documentation with registration
   helpers, generated metadata, auth paths, and Xiaomi regional token-plan routes.
-
 - [x] Generate distinct Responses item IDs while reserving native IDs.
 - [x] Preserve Responses tool-call identity through normalization and result replay.
 - [x] Restrict Responses signature replay to exact nonempty source provenance.
 - [x] Accept large embedding responses across all four adapters with explicit bounds.
 - [x] Apply complete Vertex auth resolution once per HTTP attempt across native and MaaS routes.
-
 - [x] Double-encode Bedrock SigV4 canonical paths for `:` model IDs and ARNs.
 - [x] Treat partial thinking-level maps as overrides on reasoning models.
 - [x] Limit the Claude Code identity to Anthropic subscription tokens.
-
 - [x] Redact recognized credentials in synchronous transport, authentication, request,
   and body-read errors while preserving error chains and HTTP attempt metadata.
 - [x] Preserve every Responses output-text and refusal part in one text block per
@@ -273,7 +560,6 @@ cancellation/error coverage (see the coverage standards in
   Kimi, xAI, and Radius without duplicating refresh work.
 - [x] Preserve valid optional null tool arguments and omit only non-nullable strict
   placeholders; derive nullability from combined schema constraints.
-
 - [x] Redact and bound Codex WebSocket handshake, proxy, and session diagnostics.
 - [x] Preserve nil and empty lists across shared content, options, metadata, and credential copies.
 - [x] Compare nested schema numbers exactly in const, enum, and composed constraints.
@@ -286,12 +572,10 @@ cancellation/error coverage (see the coverage standards in
 - [x] Match tool results across developer instructions before conversion and bridges.
 - [x] Ignore data-free SSE frames without hiding malformed data-bearing events.
 - [x] Reconcile comparison documentation with supported tool-validation behavior.
-
 - [x] Preserve client-default tool choices through request-option merging.
 - [x] Isolate incremental tool arguments and metadata from provider state and finals.
 - [x] Account for Bedrock one-hour cache writes and reject missing completion reasons.
 - [x] Reconcile provider credential, image-adapter, and debug-hook documentation.
-
 - [x] Give Google Vertex file-read probes an explicit path and a tool-call-only prompt.
 - [x] Preserve exact numeric arguments through Anthropic, Google, and Bedrock replay.
 - [x] Persist ordered Anthropic hosted-tool results with exact replay provenance.
@@ -299,13 +583,11 @@ cancellation/error coverage (see the coverage standards in
 - [x] Recognize Google and Vertex prompt blocking as terminal content filtering.
 - [x] Return typed errors for malformed and unexpected Google tool-call terminals.
 - [x] Filter blank Anthropic text before message and cache-marker placement.
-
 - [x] Generate opaque synthetic tool-call IDs across turns and concurrent streams.
 - [x] Apply rich auth per attempt to Google text/images/embeddings and OpenRouter images.
 - [x] Redact structured inline OpenAI and OpenRouter image errors.
 - [x] Preserve Gemini image terminal reasons and prompt blocking on Google and Vertex.
 - [x] Prevent overflow in unnormalized oversized-input embedding averages.
-
 - [x] Add targeted xAI JSON-object format and value comparisons while preserving safety-rejection evidence.
 - [x] Add an opt-in JSON text surface probe with local output validation and unchanged provider-error reporting.
 - [x] Connect Bedrock stream closure to request cancellation and transport cleanup.
@@ -314,7 +596,6 @@ cancellation/error coverage (see the coverage standards in
 - [x] Isolate typed JSON-compatible containers across content, registry, options, and credentials.
 - [x] Avoid redundant accumulated tool-argument prefix allocation.
 - [x] Prevent finite weighted-vector overflow and preserve exact weight totals.
-
 - [x] Preserve provider-authored tool numbers and signed empty assistant text.
 - [x] Apply deferred auth defaults per attempt and bound the complete operation by its timeout.
 - [x] Enforce single alternatives and retain Radius interrupted results with retry advice.
@@ -322,7 +603,7 @@ cancellation/error coverage (see the coverage standards in
 - [x] Make retrieval insertions atomic and enforce inferred or configured dimensions.
 - [x] Compile all packages in the build/CI task and document all embedding adapters and migrations.
 
-## Credential ergonomics
+### Credential ergonomics history
 
 - [x] Add model-aware environment credential discovery helpers that expose
       candidate and configured environment variable names without returning
@@ -350,11 +631,8 @@ cancellation/error coverage (see the coverage standards in
 - [x] Add advisory subscription metadata to OAuth descriptors and registry auth
       summaries so applications can distinguish known subscription-backed flows
       from generic OAuth sign-in without changing auth behavior.
-- [ ] Keep ambient cloud credential probing beyond the documented Bedrock default
-      chain, AWS SDK/SSO integration, and automatic OAuth token persistence
-      deferred unless they get separate public API contracts.
 
-## Request budgeting
+### Request budgeting history
 
 - [x] Add opt-in context-aware max-output-token budgeting helpers that combine
       model context/output metadata with deterministic request estimates without
@@ -362,14 +640,12 @@ cancellation/error coverage (see the coverage standards in
 - [x] Add opt-in reasoning budget planning helpers that combine visible output
       caps, model/context limits, deterministic request estimates, and hidden
       thinking budgets without changing dispatch defaults.
-- [ ] Keep tokenizer-exact context budgeting deferred unless Sigma adopts a
-      provider tokenizer dependency or caller-supplied tokenizer contract.
 - [x] Add opt-in dispatch-time output-token clamping with explicit client
       default/request override precedence, using existing deterministic request
       estimates and model context/output metadata without changing dispatch
       defaults.
 
-## Core streaming
+### Core streaming
 
 - [x] Redact truncated pretty-printed JSON credentials across LF/CRLF separator
       whitespace while retaining escape boundaries and bounded UTF-8 previews.
@@ -379,7 +655,6 @@ cancellation/error coverage (see the coverage standards in
       completion or Chat Completions finish reasons as transient without replay.
 - [x] Make in-memory credential modification/deletion waits cancelable while
       preserving provider ownership, refresh serialization, and stored rotations.
-
 - [x] Preserve accepted text/image terminals through cancellation and blocked
       delivery; cancel OpenAI image transport and fallback generation on Close.
 - [x] Isolate Codex cached connections and continuation state by effective
@@ -389,7 +664,6 @@ cancellation/error coverage (see the coverage standards in
       without regard to case and without mutating caller maps.
 - [x] Require Anthropic start/stop markers and a supplied completion reason;
       redact unterminated JSON credential values through diagnostic boundaries.
-
 - [x] Expose an explicit pending stop reason on every non-terminal text-stream
       partial snapshot, including the initial start event, while preserving
       provider-authored partial reasons and terminal stop behavior.
@@ -430,18 +704,8 @@ cancellation/error coverage (see the coverage standards in
       that terminate with `[DONE]` without a `finish_reason`, while preserving
       strict defaults and rejecting unmarked stream EOF.
 
-## Image generation
+### Image generation history
 
-- [ ] Decide whether image generation graduates from preview into the MVP
-      boundary and update release docs accordingly.
-- [ ] Add an adapter for OpenRouter's `POST /images` endpoint, and choose it or
-      `/chat/completions` per model from the `endpoints` OpenRouter lists for
-      it. Image models served only on `/images`, such as the FLUX.2, Seedream,
-      Recraft, and GPT Image 2 rows, fail today because every OpenRouter image
-      request goes to `/chat/completions`.
-- [ ] Price image output separately from text output. `ImageModel` has no
-      pricing fields, and OpenRouter image rows take their output price from
-      the text completion rate, so image costs are under-reported.
 - [x] Add focused Google Gemini API and Vertex AI image generation adapters for
       Imagen/Gemini image output through the provider-neutral image surface.
 - [x] Add provider-scoped runtime image model sources and refresh helpers so
@@ -454,14 +718,7 @@ cancellation/error coverage (see the coverage standards in
 - [x] Add opt-in live Google Gemini API and Vertex AI image probes without
       making live provider calls part of `mise run ci`.
 
-## Embeddings
-
-Sigma now has a first-class provider-neutral embeddings surface with OpenAI,
-Google Gemini API, Google Vertex AI, and Amazon Bedrock adapter coverage plus
-representative generated metadata. Resilient batch hardening is available
-through `Client.EmbedBatch`; small in-memory retrieval primitives are available
-for local document/chunk search, while external stores and tokenizer-aware
-workflows remain future work.
+### Embeddings history
 
 - [x] Add resilient embedding batch helpers for duplicate input reuse,
       retry-aware batch splitting, optional oversized-input splitting, progress
@@ -493,28 +750,13 @@ workflows remain future work.
       splitting, and in-memory cosine search routed through `Client.EmbedBatch`.
 - [x] Add a compact query/document embedder helper around the provider-neutral
       embedding API without adding another provider adapter.
-- [ ] Add external vector-store integration only as an explicit new surface,
-      not as part of provider dispatch.
-- [ ] Add tokenizer-aware or format-specific text chunking without making
-      provider tokenizers a hidden runtime dependency.
 - [x] Add similarity/ranking helpers with deterministic numeric fixtures before
       documenting them as reusable retrieval primitives.
-- [ ] Add tokenizer-based embedding input estimates without making provider
-      tokenizers a hidden runtime dependency.
-- [ ] Add provider-selection fallback only after settling provider/model
-      precedence semantics for embeddings as a separate public API decision.
 - [x] Add focused non-OpenAI embedding adapters for Google Gemini API, Google
       Vertex AI, and Amazon Bedrock with deterministic request/response, usage,
       error, and cancellation-path coverage.
-- [ ] Add opt-in live embedding probes without making live provider calls part
-      of `mise run ci`.
 
-## OpenAI-compatible parity
-
-OpenAI Chat Completions, Responses, and Codex Responses now cover the focused
-v0.3 prompt-cache, replay, stream-shape, cached-token accounting, and Codex
-WebSocket gaps with deterministic fixtures. Broader provider-specific
-integrations remain future work until they have the same local evidence bar.
+### OpenAI-compatible parity history
 
 - [x] Add cache-affinity headers for OpenAI-compatible Chat Completions and
       direct OpenAI Responses when prompt caching and `sigma.WithSessionID` are
@@ -596,8 +838,6 @@ integrations remain future work until they have the same local evidence bar.
 - [x] Add an OpenAI Codex credential-store bridge so browser and device-code
       login results can be written to caller-supplied `CredentialStore`
       implementations without choosing a concrete storage backend.
-- [ ] Keep file-backed, encrypted, OS keychain, or UI-driven OpenAI Codex token
-      persistence deferred to caller-owned integrations.
 - [x] Evaluate GitHub Copilot dynamic headers before making Copilot a
       first-class OpenAI-compatible row.
 - [x] Evaluate Cloudflare AI Gateway auth header rewriting before adding a
@@ -638,13 +878,7 @@ integrations remain future work until they have the same local evidence bar.
       Flash requests while preserving independently reviewed reasoning levels
       on other routed copies.
 
-## Vertex MaaS
-
-Sigma now has focused non-Gemini Vertex support for OpenAI-compatible MaaS
-routes and Anthropic Claude `streamRawPredict` routes, using explicit
-project/location routing and caller-supplied API-key or OAuth token credentials.
-Broader MaaS provider coverage remains future work until each route has
-deterministic request, stream, error, and metadata evidence.
+### Vertex MaaS history
 
 - [x] Add first-class Vertex OpenAI-compatible MaaS and Vertex Anthropic
       provider registrations with shared project/location, API-version,
@@ -652,25 +886,14 @@ deterministic request, stream, error, and metadata evidence.
       behavior.
 - [x] Add representative generated metadata for Vertex OpenAI-compatible Llama
       MaaS and Anthropic Claude routes without broad catalog expansion.
-- [ ] Add Mistral-on-Vertex `rawPredict`/`streamRawPredict` support only after
-      settling its Chat Completions-shaped request and response fixtures.
 - [x] Refresh the Vertex MaaS catalog through the reviewable catalog workflow:
       17 Claude and eight OpenAI-compatible models, provider-specific pricing,
       reasoning controls, lifecycle metadata, and deterministic request tests.
 - [x] Add an opt-in live Vertex Anthropic Claude probe with catalog-backed
       model selection, explicit project/location routing, and caller-supplied
       API-key or OAuth credentials outside `mise run ci`.
-- [ ] Add an opt-in live Vertex OpenAI-compatible MaaS probe without making
-      provider calls part of `mise run ci`.
-- [ ] Add a live Mistral-on-Vertex probe only after its runtime route and
-      deterministic request/response fixtures exist.
 
-## Provider replay and metadata hardening
-
-Sigma preserves provider-native replay and diagnostic metadata only when it can
-do so through existing provider-neutral shapes or opaque provider metadata.
-Public content-type additions and first-class provider promotions remain future
-work until their API boundaries are explicit.
+### Provider replay and metadata hardening history
 
 - [x] Preserve non-empty terminal OpenAI Responses status values in assistant
       provider metadata without changing normalized stop reasons or provider
@@ -681,8 +904,6 @@ work until their API boundaries are explicit.
       content metadata and replay recognized commentary and final-answer phases
       only for the exact provider, API, and model without changing normalized
       stop reasons.
-- [ ] Keep provider-neutral end-turn control semantics deferred until agent
-      orchestration has an explicit typed contract.
 - [x] Preserve non-empty terminal OpenAI-compatible Chat Completions
       `finish_reason` values in assistant provider metadata without changing
       normalized stop reasons or provider error behavior.
@@ -777,10 +998,6 @@ work until their API boundaries are explicit.
 - [x] Add JSON-serializable provider-neutral deferred response handles and
       explicit submit, single-fetch, and cancel lifecycle methods with an
       initial direct OpenAI Responses implementation.
-- [ ] Keep Responses hosted-tool execution, namespace-definition authoring,
-      Azure and Codex background support, automatic polling, resumable
-      background streams, webhooks, and provider-neutral agent orchestration
-      outside the focused deferred response lifecycle.
 - [x] Add request-scoped arbitrary sampling parameters for OpenAI-compatible
       Chat Completions, Responses, and Azure Responses while preserving raw
       `extra_body` override precedence.
@@ -795,8 +1012,6 @@ work until their API boundaries are explicit.
       Completions models, using a typed field selector, explicit reasoning and
       budget options, and a 1,024-token visible-output reserve while preserving
       the original compatibility flag as an alias.
-- [ ] Add broader provider-neutral sampling controls such as top-p, top-k,
-      seed, and penalty fields only after settling cross-provider semantics.
 - [x] Add opt-in live provider metadata/replay and pairwise handoff probes
       without making live provider calls part of `mise run ci`.
 - [x] Add deterministic request-conversion regression coverage for replay IDs,
@@ -805,28 +1020,13 @@ work until their API boundaries are explicit.
 - [x] Add strict local JSON Pointer `$ref`, selected standard format, and
       `if`/`then`/`else` validation without adding dependencies or default
       primitive coercion.
-- [ ] Keep external schema references, unsupported JSON Schema vocabulary, and
-      default primitive coercion deferred unless Sigma adds a broader validation
-      contract.
 
-## First-class provider rows
+### First-class provider rows history
 
-Provider IDs and compatibility routing may already exist, but each needs
-independent provider-quality claims backed by fixtures before becoming a
-first-class row in [provider parity](docs/provider-parity.md). Representative
-generated metadata can exist before first-class promotion when it is
-metadata-only and backed by compatibility checks.
-
-- [ ] Keep provider packages that do not yet have Sigma-native adapters behind
-      first-class row promotion, with deterministic request, stream, error,
-      redaction, and cancellation coverage before registration.
 - [x] DeepSeek — promote to a first-class provider row with fixtures.
 - [x] DeepSeek — add the experimental `deepseek-v4-flash-vision-exp` model
       through the direct Chat Completions route with deterministic image-input,
       limits, compatibility, and conservative peak-rate pricing evidence.
-- [ ] DeepSeek — keep automatic peak/off-peak price-window selection deferred
-      until Sigma defines provider-neutral schedule and timezone semantics;
-      direct model metadata uses conservative peak-rate estimates meanwhile.
 - [x] Groq — promote to a first-class provider row with fixtures.
 - [x] Cerebras — promote to a first-class provider row with fixtures.
 - [x] Together — promote to a first-class provider row with fixtures.
@@ -835,26 +1035,11 @@ metadata-only and backed by compatibility checks.
       and cancellation coverage.
 - [x] Baseten — correct GLM 5.2 capability metadata to retain text and image
       inputs, including image-bearing tool results on the shared adapter.
-- [ ] Baseten — expand the remaining catalog, hosted-tool behavior, and live
-      provider coverage only after those contracts have reviewable metadata
-      and deterministic request-shape evidence.
-- [ ] Keep generic chat-template argument configuration and provider-neutral
-      deferred/background response lifecycles out of the focused Baseten route
-      until multiple production providers require shared public contracts.
 - [x] Hugging Face Router — promote to a first-class provider row with
       fixtures and focused generated metadata.
-- [ ] Hugging Face Router — add broader live-provider and hosted-tool coverage
-      only if route-specific behavior needs evidence beyond the shared
-      OpenAI-compatible adapter.
 - [x] OpenRouter — promote to a first-class OpenAI-compatible text provider row
       with fixtures over the existing focused generated metadata and routing
       compatibility.
-- [ ] OpenRouter — add broader live-provider and hosted-tool coverage only if
-      route-specific behavior needs evidence beyond the shared
-      OpenAI-compatible adapter.
-- [ ] DeepSeek, Groq, Cerebras, and Together — add broader live-provider and
-      hosted-tool coverage only if route-specific behavior needs evidence
-      beyond the shared OpenAI-compatible adapter.
 - [x] GitHub Copilot — promote to a first-class provider row with fixtures.
 - [x] Cloudflare AI Gateway — promote to a first-class provider row with
       fixtures.
@@ -873,29 +1058,17 @@ metadata-only and backed by compatibility checks.
       and `nvidia/nemotron-3-ultra-550b-a55b`.
 - [x] NVIDIA NIM — add opt-in live `/models` validation for reviewing direct NIM
       catalog rows without making generation or CI network-dependent.
-- [ ] NVIDIA NIM — expand broader live-provider fixture coverage for redaction,
-      cancellation, embedding models, and route behavior only if the provider
-      needs behavior beyond the shared OpenAI-compatible adapters.
 - [x] Z.ai and Z.ai Coding CN — promote to first-class provider rows with
       fixtures.
 - [x] Z.ai and Z.ai Coding CN — preserve same-provider/API/model reasoning on
       replay through `reasoning_content` and `clear_thinking: false` when the
       typed Z.ai thinking format is enabled, while retaining explicit
       compatibility overrides and disabled-reasoning behavior.
-- [ ] Z.ai and Z.ai Coding CN — add broader live-provider fixture coverage for
-      streaming, tools, usage, redaction, and cancellation if the providers need
-      behavior beyond the shared OpenAI-compatible adapter.
 - [x] Ant Ling — promote to a first-class provider row with fixtures.
 - [x] Moonshot AI and Moonshot AI CN — promote to first-class provider rows
       with fixtures.
-- [ ] Moonshot AI and Moonshot AI CN — add broader live-provider fixture
-      coverage for streaming, tools, usage, redaction, and cancellation if the
-      providers need behavior beyond the shared OpenAI-compatible adapter.
 - [x] MiniMax and MiniMax CN — promote to first-class Anthropic-compatible
       provider rows with deterministic registration and endpoint-path coverage.
-- [ ] MiniMax and MiniMax CN — add broader live-provider fixture coverage for
-      streaming, tools, usage, redaction, and cancellation if the providers need
-      behavior beyond the shared Anthropic-compatible adapter.
 - [x] Vercel AI Gateway — promote to a first-class provider row with fixtures.
 - [x] Kimi — promote to a first-class provider row with fixtures.
 - [x] Xiaomi — promote to a first-class provider row with fixtures.
@@ -910,9 +1083,6 @@ metadata-only and backed by compatibility checks.
       eight-model catalog including DeepSeek V4 Pro 0813, shared international
       credentials and endpoint, and deterministic toggle and reasoning-effort
       coverage.
-- [ ] Qwen Token Plan — expand the remaining catalog and add provider-specific
-      hosted-tool behavior only after those contracts have deterministic
-      request-shape coverage.
 - [x] Radius gateway — add an API-key-authenticated dynamic text provider with
       gateway catalog refresh, native streaming, replay, typed errors, and
       cancellation fixtures while keeping the default registry catalog-free.
@@ -922,43 +1092,26 @@ metadata-only and backed by compatibility checks.
 - [x] Radius gateway — add opt-in caller-owned runtime catalog snapshots and
       explicit offline model restoration while preserving network-backed
       refreshes, source ownership, and caller-owned credential persistence.
-- [ ] For each promoted provider, add streaming, tools, usage, typed error
-      classification, redaction, and cancellation coverage.
 
-## xAI/Grok parity
-
-Sigma now has a first-class preview xAI/Grok provider over the shared
-OpenAI-compatible Chat Completions adapter, plus Grok 4.5 and Grok 4.6 over
-the shared OpenAI Responses adapter. Curated generated metadata covers the
-direct xAI routes. Future additions should still be promoted only with
-deterministic request-shape evidence.
+### xAI/Grok parity history
 
 - [x] Route Grok 4.5 through OpenAI Responses with bounded reasoning-level and
       prompt-cache-retention compatibility metadata.
 - [x] Add direct Grok 4.6 Responses metadata with text/image input, tiered
       long-context pricing, `xhigh` reasoning, and deterministic request
       coverage.
-- [ ] Keep future xAI/Grok generated metadata refreshes tied to deterministic
-      modeldata, payload, error, and compatibility coverage.
 - [x] Add OpenRouter-routed Grok Imagine image metadata without introducing a
       direct xAI image provider.
 - [x] Add opt-in live xAI/Grok surface probes only as diagnostics, keeping live
       provider calls out of `mise run ci`.
 - [x] Preserve recognized safety rejections in surface-probe results and suppress
       repair recommendations while retaining later successful attempts as controls.
-- [ ] Evaluate direct xAI/Grok image-provider semantics only after the API
-      shape is backed by deterministic request and response fixtures.
 - [x] Add caller-configured xAI device-code OAuth login, token refresh,
       in-memory credential resolution, and provider-auth descriptors while
       leaving OAuth client registration and durable token persistence
       caller-owned.
 
-## Model registry generation
-
-Sigma's built-in model registry is generated from a curated checked-in catalog.
-That keeps release output reviewable, but refreshes are manual and the default
-catalog is intentionally smaller than the provider/source metadata available
-upstream.
+### Model registry generation history
 
 - [x] Route package-level helpers and default routing through the live shared
       registry without cloning the generated catalog per call, while preserving
@@ -1053,29 +1206,12 @@ upstream.
 - [x] Add an offline-friendly refresh command that ingests explicit
       `models.dev` snapshots into a validated candidate catalog without
       replacing the checked-in review step or generated files.
-- [ ] Keep explicit source precedence and override rules near the generator:
-      `models.dev` for broad text model discovery, provider APIs for surfaces
-      not covered there, and hand-curated overrides for known endpoint behavior
-      mismatches.
-- [ ] Add provider-catalog overlay inputs only after each source has explicit
-      precedence, reviewable diffs, and deterministic fixture coverage.
 - [x] Extend the local summary into a candidate catalog diff report that lists
       added, removed, changed, and unchanged text, image, and embedding rows so
       catalog review is tractable before generated files are written.
-- [ ] Expand OpenRouter text metadata beyond the curated route cohort only
-      through the catalog refresh workflow, with deterministic diffs and
-      reviewable routing, cost, mandatory-reasoning, disabled-reasoning, and
-      supported-effort changes instead of ad hoc catalog imports.
 - [x] Add focused current Bedrock Claude regional inference-profile and direct
       GPT-OSS, DeepSeek R1, and Llama 4 metadata with deterministic registry
       assertions, while keeping broad catalog refresh work deferred.
-- [ ] Keep Bedrock model families without a documented provider-neutral
-      Converse reasoning-control mapping conservative, even when they emit
-      reasoning content.
-- [ ] Evaluate Anthropic-routed aliases through Cloudflare AI Gateway,
-      OpenRouter, Vercel AI Gateway, OpenCode, and Bedrock only after route
-      shape, auth, compatibility metadata, pricing, and regional availability
-      are reviewed per provider family.
 - [x] Add focused current Claude Sonnet 5 and Fable 5 metadata across existing
       Anthropic-compatible routes with deterministic modeldata assertions,
       while keeping broad catalog parity deferred to the reviewed refresh
@@ -1111,43 +1247,8 @@ upstream.
 - [x] Review Responses translation of `ThinkingLevelOff`: adapters now send
       the model's mapped off effort or native `none` instead of omitting
       reasoning, keeping this adapter behavior separate from catalog metadata.
-- [ ] Add Fireworks `accounts/fireworks/models/ember-1` once surface probes
-      pass reliably; it returned repeated 500 errors and timeouts on the
-      Anthropic-compatible route on November 22, 2026.
-- [ ] Add Fireworks Spot models (`accounts/fireworks/models/glm-5p3-spot`,
-      `kimi-k3-spot`, `deepseek-v4p1-flash-spot`, and
-      `deepseek-v4p1-flash-1017-spot`) once a Spot-enabled account confirms
-      them with the surface probe; Spot prices are 30% below Standard.
-- [ ] Recheck catalog retirements due after the November 22, 2026 review:
-      Claude Sonnet 4.5 on Anthropic and Vertex (November 30), direct Gemini
-      2.5 Pro and Flash (December 1), OpenAI GPT-5, GPT-5 Mini, Nano, and Pro,
-      o3, and o3-pro (December 11), Moonshot Kimi K2.6 and K2.7 Code (late
-      December), and Vertex GLM-5.2 MaaS (available until at least
-      November 30). Also recheck Google image retirement notices, Google Flash
-      introductory pricing before January 1, 2027, and the GPT-5.6 Sol
-      promotional pricing period.
-- [ ] Review the remaining regional, hosted, and image candidates identified in
-      the September registry report with exact route, currency, capability,
-      size/format, and availability evidence before importing them.
-- [ ] Expand broad Hugging Face Router metadata only through the catalog refresh
-      workflow, with deterministic diffs and reviewable routing/cost changes.
-- [ ] Expand broad Vercel AI Gateway and OpenRouter text catalogs only after
-      source-aware provider/API mapping, tool-capable filtering, reasoning
-      metadata, and cost/routing diff reports are in place.
-- [ ] Preserve Sigma's current generated-output contract: deterministic order,
-      validated `internal/modeldata/catalog.json`, generated Go code, checksum
-      tests, and metadata-only default registry entries.
-- [ ] Add source-aware tests for provider/API mapping, tool-capable filtering,
-      reasoning metadata, thinking-level maps, provider headers, auth env vars,
-      and compatibility metadata.
-- [ ] Expand generated metadata only after matching provider adapters or
-      compatibility routes have deterministic payload/error coverage.
 
-## OpenCode parity
-
-Sigma has routed OpenCode Zen/Go preview providers for models that use Google
-Generative AI, Anthropic Messages, OpenAI Responses, or OpenAI-compatible Chat
-Completions routes.
+### OpenCode parity history
 
 - [x] Map caller session IDs to `x-opencode-session` across OpenCode APIs and
       give probe conversations stable IDs across turns, retries, and repairs;
@@ -1163,25 +1264,11 @@ Completions routes.
       catalogues.
 - [x] Make live surface probes resolve known model routes from generated
       metadata and classify `RegionError` as upstream availability.
-- [ ] Verify which OpenCode Go models require workspace-level China-hosting
-      opt-in, then add explicit availability metadata and actionable diagnostics
-      without duplicating provider IDs unless a distinct endpoint or credential
-      boundary is introduced.
-- [ ] Keep `cmd/sigma-surface-probe` as an opt-in live diagnostic tool for
-      route-shape regressions, capability limits, and upstream availability
-      changes; do not add live OpenCode calls to `mise run ci`.
 
-## Fireworks parity
-
-Sigma now has opt-in live Fireworks surface probes for the current
-OpenAI-compatible Fire Pass route and an Anthropic-compatible Messages route.
-These probes are diagnostics only; deterministic fixtures remain the release
-evidence bar.
+### Fireworks parity history
 
 - [x] Add credential-gated Fireworks surface probes to
       `cmd/sigma-surface-probe`.
-- [ ] Keep live Fireworks probing out of `mise run ci`; use it only for manual
-      compatibility investigation with `FIREWORKS_API_KEY`.
 - [x] Add Fireworks Anthropic-compatible routing before promoting regular
       Fireworks model rows that do not use the OpenAI-compatible Fire Pass
       route.
@@ -1199,19 +1286,8 @@ evidence bar.
 - [x] Correct Fireworks GLM 5.2 Chat Completions cache compatibility so the
       standard and fast routes use session affinity without unsupported
       long-cache retention.
-- [ ] Keep broader Fireworks catalog discovery, unrequested payload/error
-      behavior, and live-provider coverage deferred until specific routes need
-      evidence beyond the shared adapters.
 
-## Google parity
-
-The Google adapters already cover the v0.2 request and stream slice with
-deterministic fixtures. The next useful hardening pass around Vertex
-credentials, model-scoped routing metadata, and tool-call replay for
-Google-hosted non-Gemini routes is complete. Vertex project/location routing
-stays explicit through `VertexConfig` or provider options, and ADC/OAuth tokens
-stay caller-supplied through `WithVertexTokenProvider`. Broader model coverage
-should still come through the catalog refresh workflow.
+### Google parity history
 
 - [x] Treat Vertex API-key placeholder values such as angle-bracket markers and
       local credential sentinels as unavailable in auto credential mode, so a
@@ -1262,18 +1338,8 @@ should still come through the catalog refresh workflow.
 - [x] Stop advertising unsupported named thinking levels on native Vertex
       Flash and Flash-Lite latest aliases, and preserve the original probe
       failure classification when a minimal-text availability check succeeds.
-- [ ] Keep live Google Gemini API and Vertex AI validation out of `mise run ci`;
-      use credential-gated probes only for manual compatibility investigation.
-- [ ] Keep ambient Vertex project/location environment fallback and built-in ADC
-      token discovery deferred unless Sigma adds a broader provider credential
-      loading policy.
-- [ ] Add broader Vertex-specific fixtures only when Vertex behavior diverges
-      from the shared Google payload or stream parser.
-- [ ] Expand Google and Vertex catalog coverage only through the catalog refresh
-      workflow, with deterministic modeldata, payload, error, and compatibility
-      coverage for promoted rows.
 
-## Mistral parity
+### Mistral parity history
 
 - [x] Add typed Mistral Conversations tool-choice controls for automatic,
       required, disabled, and any-tool selection while preserving raw provider
@@ -1294,21 +1360,11 @@ should still come through the catalog refresh workflow.
 - [x] Treat explicit error and unrecognized Mistral Conversations terminal stop
       reasons as typed provider failures while retaining their raw values in
       assistant provider metadata and sanitized diagnostics.
-- [ ] Add Mistral file image references only after Sigma defines an explicit
-      chat-level file-loading policy.
 - [x] Add Mistral Conversations server-executed web search, premium web search,
       and document-library tools through Sigma provider-defined tools, preserving
       source references and citations without a local execution loop.
-- [ ] Add remaining Mistral server-side code interpreter, image generation, and
-      external connector tools after their result payloads have deterministic
-      provider-defined-tool and stream fixtures.
-- [ ] Add Mistral Conversations append and restart support only if Sigma exposes
-      provider conversation lifecycle operations beyond single-turn streaming.
-- [ ] Expand broad Mistral generated metadata only through the catalog refresh
-      workflow, with deterministic modeldata, payload, error, and compatibility
-      coverage for promoted rows.
 
-## Bedrock parity
+### Bedrock parity history
 
 - [x] Derive the `eu-central-1` runtime endpoint for built-in EU regional
       inference-profile rows when callers have not configured an endpoint,
@@ -1353,16 +1409,8 @@ should still come through the catalog refresh workflow.
 - [x] Add focused direct Bedrock GPT-5.6 Luna, Sol, and Terra metadata with
       reviewed text/image, tool, limit, and cache-pricing coverage while
       preserving conservative reasoning-control metadata.
-- [ ] Keep live Bedrock validation out of `mise run ci`; use credential-gated
-      checks only for manual compatibility investigation.
-- [ ] Expand broad Bedrock generated metadata only through the catalog refresh
-      workflow, with deterministic modeldata, payload, error, regional routing,
-      and compatibility coverage for promoted rows.
-- [ ] Keep AWS SSO and full SDK-equivalent credential-chain behavior outside
-      the built-in stdlib Bedrock adapter unless Sigma adopts an AWS SDK
-      credential integration.
 
-## Authentication and credentials
+### Authentication and credentials history
 
 - [x] Implement OpenAI Codex device-code OAuth login with caller-owned
       credential persistence.
@@ -1385,8 +1433,6 @@ should still come through the catalog refresh workflow.
       without changing login, refresh, persistence, or registry ownership.
 - [x] Add a focused OpenAI Codex credential-store bridge for storing OAuth login
       results through caller-supplied `CredentialStore` implementations.
-- [ ] Keep file-backed, encrypted, OS keychain, UI-driven, and broader
-      OAuth-provider token persistence deferred to caller-owned integrations.
 - [x] Add Anthropic Claude Code OAuth identity headers and Claude Code
       tool-name canonicalization, applied automatically when the resolved
       Anthropic credential is an OAuth token.
@@ -1399,7 +1445,7 @@ should still come through the catalog refresh workflow.
       helpers without live network calls; persistence flows stay deferred with
       caller-owned token persistence.
 
-## Anthropic-compatible routing
+### Anthropic-compatible routing history
 
 - [x] Add typed Anthropic Messages controls for tool choice, thinking display,
       and explicit interleaved-thinking beta opt-in while preserving raw
@@ -1409,19 +1455,15 @@ should still come through the catalog refresh workflow.
 - [x] Normalize built-in Anthropic Messages base URLs for Anthropic, Vercel AI
       Gateway, GitHub Copilot, and Cloudflare AI Gateway so Sigma's adapter
       appends `/messages` to versioned route bases.
-- [ ] Add opt-in live Anthropic-compatible provider probes for compatibility
-      metadata, separate from the deterministic release gate.
 
-## Transports
+### Transports history
 
 - [x] Add Codex Responses WebSocket transport support.
 - [x] Add Codex WebSocket session caching, cleanup, and SSE fallback behavior.
-- [ ] Add WebSocket transport support for other provider routes only when their
-      route-specific wire protocols are covered by deterministic fixtures.
 - [x] Ensure unsupported transport choices continue to fail locally before any
       network call, with tests asserting the early failure.
 
-## Usage and cost reporting
+### Usage and cost reporting history
 
 - [x] Separate OpenAI Responses cached input tokens from ordinary input tokens
       when provider usage includes cache-read details.
@@ -1430,12 +1472,8 @@ should still come through the catalog refresh workflow.
 - [x] Allow persisted tool-result messages to carry optional execution-local
       usage metadata without adding it to provider payloads, request-token
       estimates, model-turn cost accounting, or evaluation totals.
-- [ ] Add tokenizer-based token estimates as an alternative to provider-reported
-      usage.
-- [ ] Reconcile tokenizer estimates against provider usage data and model
-      metadata so reported cost stays consistent.
 
-## Request controls
+### Request controls history
 
 - [x] Add request-scoped HTTP client selection for text `Stream` and `Complete`
       calls, preserving HTTP/SSE fallback precedence without changing WebSocket,
@@ -1444,39 +1482,8 @@ should still come through the catalog refresh workflow.
       that map onto existing OpenAI-compatible, Anthropic Messages, and Bedrock
       Converse structured-output paths with local validation for unsupported
       APIs.
-- [ ] Keep broader provider-neutral structured-output mappings deferred until
-      each provider family has explicit request, response, and fallback
-      semantics.
 
-## Public API consistency
-
-These change exported signatures, so they wait for a major release or a
-deprecation cycle.
-
-- [ ] Make `opencode.RegisterDefault` register into the default registry like
-      every other provider package's `RegisterDefault`. It takes a
-      `*sigma.Registry` and registers both Zen and Go into it, so a caller
-      expecting the default registry gets a compile error, and there is no
-      single call that registers both on the default registry.
-- [ ] Pick one naming order for default-registry variants. Packages mix
-      `RegisterDefault<Variant>` (`moonshot.RegisterDefaultCN`,
-      `qwen.RegisterDefaultCN`, `nvidia.RegisterDefaultEmbeddings`,
-      `githubcopilot.RegisterDefaultAnthropic`,
-      `fireworks.RegisterDefaultAnthropic`) with `Register<Variant>Default`
-      (`minimax.RegisterCNDefault`, `openai.RegisterEmbeddingsDefault`,
-      `RegisterResponsesDefault`), so callers have to look each one up.
-- [ ] Replace the exported mutable `Tools` struct variables in the `openai`,
-      `anthropic`, `google`, and `mistral` packages with functions or an
-      immutable value. Any package can reassign a factory today, which changes
-      the tools every other caller builds.
-
-## Platform reach
-
-- [ ] Add browser-specific behavior support (the MVP package stays server/CLI
-      friendly).
-- [ ] Confirm build constraints / packaging keep server/CLI builds unaffected.
-
-## Agent runtime and orchestration
+### Agent runtime and orchestration history
 
 - [x] Harden internal evaluation evidence with explicit case identities,
       operational validation before scoring, complete optional telemetry, and
@@ -1488,7 +1495,6 @@ deprecation cycle.
       and preserve exact numeric tool arguments for judges. Threshold failures
       are reported at cleanup; never-submitted cohort planning remains outside
       this accounting.
-
 - [x] Add a repository-internal Go evaluation framework with generic harnesses
       and judges, a sequential Sigma text harness, paired comparison reports,
       private run artifacts, and an opt-in live smoke runner for explicitly
@@ -1504,11 +1510,6 @@ deprecation cycle.
 - [x] Add bounded caller-owned text tool execution to the internal Sigma eval
       harness and a deterministic live round-trip case that scores the tool
       call, local result, and final answer without adding public orchestration.
-- [ ] Add agent runtime integration on top of the provider-neutral primitives
-      `sigma` exposes (orchestration is deferred to later integration cards),
-      then add agent-backed evaluation scenarios for isolated workspaces,
-      agent-owned tool orchestration, resource reloads, and native session
-      snapshots.
 - [x] Implement cross-provider context handoff beyond diagnostic surface probes.
       Expose public helpers to adapt conversation messages (assistant provenance,
       thinking, tool calls/results including images) for a target model. Reuse and
@@ -1535,9 +1536,6 @@ deprecation cycle.
       changing existing caller-owned default behaviour. Stored auth descriptors
       can also apply provider-scoped request configuration such as routing
       placeholders before provider URLs are built.
-- [ ] Add file-backed, encrypted, OS keychain, or UI-driven credential
-      persistence only as separate caller-owned integrations on top of
-      CredentialStore; keep Sigma's built-in store process-local.
 - [x] Support runtime/dynamic text model discovery and refresh for custom or
       provider-registered sources (local inference servers, routers with live
       catalogs) so Client.Models and registry contents are not limited to the
@@ -1546,3 +1544,5 @@ deprecation cycle.
 - [x] Extend runtime/dynamic refresh to image and embedding model sources while
       keeping built-in live provider catalog refresh and credential-backed
       discovery provider-specific and explicit.
+
+</details>
