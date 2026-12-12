@@ -1,29 +1,9 @@
 # Embeddings
 
-The direct Google catalog now includes `gemini-embedding-2` for text input, with
-3,072 default dimensions, a documented 128–3,072 range, and an 8,192-token input
-limit. This metadata does not add dimension enforcement or normalize vectors.
-The retired direct `text-embedding-004` entry is removed.
-Choose a new model explicitly and rebuild affected vector stores
-as needed: embeddings from different models are not interchangeable. Existing
-cached vectors are not repaired or migrated.
-
-Vertex uses its existing `predict` adapter for `gemini-embedding-001`, with a
-2,048-token input limit, 3,072 default dimensions, and one input per request.
-`EmbedBatch` uses this catalog limit unless explicitly overridden. See
-[Vertex text embeddings](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/get-text-embeddings).
-The reviewed Vertex catalog excludes `text-embedding-004`, `text-embedding-005`,
-and `text-multilingual-embedding-002`; this is a discovery policy rather than a
-provider-retirement claim. Existing stored vectors remain unchanged. Vertex
-Gemini Embedding 2 is not listed because it requires a different request protocol
-from this adapter.
-
-Sigma exposes vector embeddings as a separate provider surface from text
-generation and image generation.
-
-Use embedding models when you need numeric vectors for search, clustering,
-classification, recommendation, or other similarity workflows. Do not use
-`Client.Stream`, `Client.Complete`, or `Client.GenerateImages` for embeddings.
+Use `Client.Embed` to turn text into vectors for search, clustering, or
+classification. Use [`Client.EmbedBatch`](#batch-processing) for large input
+sets, caching, or recovery from oversized requests. Both methods take an
+`EmbeddingModel` and an `EmbeddingRequest`.
 
 ## Basic Usage
 
@@ -65,12 +45,8 @@ models := client.EmbeddingModels()
 model, ok := sigma.GetEmbeddingModel(sigma.ProviderOpenAI, "text-embedding-3-large")
 ```
 
-Built-in embedding model metadata is metadata-only by default. Register the
-matching provider before runtime dispatch:
-
-```go
-_ = openai.RegisterEmbeddings(registry, sigma.ProviderOpenAI)
-```
+Registration is separate from discovery. Register the
+[matching adapter](#current-scope) once on the same registry as the model.
 
 `EmbeddingModel` records routing metadata for dimensions, input limits, batch
 limits, and cost. `DefaultDimensions` is the provider default, `MinDimensions`
@@ -79,6 +55,23 @@ and `MaxDimensions` describe the supported reduction range when known,
 `MaxBatchBytes` describe known provider batch caps, and
 `InputCostPerMillion` plus `CostCurrency` drive deterministic embedding cost
 calculation.
+
+### Google and Vertex models
+
+| Route | Model | Default dimensions | Input limit |
+| --- | --- | --- | --- |
+| Google Gemini API | `gemini-embedding-2` | 3,072 | 8,192 tokens |
+| Vertex `predict` | `gemini-embedding-001` | 3,072 | 2,048 tokens, one input per request |
+
+Direct Gemini Embedding 2 lists a range of 128–3,072 dimensions for text.
+[Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/get-text-embeddings)
+uses a different protocol for Embedding 2, so the `predict` adapter lists
+Embedding 001. The catalog omits `text-embedding-004` on both routes and
+`text-embedding-005` and `text-multilingual-embedding-002` on Vertex.
+
+When changing models, rebuild the affected vector index. Vectors from
+different models are incompatible, even at the same dimension. Sigma leaves
+existing caches and stored vectors untouched.
 
 ## Dimensions
 
@@ -90,9 +83,8 @@ Sigma validates that dimensions are non-negative. Dimension ranges are model
 metadata for discovery and routing; providers may still reject unsupported
 dimensions.
 
-Every `Embed` call checks that the provider returned exactly one vector per
-input and that all vectors share a dimension. A mismatch returns an
-`ErrorProviderResponse` error with no vectors.
+A successful `Embed` call returns one vector per input. See
+[response validation](#response-validation) for size and dimension checks.
 
 ## Query And Document Intent
 
@@ -137,7 +129,7 @@ for _, attempt := range result.Attempts {
 status code, request ID, and per-attempt latency. These are SDK transport facts,
 not provider-specific response payload fields.
 
-## Batching, Usage, And Cost
+## Response validation
 
 `EmbeddingRequest.Inputs` accepts multiple non-empty text strings. Returned
 vectors include the provider-reported index so callers can match vectors back to
@@ -187,6 +179,8 @@ Provider usage maps prompt tokens to `Usage.InputTokens`. When model pricing is
 available, Sigma calculates `Cost.InputCost` and `Cost.TotalCost` from input
 tokens and `EmbeddingModel.InputCostPerMillion`.
 
+## Batch processing
+
 For larger batches, `Client.EmbedBatch` keeps the same provider-neutral model
 and request shape while adding duplicate input reuse, retry-aware batch
 splitting, optional oversized-input splitting, progress callbacks, and aggregate
@@ -215,6 +209,12 @@ for _, embedding := range result.Embeddings.Vectors {
 }
 ```
 
+After a failed provider call, recovery keeps cached vectors and retries or
+splits only the inputs that still need work. Vectors from the failed
+response are discarded. Before returning a successful batch, Sigma checks
+for exactly one vector at each input index. Extra, missing, or duplicate
+results fail validation.
+
 `MaxRetries` controls batch-level split attempts after the underlying provider
 call returns. It does not replace `WithEmbeddingMaxRetries`, which still
 controls HTTP retry behaviour inside provider adapters.
@@ -237,6 +237,8 @@ thousands of chunks one batch at a time takes thousands of sequential requests.
 The first failed batch cancels the rest. With parallel batches, `Cache` and
 `Progress` may be called from several goroutines at once and must be safe for
 concurrent use.
+
+### Caching
 
 Set `Cache` and a non-empty, non-secret `CacheNamespace` to reuse embeddings
 across separate `EmbedBatch` calls. A configured cache with a blank namespace
@@ -265,6 +267,8 @@ Cache hits honor cancellation without requiring authentication or provider calls
 The cache interface has no context argument, so a blocking cache implementation
 must arrange its own I/O bounds; Sigma checks cancellation between lookups.
 
+### Splitting oversized inputs
+
 Oversized singleton recovery uses `EmbeddingSplitPolicy` to choose safer split
 points. The zero-value policy prefers a nearby newline, then nearby whitespace,
 then a UTF-8-safe rune midpoint.
@@ -274,6 +278,8 @@ products, sums, and division use float64 before converting the final coordinates
 to float32, preserving finite averages for large finite inputs and mixed signs.
 The batching result is not normalized; `CombineEmbeddingVectors` remains a
 separate utility that normalizes its output.
+
+### Batch summary
 
 `EmbeddingBatchSummary` keeps aggregate batch telemetry: successful provider
 result count, total request attempts, error count, vector count, status buckets,
@@ -353,8 +359,7 @@ Google Vertex AI, and Amazon Bedrock. Register the route you use with
 `google.RegisterVertexEmbeddings`, or `bedrock.RegisterEmbeddings` respectively.
 Generated metadata includes representative models for these routes;
 `sigma.OpenAICompatibleEmbeddingModel` supports caller-registered compatible
-endpoints. The existing stable and preview classifications remain unchanged;
-see the [release contract](../RELEASING.md).
+endpoints. See the [release contract](../RELEASING.md) for support criteria.
 
 External vector stores, tokenizer-aware chunking and estimates, and
 provider-selection fallback remain outside this surface.

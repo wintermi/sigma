@@ -1,28 +1,9 @@
 # Images
 
-The direct OpenAI catalog includes GPT Image 2 through the existing Images API.
-Its stored sizes are the conservative 1024-square and 1536-by-1024
-portrait/landscape choices. Quality prices describe 1024-square image output,
-excluding input charges; GPT Image 2's additional dynamic sizes are not modeled
-by this catalog. OpenAI shut down GPT Image 1 on October 23, 2026 and GPT Image
-1.5 on December 1, 2026, so the catalog no longer lists them.
-Three OpenRouter Riverflow preview entries absent from the comparison inventory
-are also removed from default discovery; select a retained ID explicitly.
-
-Sigma has two image paths:
-
-- Image input for text models, using `sigma.ImageBase64` or `sigma.ImageURL`
-  inside `sigma.UserContent`.
-- Image generation, using `sigma.ImageRequest` and `Client.GenerateImages`.
-
-These paths are separate because chat/completion providers and image providers
-have different request and response shapes.
-
-OpenAI, Google, and OpenRouter accept successful image response bodies up to 64 MiB, including
-base64 and multiple-image responses. Larger bodies return a typed
-`ProviderError` retaining HTTP status and request ID with a size-limit diagnostic
-that excludes image data. Consumed bodies are not retried. HTTP error-body
-limits, redaction, cancellation, and timeouts retain their existing behavior.
+To ask a text model about an image, include `sigma.ImageBase64` or
+`sigma.ImageURL` in `sigma.UserContent`. To create an image, choose an
+`ImageModel` and pass an `ImageRequest` to `Client.GenerateImages` or
+`Client.StreamImages`.
 
 ## Image Input
 
@@ -78,17 +59,24 @@ Image provider options mirror text options but use `ImageOption` helpers:
 generated image can be base64 data (`sigma.ImageOutputData`) or a URL
 (`sigma.ImageOutputURL`), depending on the provider response.
 
+OpenAI, Google, and OpenRouter accept successful image response bodies up
+to 64 MiB, including base64 data and multiple images. Larger bodies return a
+`ProviderError` with the HTTP status and request ID. The diagnostic excludes
+image data. Sigma does not retry a consumed response.
+
 ## Streaming and cancellation
 
-OpenAI image streams require an `image_generation.completed` or
-`image_edit.completed` event. EOF, keepalives, partial previews, unmarked image
-data, and `[DONE]` alone do not establish success. A completed stream must
-contain at least one final image. Otherwise it returns a provider response
-error and retains any reported usage. No separate start event is required.
-Streams missing the completion event return a transient error and retain
-available completed images, usage, and metadata. Already-emitted previews remain
-partial events and are not promoted to completed images. Sigma does not
-automatically replay these streamed requests.
+OpenAI streams need an `image_generation.completed` or `image_edit.completed`
+event and at least one final image. No separate start event is required.
+
+| Stream outcome | Result |
+| --- | --- |
+| Completion and a final image | Success. Later usage or metadata updates preserve completed images. |
+| Completion with only previews or no image | A provider response error with any reported usage. |
+| EOF or `[DONE]` without completion | A transient error with available completed images, usage, and metadata. |
+
+Previews remain partial events. Sigma never promotes them to final images
+or automatically retries a streamed request.
 
 `ImageStream.Close` cancels in-flight OpenAI image requests, including requests
 waiting for response headers or stalled response-body reads. The root streaming
@@ -103,12 +91,13 @@ stop reason. Once accepted, success or error remains available through `Final`,
 `Err`, and `CollectImages`, even if cancellation prevents terminal-event delivery.
 See [Cancellation](cancellation.md).
 
+## Authentication
+
 OpenAI image generation, streaming, edits, and variations apply auth-derived
 base URLs, endpoints, headers, and provider options before building each request.
 Explicit request configuration overrides these defaults, with case-insensitive
 header matching. Google Gemini/Imagen and OpenRouter image requests also resolve
-rich auth once before building each HTTP attempt, including retries. Google and
-OpenAI embedding requests follow the same auth-resolution contract.
+rich auth once before building each HTTP attempt, including retries.
 
 ## Google and Vertex Gemini Results
 
@@ -121,9 +110,8 @@ has no such ratios, so those sizes keep the Imagen default. Cost metadata is a b
 output estimate (1K where applicable), not a resolution-aware quote; larger
 outputs and input tokens can add cost. Consult
 [Vertex image pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing)
-when selecting output resolution. Retired Imagen entries are not restored.
-The reviewed Vertex inventory excludes `gemini-3.1-flash-lite-image`; its
-independent OpenRouter entry remains.
+when selecting output resolution. For `gemini-3.1-flash-lite-image`, use the
+OpenRouter catalog entry.
 
 Gemini image results preserve raw candidate reasons in
 `ProviderMetadata["finishReasons"]`, in candidate order, and prompt feedback in
@@ -145,16 +133,17 @@ Imagen keeps its separate response protocol.
 
 ## OpenRouter Images
 
-An implemented image-generation adapter is `provider/openrouter`, which sends
-non-streaming OpenRouter Chat Completions requests to image-capable models:
+The `provider/openrouter` adapter sends non-streaming Chat Completions
+requests to image-capable models. Set `OPENROUTER_API_KEY` and register it
+on the registry that holds the image catalog.
 
 ```go
-registry := sigma.NewRegistry()
-_ = openrouter.RegisterImages(registry)
+registry := sigma.DefaultRegistry()
+if err := openrouter.RegisterImages(registry); err != nil {
+	return err
+}
 client := sigma.NewClient(sigma.WithRegistry(registry))
 ```
-
-Environment: `OPENROUTER_API_KEY`.
 
 OpenRouter maps `Size`, `Quality`, and provider-specific routing values to
 OpenRouter request fields where possible. Support depends on the routed upstream
@@ -176,9 +165,16 @@ reason.
 `ImageAPIOpenAIImages` uses OpenAI's dedicated image generation, edit, and
 variation endpoints.
 
+The catalog lists GPT Image 2 with square (1024×1024), landscape (1536×1024),
+and portrait (1024×1536) sizes. Quality prices cover square image output and
+exclude input charges. Other dynamic sizes are outside the catalog. When
+migrating from GPT Image 1 or 1.5, select a current model explicitly.
+
 ```go
-registry := sigma.NewRegistry()
-_ = openai.RegisterImages(registry, sigma.ProviderOpenAI)
+registry := sigma.DefaultRegistry()
+if err := openai.RegisterImages(registry, sigma.ProviderOpenAI); err != nil {
+	return err
+}
 client := sigma.NewClient(sigma.WithRegistry(registry))
 ```
 
