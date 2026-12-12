@@ -148,6 +148,42 @@ func TestOpenCodeDispatchRoutesByModelMetadata(t *testing.T) {
 	}
 }
 
+func TestOpenCodeCustomRouteRequiresMatchingRegistryAPI(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/messages" {
+			t.Errorf("expected Messages route, got %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, anthropicCompletedEvent)
+	}))
+	t.Cleanup(server.Close)
+	registry := sigma.NewRegistry()
+	if err := opencode.RegisterZen(registry, opencode.WithBaseURL(server.URL)); err != nil {
+		t.Fatal(err)
+	}
+	model := sigma.Model{Provider: sigma.ProviderOpenCode, ID: "custom", API: sigma.APIAnthropicMessages}
+	if err := registry.RegisterModel(model); err == nil {
+		t.Fatal("accepted wire API as registry API")
+	}
+	if err := registry.RegisterModel(model, sigma.WithMetadataOnly()); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("hello")}}
+	if _, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("fixture")); !stderrors.Is(err, sigma.ErrInvalidOptions) {
+		t.Fatalf("metadata-only mismatch returned %v", err)
+	}
+	model.API = sigma.APIOpenAICompletions
+	model.ProviderMetadata = map[string]any{"opencodeAPI": string(sigma.APIAnthropicMessages)}
+	if err := registry.RegisterModel(model, sigma.WithOverride()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("fixture")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenCodeRoutedResponsesRejectsLogprobsBeforeRequest(t *testing.T) {
 	t.Parallel()
 

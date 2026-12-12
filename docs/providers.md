@@ -856,6 +856,37 @@ the protocol they are routed through. `opencode.WithBaseURL` with a URL in that
 layout derives the sibling endpoints; any other URL, such as a proxy, is used for
 every protocol.
 
+For custom models, set `Model.API` to `sigma.APIOpenAICompletions` to
+match the OpenCode adapter. Set `ProviderMetadata["opencodeAPI"]` to the
+wire protocol as a **string**. For example, this registration sends requests
+through Anthropic Messages.
+
+```go
+registry := sigma.NewRegistry()
+if err := opencode.RegisterZen(registry); err != nil {
+	return err
+}
+model := sigma.Model{
+	ID:              "claude-opus-4-7",
+	Provider:        sigma.ProviderOpenCode,
+	API:             sigma.APIOpenAICompletions,
+	SupportedInputs: []sigma.ContentBlockType{sigma.ContentBlockText},
+	ProviderMetadata: map[string]any{
+		"opencodeAPI": string(sigma.APIAnthropicMessages),
+	},
+}
+if err := registry.RegisterModel(model); err != nil {
+	return err
+}
+client := sigma.NewClient(sigma.WithRegistry(registry))
+```
+
+For Responses or Google Generative AI, use `string(sigma.APIOpenAIResponses)`
+or `string(sigma.APIGoogleGenerativeAI)`. Omit the metadata key for Chat
+Completions. Pass the registered model to the client, or pass only its provider
+and ID so the client loads the routing metadata. `WithMetadataOnly` defers the
+adapter compatibility check until dispatch.
+
 The OpenCode wrapper maps `sigma.WithSessionID(conversationID)` to
 `x-opencode-session` across Chat Completions, Responses, Anthropic Messages,
 and Google Generative AI routes. Use a stable ID within a conversation and a
