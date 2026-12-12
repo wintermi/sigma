@@ -59,6 +59,16 @@ func UnmarshalRequest(data []byte) (Request, error) {
 
 // ValidateRequest checks that req is structurally safe to persist and replay.
 func ValidateRequest(req Request) error {
+	// Raw schemas must survive decoding as objects. A JSON null would become
+	// an omitted schema, and a quoted object would be decoded a second time.
+	for i, tool := range req.Tools {
+		switch tool.InputSchema.(type) {
+		case []byte, json.RawMessage:
+			if _, err := decodeSchema(tool.InputSchema); err != nil {
+				return invalidRequestError("tool %d input schema: %v", i, err)
+			}
+		}
+	}
 	toolCalls := make(map[string]string)
 	for messageIndex, message := range req.Messages {
 		if err := validateMessage(message, messageIndex, toolCalls); err != nil {

@@ -642,6 +642,23 @@ func TestPersistReasoningItemWithoutSummary(t *testing.T) {
 	}
 }
 
+func TestMarshalRequestRejectsNonObjectByteSchemas(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{`null`, `"{\"type\":\"object\"}"`, `[]`, `true`} {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+			for _, schema := range []any{[]byte(raw), json.RawMessage(raw)} {
+				req := sigma.Request{Tools: []sigma.Tool{{Name: "read", InputSchema: schema}}}
+				if _, err := sigma.ValidateToolCall(req.Tools, sigma.ToolCall{Name: "read", Arguments: `{}`}); !errors.Is(err, sigma.ErrToolValidation) {
+					t.Fatalf("expected invalid %T schema before persistence, got %v", schema, err)
+				}
+				_, err := sigma.MarshalRequest(req)
+				assertInvalidRequestError(t, err, "schema must be a JSON object")
+			}
+		})
+	}
+}
+
 func TestByteSchemasSurviveRequestPersistence(t *testing.T) {
 	t.Parallel()
 	schema := []byte(`{"type":"object","properties":{"key":{"const":9007199254740993}},"required":["key"]}`)
