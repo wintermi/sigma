@@ -449,20 +449,14 @@ func (c *Client) EmbedBatch(ctx context.Context, model EmbeddingModel, req Embed
 		}, err
 	}
 	vectors, err := batcher.embedJobs(jobs, 0)
-	if err == nil {
-		err = validateEmbeddingDimensions(vectors, 0)
-		if err != nil {
-			vectors = nil
-		}
-	}
 	vectors = orderEmbeddingsByIndex(vectors)
 	if err == nil {
-		for i := range req.Inputs {
-			if i >= len(vectors) || vectors[i].Index != i {
-				err = &Error{Code: ErrorProviderResponse, Message: fmt.Sprintf("embedding batch missing or duplicate index %d", i)}
-				vectors = nil
-				break
-			}
+		err = validateEmbeddingBatchIndexes(vectors, len(req.Inputs))
+		if err == nil {
+			err = validateEmbeddingDimensions(vectors, 0)
+		}
+		if err != nil {
+			vectors = nil
 		}
 	}
 	result := EmbeddingBatchResult{
@@ -1329,6 +1323,18 @@ func appendEmbeddingSlices(left, right []Embedding) []Embedding {
 	out = append(out, left...)
 	out = append(out, right...)
 	return out
+}
+
+func validateEmbeddingBatchIndexes(vectors []Embedding, inputs int) error {
+	if len(vectors) != inputs {
+		return &Error{Code: ErrorProviderResponse, Message: fmt.Sprintf("embedding batch returned %d vectors for %d inputs", len(vectors), inputs)}
+	}
+	for i, vector := range vectors {
+		if vector.Index != i {
+			return &Error{Code: ErrorProviderResponse, Message: fmt.Sprintf("embedding batch missing or duplicate index %d", i)}
+		}
+	}
+	return nil
 }
 
 func orderEmbeddingsByIndex(embeddings []Embedding) []Embedding {

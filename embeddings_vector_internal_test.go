@@ -102,3 +102,35 @@ func TestRankEmbeddingsByCosineMatchesCosineSimilarity(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddingBatchIndexCoverage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		indexes []int
+		valid   bool
+	}{
+		{"complete", []int{0, 1, 2}, true},
+		{"missing", []int{0, 1}, false},
+		{"extra duplicate", []int{0, 1, 2, 2}, false},
+		{"extra distinct", []int{0, 1, 2, 3}, false},
+		{"duplicate", []int{0, 1, 1}, false},
+		{"out of order", []int{1, 0, 2}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			vectors := make([]Embedding, len(tc.indexes))
+			for i, index := range tc.indexes {
+				vectors[i].Index = index
+			}
+			err := validateEmbeddingBatchIndexes(vectors, 3)
+			if tc.valid {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, ErrProviderResponse) {
+				t.Fatalf("indexes %v returned %v", tc.indexes, err)
+			}
+		})
+	}
+}
