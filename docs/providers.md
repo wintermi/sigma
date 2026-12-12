@@ -1,40 +1,40 @@
 # Providers
 
-Sigma separates model metadata from provider implementations. A model entry says
-what can be requested; a provider entry makes the request runnable. Register
-both on the same `*sigma.Registry`, then pass that registry to `sigma.NewClient`.
+Register a provider on the same registry as its models. Start with
+`sigma.DefaultRegistry()` for a copy of the built-in catalog or
+`sigma.NewRegistry()` for an empty registry. Import and register each adapter
+your application needs.
 
 ```go
-registry := sigma.NewRegistry()
-if err := openai.Register(registry, sigma.ProviderOpenAI); err != nil {
-	return err
-}
-model := sigma.Model{
-	ID:              "gpt-4o-mini",
-	Provider:        sigma.ProviderOpenAI,
-	API:             sigma.APIOpenAICompletions,
-	SupportedInputs: []sigma.ContentBlockType{sigma.ContentBlockText},
-}
-if err := registry.RegisterModel(model); err != nil {
+registry := sigma.DefaultRegistry()
+if err := openai.RegisterResponses(registry, sigma.ProviderOpenAI); err != nil {
 	return err
 }
 client := sigma.NewClient(sigma.WithRegistry(registry))
+model, ok := client.GetModel(sigma.ProviderOpenAI, "gpt-4o-mini")
+if !ok {
+	return fmt.Errorf("model is missing from the catalog")
+}
 ```
 
-`sigma.DefaultRegistry` returns a clone of built-in metadata. Provider packages
-are not automatically imported for you; import and register the providers your
-application uses. Use `sigma.NewRegistry` for tests, local endpoints, and
-applications that need explicit provider control.
+## Matching models to adapters
 
-Each registry supports one text adapter per provider ID. Streaming and
-deferred requests use the registered model's API. An adapter can declare
-additional routes with `AdditionalTextAPIs() []API` at registration. Its
-`API()` and the registry's `ProviderInfo.TextAPI` report the primary API.
-If the caller selects a different API or the adapter does not support
-the registered model's API, the client returns
-`ErrInvalidOptions` before sending a request. For example, register
-`xai.RegisterResponses` for `grok-4.5`. Use separate registries when an
-application needs both text APIs for the same provider.
+A registry holds one text adapter per provider ID. Its `API()` method and
+`ProviderInfo.TextAPI` report the primary API. An adapter can declare additional
+routes at registration with `AdditionalTextAPIs() []sigma.API`.
+
+| Provider | How to select a route |
+| --- | --- |
+| [GitHub Copilot](#github-copilot) | `githubcopilot.Register` routes Chat Completions, Responses, and Anthropic Messages by model API. |
+| [Cloudflare AI Gateway](#cloudflare-ai-gateway) | `cloudflare.RegisterAIGateway` supports the same three APIs. Workers AI uses a separate registration. |
+| [OpenCode](#opencode-zen-and-go) | Register models as Chat Completions and select the wire protocol with `ProviderMetadata["opencodeAPI"]`. |
+| Single-API adapters | Match the adapter to the model. For example, use `xai.RegisterResponses` for `grok-4.5`. Use separate registries for different adapters sharing one provider ID. |
+
+Pass the registered model or just its provider and ID. Leaving `Model.API`
+empty tells the client to load the registered model. If you specify a different
+API, or the adapter cannot serve the registered API, streaming and deferred
+requests fail with `ErrInvalidOptions` before dispatch. Deferred requests also
+require a provider that implements `DeferredTextProvider`.
 
 Built-in models carry their provider's endpoint. A provider package's
 `WithBaseURL`, such as `deepseek.WithBaseURL` or `opencode.WithBaseURL`, replaces
@@ -45,19 +45,12 @@ option still take precedence.
 
 ## Request Flow
 
-```text
-Client.CompleteText
-  -> Client.Complete
-  -> Client.Stream
-  -> Registry.Model and Registry.TextProvider
-  -> provider.Stream
-  -> Stream.Events
-  -> Collect
-  -> AssistantMessage
-```
+`CompleteText` calls `Complete`, which collects a `Stream` into an
+`AssistantMessage`. Use `Complete` directly when the model may return tool
+calls or thinking blocks. See [streaming](streaming.md) for event handling.
 
-Image calls use the same registry pattern, but dispatch through
-`Registry.ImageProvider` and return `AssistantImages`.
+[Images](images.md) and [embeddings](embeddings.md) each have their own
+models and adapters. You can register them alongside a text adapter.
 
 ## Credentials
 
@@ -180,40 +173,41 @@ instead of falling back to environment API keys or default provider callbacks.
 
 ## Setup Snippets
 
+Each snippet shows an independent registration. When starting with an empty
+registry, also [register your model](custom-models.md) before calling it.
+
 ### OpenAI Chat Completions
 
 ```go
 registry := sigma.NewRegistry()
-_ = openai.Register(registry, sigma.ProviderOpenAI)
-client := sigma.NewClient(sigma.WithRegistry(registry))
+if err := openai.Register(registry, sigma.ProviderOpenAI); err != nil {
+	return err
+}
 ```
 
-Environment: `OPENAI_API_KEY`.
-
-Use `openai.Register` for `APIOpenAICompletions`. This adapter also supports
-OpenAI-compatible routers and local endpoints when model metadata describes the
-endpoint compatibility.
+Use `OPENAI_API_KEY` for OpenAI. This adapter serves `APIOpenAICompletions`
+models, including [compatible routers and local endpoints](custom-models.md).
+Preserve the provider, API, and model on assistant messages to
+[replay reasoning details](persistence.md#chat-completions-reasoning).
 
 ### OpenAI Responses
 
 ```go
-registry := sigma.NewRegistry()
-_ = openai.RegisterResponses(registry, sigma.ProviderOpenAI)
+registry := sigma.DefaultRegistry()
+if err := openai.RegisterResponses(registry, sigma.ProviderOpenAI); err != nil {
+	return err
+}
 ```
 
-Environment: `OPENAI_API_KEY`.
+Use `OPENAI_API_KEY` and an `APIOpenAIResponses` model. Responses supports
+streaming, reasoning summaries, tool calls, image input, and usage reporting.
+For background work on direct OpenAI, see
+[deferred requests](streaming.md#deferred-requests) and the
+[reasoning replay rules](persistence.md#responses-reasoning).
 
-Use `APIOpenAIResponses` model metadata. Responses supports streaming output,
-reasoning summaries, tool calls, image input, and usage where the upstream
-response includes it. Supplied cache reads and cache writes are retained in raw
-usage and deducted from ordinary input tokens, clamped at zero. Provider totals
-remain intact; cache-write pricing and existing cost/service tiers apply across
-shared Responses parsing, including Azure, Codex, and deferred results.
-
-Chat Completions reasoning details replay only with exact, nonempty source
-provider/API/model provenance, including legacy tool-call metadata. Modern
-validated metadata takes precedence over the legacy fallback. Missing or
-mismatched provenance omits reasoning details while preserving ordinary history.
+Sigma retains cache reads and writes in raw usage and deducts them from
+ordinary input tokens, with a minimum of zero. Provider totals stay intact.
+The same accounting applies to Azure, Codex, and deferred results.
 
 ### Azure OpenAI Responses
 
@@ -415,17 +409,18 @@ _ = anthropic.Register(registry, sigma.ProviderAnthropic)
 Environment: `ANTHROPIC_AUTH_TOKEN` (sent as a bearer token), then
 `ANTHROPIC_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY`.
 
-Claude Pro/Max subscriptions can authenticate with OAuth instead of an API
-key. Use `anthropic.LoginAnthropicBrowser`, `anthropic.RefreshAnthropicToken`,
-and `anthropic.NewAnthropicOAuthTokenProvider` for stdlib-only browser
-callback login, refresh, and request-time token resolution; credential
-persistence stays caller-owned. When the resolved credential is an Anthropic
-OAuth token, the adapter automatically sends the required Claude Code identity
-(beta headers, identity system block, and canonical tool-name casing, with
-streamed tool names restored to the caller's casing). Browser login prefers the
-callback at `http://localhost:53692/callback`; when that port is reserved or in
-use it binds a free loopback port, and if no port is available it completes with
-`OnManualCode` input alone.
+For Claude Pro/Max OAuth, use `anthropic.LoginAnthropicBrowser`,
+`anthropic.RefreshAnthropicToken`, and `anthropic.NewAnthropicOAuthTokenProvider`.
+Your application stores the credentials. Browser login tries
+`http://localhost:53692/callback`, then a free loopback port. If neither is
+available, use `OnManualCode` to complete login.
+
+With an Anthropic OAuth token, the adapter sends the required identity headers
+and system block. Known client tool names use canonical casing in declarations
+and forced tool choices. For example, `read` becomes `Read` on the wire and
+returns as `read` in streamed calls. Avoid declaring both spellings as client
+tools. Sigma rejects ambiguous names before dispatch. Provider-defined tools
+keep their declared names, including in typed and raw `tool_choice` options.
 
 Message threads (beta) are opt-in: set
 `AnthropicMessagesCompat.SupportsMessageThreads` on a model to have Anthropic

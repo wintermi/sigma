@@ -83,19 +83,21 @@ for event := range stream.Events() {
 }
 ```
 
-Final assistant messages store thinking as `ContentBlockThinking`. The block may
-carry text, an opaque provider signature, or redaction metadata. Persist opaque
-signatures if the provider needs them for continuation, but treat them as
-sensitive application data.
+## Replaying thinking
 
-When history is replayed to a different provider, API, or model, thinking blocks
-from assistant messages whose recorded provenance differs from the target are
-dropped; their text and tool calls are kept. Chat Completions routes that require
-`reasoning_content` on assistant messages send it empty for those turns. Messages
-without provenance are treated as the target model's own. The opt-in
-`sigma.TransformRequestForModel` helpers drop that thinking too and report each
-block as a `thinking-dropped` change; `WithHandoffThinkingDelimiters` no longer
-has an effect.
+Save the entire `ContentBlockThinking`, including signatures, redaction flags,
+and provider metadata. Treat these values as sensitive. Record the provider,
+API, and model on each assistant turn. [Responses reasoning](persistence.md#responses-reasoning)
+and [Chat Completions reasoning](persistence.md#chat-completions-reasoning)
+have additional requirements for replaying opaque data.
+
+When the recorded source differs from the target, Sigma drops thinking
+blocks and keeps ordinary text and tool calls. Chat Completions routes that
+require `reasoning_content` receive an empty field for those turns. The
+general history transform treats missing provenance as local to the target,
+but this does not establish ownership of provider signatures or reasoning
+details. The handoff helpers report dropped blocks as `thinking-dropped`.
+`WithHandoffThinkingDelimiters` has no effect.
 
 GPT-6 models on OpenAI Responses and Codex, and other models whose
 `OpenAIResponsesCompat.SupportsMidConversationEffort` is set, take the reasoning

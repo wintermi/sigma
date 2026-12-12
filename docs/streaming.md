@@ -57,12 +57,10 @@ Providers emit provider-neutral events:
 Content events may be interleaved. Track state by `Event.ContentIndex` instead
 of assuming all text arrives before all tool calls or thinking blocks.
 
-Treat tool-call IDs as opaque. Google (including Vertex text) and OpenAI Chat
-Completions generate random fallback IDs when a provider omits an ID, keeping
-calls distinct across turns and concurrent streams. Each call retains its generated
-ID through its events and final result. A delayed first provider-authored Chat
-Completions ID can replace the fallback; track live events by content index and
-use the final ID for tool results and persistence. Custom tools follow the same rule.
+Track a live call by content index. Google, Vertex, and Chat Completions
+supply a fallback ID when the provider omits one. A Chat Completions ID
+can arrive after the first delta and replace that fallback. Use the final
+opaque ID when saving a call or sending its result.
 
 ```go
 textByIndex := map[int]string{}
@@ -187,10 +185,23 @@ sequence. Anthropic filters blank text when preparing subsequent requests.
 
 ## Persistence
 
-If you want to save a completed assistant turn, append an assistant `Message`
-containing `final.Content`, `final.Provider`, `model.API`, `final.Model`,
-`final.ProviderThinkingLevel`, `final.Usage`, and `final.StopReason` to your conversation history. Persist the next request with
-`sigma.MarshalRequest`; see [Request persistence](persistence.md).
+[Append the final assistant message](persistence.md#appending-assistant-turns)
+to your history before saving the request with `sigma.MarshalRequest`. Keep
+signatures and hosted-tool metadata even on empty text blocks.
+
+## Chat Completions finish reasons
+
+A `tool_calls` finish with visible text and no invocation returns
+`StopReasonEndTurn`. The original finish reason remains in provider metadata.
+An empty tool finish, an incomplete call identity, or a legacy `function_call`
+delta carrying a name or arguments returns a provider error. Empty legacy
+placeholders are ignored.
+
+When OpenRouter reports a normal stop without text or calls, check the
+native reason in `ProviderMetadata["native_finish_reason"]`. Filter and
+guardrail stops map to `StopReasonContentFilter`. Output limits map to
+`StopReasonMaxTokens`. A context overflow returns an error so
+[routing](routing.md) can suggest a model with a larger context window.
 
 ## Alternatives and interrupted results
 
@@ -205,13 +216,20 @@ Radius streams that end without a terminal event return the accumulated partial
 message and a transient, retryable error. Retrying after response-body delivery
 remains the caller's responsibility.
 
-Empty assistant text blocks carrying a signature can be persisted. Persistence
-retains opaque signatures; each provider validates signature format and exact
-provider/API/model provenance before replay. Empty Anthropic text anchors carrying
-hosted-result metadata are also persistable; other unsigned empty text remains invalid.
+## Deferred requests
 
-Direct OpenAI deferred submit, fetch, and cancel operations apply `Options.Timeout`
-through authentication, HTTP retries, and body decoding. Each HTTP attempt
-resolves authentication once before constructing its route, payload, and headers.
-Submission handles retain conversion and service-tier metadata from the successful
-attempt, without credentials or auth-derived endpoints.
+For direct OpenAI Responses, call `client.SubmitDeferred(ctx, model, req)`
+to start a background request. Save the returned `DeferredResponse.Handle`
+intact, including its provider metadata. Use the latest handle for each call.
+
+- `client.FetchDeferred(ctx, handle)` checks the status once. Your application
+  chooses the polling interval.
+- `client.CancelDeferred(ctx, handle)` requests cancellation. Check the returned
+  status because the response may have completed in the meantime.
+- When `Message` is present, use it as the final assistant output.
+
+`Options.Timeout` covers authentication, retries, and body decoding for each
+operation. Resolve credentials again when resuming a saved handle. The handle
+retains conversion, service-tier, and storage metadata without credentials or
+auth-derived endpoints. See [Responses reasoning](persistence.md#responses-reasoning)
+for the effect of storage on later turns.

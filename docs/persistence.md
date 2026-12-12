@@ -18,61 +18,68 @@ if err != nil {
 final, err := client.Complete(ctx, model, req)
 ```
 
-No envelope or schema version is added today. The JSON field names on
-`Request`, `Message`, `ContentBlock`, and `Tool` are part of sigma's
-[stable API](../README.md#versioning-and-compatibility). If a future format change needs an envelope, it should be added
-as an opt-in format rather than changing what `MarshalRequest` emits.
+The JSON field names on `Request`, `Message`, `ContentBlock`, and `Tool` are
+part of the [stable API](../README.md#versioning-and-compatibility).
+`MarshalRequest` writes the request directly, without a version envelope.
 
-`UnmarshalRequest` rejects unknown struct fields and then validates replay
-invariants:
+## Validation
 
-- every message has a supported role
-- content blocks have a supported type for their role
-- image blocks use supported `base64` or `url` sources
-- tool results refer to an earlier assistant tool call
-- assistant tool-call IDs are unique within each assistant message; a later turn
-  may reuse an earlier ID, and its tool results match the newer call
-- assistant provenance metadata is attached only to assistant messages
-- assistant stop reasons are known
+Both helpers validate the conversation. `UnmarshalRequest` also rejects unknown
+struct fields. Provider metadata, tool arguments, and schema objects remain
+open to additional keys.
 
-Open-ended JSON maps are intentionally preserved. `ProviderMetadata`,
-`ToolArguments`, and tool schemas may contain provider-specific fields that
-sigma does not interpret but that may be required to continue a conversation.
-Opaque provider signatures on thinking, tool-call, and assistant text blocks are
-also preserved. Empty assistant text is valid only when `Signature` or
-`ProviderSignature` is non-empty, or it anchors Anthropic hosted-result metadata.
-Tool results may hold empty text, as `ToolResult(id, "")` builds for a tool
-that returned nothing. Other unsigned empty text remains invalid. Persistence does not interpret
-signatures. Provider replay validates their format and exact
-provider/API/model provenance before sending them. Responses serializers omit
-signatures and encrypted content when any provenance component is missing or
-mismatched, without erasing them from saved blocks. They send a thinking block as
-a reasoning item only when it carries replayable encrypted content, or when the
-request enables storage and the block keeps its provider item ID. For OpenAI
-and Azure Responses, an item ID alone can preserve a thinking block with
-no summary when the assistant message includes provider, API and model.
-Persistence and replay read `id` first and fall back to `item_id`.
-Reasoning blocks with an ID record the original storage setting in
-`ProviderMetadata["responses_stored"]`. This boolean and the item ID also
-allow a block without a summary to survive persistence when a routed model
-records its catalog API. The assistant message still needs provider, API and
-model. A later request can replay an unstored block only with encrypted
-content. For histories without this setting, ID-only replay requires an
-explicit `store: true` option. Deferred requests enable storage by default,
-but this default only permits replay by ID when the original block records
-`responses_stored: true`. Unresolvable items stay in saved history and are
-omitted from the request.
+- Use supported roles and content types. Only assistant messages carry
+  assistant provenance and stop reasons. Use a recognized stop reason.
+- Use `base64` or `url` for [image input](images.md#image-input).
+- Give each tool call a unique ID within its assistant message. A tool result
+  must match an earlier call. If a later turn reuses an ID, the result belongs
+  to the most recent preceding call with that ID.
+- An empty assistant text block needs a `Signature`, a `ProviderSignature`,
+  or Anthropic hosted-result metadata. Tool results can contain empty text.
+- Tool schemas supplied as `[]byte`, `json.RawMessage`, or `*json.RawMessage`
+  must encode JSON objects. Sigma writes the object directly. A quoted object,
+  an array, or `null` fails validation.
 
-Chat Completions applies the
-same nonempty provenance requirement to both ordered `openai_reasoning_details`
-and legacy tool-call `reasoning_details`. Eligible modern metadata takes
-precedence; validated legacy metadata is a fallback only for the same source.
-Chat Completions thinking records the field it streamed in
-(`ProviderMetadata["reasoning_field"]`), and same-model replay without reasoning
-details sends the thinking back in that field.
-Existing histories remain readable without migration, but histories lacking
-provenance no longer replay reasoning details. Ordinary text, calls, and results
-remain available.
+Provider-authored tool arguments use `json.Number`, including partial or
+canceled output. Persistence keeps their exact JSON spelling. See
+[numeric tool arguments](tools.md#numeric-arguments) for conversion guidance.
+
+## Responses reasoning
+
+Saving a thinking block and sending it back to the provider are separate
+steps. Preserve the assistant's provider, API, and model along with the whole
+block. Sigma reads the item ID from `ProviderMetadata["id"]`, falling back
+to `item_id`. Sigma records the original storage decision in
+`ProviderMetadata["responses_stored"]`. This flag and the ID can preserve a
+block without a summary even when a routed model records its catalog API.
+Older OpenAI and Azure Responses histories can retain these blocks with
+just the ID and source fields.
+
+Replay requires matching provider, API, and model. Sigma can replay
+encrypted content even if the original request disabled storage. Without
+encrypted content, the provider must be able to look up the exact item ID.
+An ID that needs rewriting cannot be used for this lookup.
+
+| Original `responses_stored` metadata | When can Sigma replay by ID alone? |
+| --- | --- |
+| `true` | The new request enables storage, including the default for deferred submissions. |
+| `false` or malformed | Never. Enabling storage later cannot store an earlier item. |
+| Missing from an older history | The new request explicitly sets `store: true`. The deferred default alone is insufficient. |
+
+Sigma omits unresolved items from the outgoing request and leaves saved
+history intact. For [deferred requests](streaming.md#deferred-requests), keep
+the latest handle so a poll reporting `store: false` carries forward even when
+later responses omit the field.
+
+## Chat Completions reasoning
+
+Sigma replays reasoning details only when the source provider, API, and model
+are present and match the target. Valid `openai_reasoning_details` take
+precedence over legacy tool-call `reasoning_details`. Without details, same-model
+replay uses the field recorded in `ProviderMetadata["reasoning_field"]`.
+Histories without source fields still retain ordinary text, calls, and results.
+
+## Tool replay
 
 Responses request serialization reserves existing native item IDs before
 allocating distinct synthetic IDs for messages, reasoning, and tool calls.
@@ -80,11 +87,6 @@ A deterministic request-local mapping preserves call/result associations when
 wire IDs require normalization, including grammar and deferred tools. Persist
 and match the original history IDs; normalized wire IDs are not a migration of
 the conversation.
-
-Provider-authored numbers in tool arguments are `json.Number`, including values
-retained from partial or canceled streams. Persistence preserves their exact JSON
-numeric spelling. See [numeric tool arguments](tools.md#numeric-arguments) for
-migration and explicit conversion guidance.
 
 Anthropic hosted-tool results use an `anthropic_hosted_replay` entry inside a
 preceding block's `ProviderMetadata`. Preserve the entire content block and its
@@ -102,15 +104,8 @@ valid signed thinking and empty tool results remain serializable.
 
 ## Appending assistant turns
 
-Synthetic tool-call IDs are opaque and distinct across generated turns. Persist
-the final assistant IDs and use those exact IDs for matching tool results.
-Each ID must be unique within its assistant message. A later turn can reuse
-an ID. Its tool results refer to the most recent preceding call with that ID.
-Repair duplicates within a single turn and update the matching results before
-persisting the history.
-
-`AssistantMessage` is output metadata. Persist conversation history by converting
-the final assistant response back into a `Message`:
+Convert the final `AssistantMessage` into a `Message`. Use the registered
+model's API and the final tool-call IDs, which may differ from early deltas.
 
 ```go
 history = append(history, sigma.Message{

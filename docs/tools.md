@@ -81,18 +81,25 @@ Mismatched or missing provenance omits hosted calls and results; malformed
 compatible associations fail locally with `ErrorInvalidRequest`. Results already
 discarded by older versions cannot be recovered.
 
-Failed or aborted assistant calls are removed during request preparation along
-with their tool results and deferred-tool markers. Nonblank visible text survives
-on non-Responses routes; Responses omits the entire failed turn. Successful
-unanswered calls still receive synthetic results. These rules also apply to
-requests prepared by the handoff helpers and do not alter stored history.
+## Replaying tool results
 
-Developer instructions between tool calls and results do not end the exchange.
-Repair holds those instructions until the next user/assistant boundary or the
-end of history, matches actual results, and synthesizes only missing results.
-It then emits the held instructions in their original order, converts unsupported
-developer roles, and inserts any required assistant bridge. Handoff reports keep
-original source indices and final output indices for inserted messages.
+Use the final call ID when returning a result. Chat Completions, Anthropic,
+Google, and Bedrock group delayed results with the matching assistant turn
+before dispatch. A real result that arrives after an intervening message
+still answers the call. If a later turn reuses an ID, the result answers the
+most recent preceding call. Google keeps parallel results in call order when
+the route omits IDs.
+
+Sigma supplies synthetic results only for unanswered successful calls.
+Failed or aborted calls lose their results and deferred-tool markers.
+Non-Responses routes keep nonblank visible text from those turns. Responses
+omits the entire failed turn. The handoff helpers apply the same repair rules
+without changing saved history.
+
+Developer instructions between calls and results retain their order after
+the exchange. Sigma converts unsupported developer roles and inserts an
+assistant bridge when required. Handoff reports include the original source
+indices and the final positions of inserted messages.
 
 Content copies and replay preserve empty argument objects and lists, including
 nested containers. Nil Go slices retain `null`, while non-nil empty slices retain
@@ -273,9 +280,9 @@ Use `ContentIndex` to track interleaved tool calls.
 
 ## Persisting Tool Results
 
-Tool-result messages use role `tool` and must refer to an earlier assistant
-tool-call ID. `sigma.MarshalRequest` and `sigma.UnmarshalRequest` validate that
-relationship before replay. See [Request persistence](persistence.md).
+Append the assistant turn first, then one `sigma.ToolResult` or
+`sigma.ToolError` per executed call. See [request validation](persistence.md#validation)
+for the rules on IDs, raw schemas, and empty results.
 
 ## Provider Coverage
 
