@@ -8,7 +8,7 @@ major version; see [Versioning and compatibility](README.md#versioning-and-compa
 Releases before `v1.0.0` could change public APIs, with breaking changes called
 out in release notes.
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-13
 
 See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 
@@ -54,7 +54,8 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 ### Fixed
 
 - OpenCode Go sends Qwen3.7 Plus and Qwen3.8 Max to Messages and MiniMax
-  M3.1 Flash to Chat Completions.
+  M3.1 Flash to Chat Completions. OpenCode Go `iceman-contributor-free` and
+  OpenCode Zen `iceman-free` use Responses.
 - Responses replay respects the original and current storage settings.
   Deferred polls retain storage changes. Unstored or unverified reasoning
   IDs no longer become references just because a deferred request defaults

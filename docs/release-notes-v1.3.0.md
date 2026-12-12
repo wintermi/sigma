@@ -1,6 +1,6 @@
 # Sigma v1.3.0 release notes
 
-**Unreleased.** This update refreshes the built-in model catalog, lets a
+**Released 2026-12-13.** This update refreshes the built-in model catalog, lets a
 single Copilot or Cloudflare AI Gateway client use several text APIs, and
 reduces allocations across streaming, tool validation, payload building,
 redaction, and embeddings/retrieval. It also changes how Sigma validates model
@@ -24,9 +24,10 @@ replacement from the same provider before upgrading.
 | OpenCode Go | `hy3`, `hy4-preview` |
 | OpenRouter images | `microsoft/mai-image-2.5`, `microsoft/mai-image-2.5-pro`, `openai/gpt-5-image`, `openai/gpt-5-image-mini`, `openai/gpt-image-1`, `openai/gpt-image-1-mini`, `x-ai/grok-imagine-image-quality` |
 
-If you persist entire OpenCode Go model definitions, reload them from the
-registry. `qwen3.7-plus` and `qwen3.8-max` now use Messages, and
-`minimax-m3.1-flash` uses Chat Completions.
+If you persist entire OpenCode model definitions, reload them from the
+registry. On OpenCode Go, `qwen3.7-plus` and `qwen3.8-max` now use Messages,
+`minimax-m3.1-flash` uses Chat Completions, and `iceman-contributor-free` uses
+Responses. On OpenCode Zen, `iceman-free` uses Responses.
 
 ### Check model registration
 
@@ -70,7 +71,8 @@ returned by each poll.
 | [Embeddings](embeddings.md#batch-processing) | Check the batch error before using vectors. Recovery reuses cached inputs and validates the final count and indexes. |
 | [Reasoning](reasoning.md#model-metadata) | Use `SupportsThinkingLevel` to check extended levels. A partial map can coexist with explicit `ThinkingLevels`. |
 
-## Release preparation
+## Validation status
 
-Follow the [release checklist](../RELEASING.md) before tagging. See
-[deferred work](../TODO.md) for items outside this release.
+Validated on 2026-12-13 with `mise run ci` and `mise run go:generate`, with no
+generated metadata drift. See [deferred work](../TODO.md) for items outside
+this release.
