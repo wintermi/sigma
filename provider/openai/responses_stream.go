@@ -255,11 +255,11 @@ func parseResponsesObject(ctx context.Context, response responsesResponse, model
 	switch response.Status {
 	case "completed":
 		parser.terminalResponse = true
-		parser.captureTerminalResponse(response)
+		parser.captureTerminalResponse(&response)
 		return parser.finalize(ctx), nil
 	case "incomplete":
 		parser.terminalResponse = true
-		parser.captureTerminalResponse(response)
+		parser.captureTerminalResponse(&response)
 		final := parser.finalize(ctx)
 		if response.Error != nil {
 			return final, openAIResponsesStreamProviderError(model, response.Error)
@@ -271,7 +271,7 @@ func parseResponsesObject(ctx context.Context, response responsesResponse, model
 	case "failed":
 		parser.terminalResponse = true
 		parser.terminalStatus = response.Status
-		parser.captureResponse(response)
+		parser.captureResponse(&response)
 		final := parser.finalize(ctx)
 		if response.Error != nil {
 			return final, openAIResponsesStreamProviderError(model, response.Error)
@@ -337,22 +337,22 @@ func (p *responsesStreamParser) handleEventBytes(ctx context.Context, eventName 
 	if parsed.Type == "response.done" && p.options.codexTerminalSignals {
 		parsed.Type = codexDoneEventType(parsed.Response.Status)
 	}
-	parsed.OutputIndex = p.outputIndex(parsed)
-	p.captureEventMetadata(parsed)
+	parsed.OutputIndex = p.outputIndex(&parsed)
+	p.captureEventMetadata(&parsed)
 	switch parsed.Type {
 	case "response.created", "response.in_progress":
-		p.captureResponse(parsed.Response)
+		p.captureResponse(&parsed.Response)
 		return false, p.emitStart(ctx)
 	case "response.completed":
 		p.terminalResponse = true
-		p.captureTerminalResponse(parsed.Response)
+		p.captureTerminalResponse(&parsed.Response)
 		return true, p.emitStart(ctx)
 	case "response.done":
 		// Only Codex ends a stream with response.done; it is mapped above.
 		return false, nil
 	case "response.incomplete":
 		p.terminalResponse = true
-		p.captureTerminalResponse(parsed.Response)
+		p.captureTerminalResponse(&parsed.Response)
 		if parsed.Response.Error != nil {
 			return false, openAIResponsesStreamProviderError(p.model, parsed.Response.Error)
 		}
@@ -363,7 +363,7 @@ func (p *responsesStreamParser) handleEventBytes(ctx context.Context, eventName 
 	case "response.failed":
 		p.terminalResponse = true
 		p.terminalStatus = parsed.Response.Status
-		p.captureResponse(parsed.Response)
+		p.captureResponse(&parsed.Response)
 		if parsed.Response.Error != nil {
 			return false, openAIResponsesStreamProviderError(p.model, parsed.Response.Error)
 		}
@@ -380,9 +380,9 @@ func (p *responsesStreamParser) handleEventBytes(ctx context.Context, eventName 
 		if err := p.emitStart(ctx); err != nil {
 			return false, err
 		}
-		return false, p.handleOutputItemAdded(ctx, parsed)
+		return false, p.handleOutputItemAdded(ctx, &parsed)
 	case "response.output_item.done":
-		return false, p.finishOutputItem(ctx, parsed.OutputIndex, parsed.Item)
+		return false, p.finishOutputItem(ctx, parsed.OutputIndex, &parsed.Item)
 	case "response.output_text.delta":
 		if err := p.emitStart(ctx); err != nil {
 			return false, err
@@ -519,7 +519,7 @@ func openAIResponsesIncompleteError(model sigma.Model, reason string) *sigma.Pro
 // omit output_index: their items take sequential slots in the order they are
 // added, matching the terminal output array, and later events belong to the
 // item they name or else to the most recently added item.
-func (p *responsesStreamParser) outputIndex(event responsesEvent) int {
+func (p *responsesStreamParser) outputIndex(event *responsesEvent) int {
 	index := p.currentOutput
 	itemID := firstNonEmpty(event.ItemID, event.Item.ID)
 	switch {
@@ -545,7 +545,7 @@ func (p *responsesStreamParser) outputIndex(event responsesEvent) int {
 	return index
 }
 
-func (p *responsesStreamParser) captureEventMetadata(event responsesEvent) {
+func (p *responsesStreamParser) captureEventMetadata(event *responsesEvent) {
 	if event.ResponseID != "" {
 		p.responseID = event.ResponseID
 	}
@@ -554,7 +554,7 @@ func (p *responsesStreamParser) captureEventMetadata(event responsesEvent) {
 	}
 }
 
-func (p *responsesStreamParser) captureResponse(response responsesResponse) {
+func (p *responsesStreamParser) captureResponse(response *responsesResponse) {
 	if response.Store != nil && !*response.Store {
 		p.options.storedItems = false
 	}
@@ -572,8 +572,8 @@ func (p *responsesStreamParser) captureResponse(response responsesResponse) {
 		usage, _ = sigma.AccountUsage(p.model, usage, sigma.WithRawUsage(*response.Usage))
 		p.usage = &usage
 	}
-	for index, item := range response.Output {
-		p.captureOutputItem(index, item)
+	for index := range response.Output {
+		p.captureOutputItem(index, &response.Output[index])
 	}
 	if removals := reasoningRemovals(response.InputTransformations); removals != nil {
 		p.reasoningRemovals = removals
@@ -608,7 +608,7 @@ func reasoningRemovals(raw json.RawMessage) []any {
 	return removals
 }
 
-func (p *responsesStreamParser) captureTerminalResponse(response responsesResponse) {
+func (p *responsesStreamParser) captureTerminalResponse(response *responsesResponse) {
 	p.terminalStatus = response.Status
 	p.incompleteReason = ""
 	if response.IncompleteDetails != nil && response.IncompleteDetails.Reason != "" {
@@ -621,7 +621,7 @@ func (p *responsesStreamParser) captureTerminalResponse(response responsesRespon
 	p.captureResponse(response)
 }
 
-func (p *responsesStreamParser) captureOutputItem(outputIndex int, item responsesOutputItem) {
+func (p *responsesStreamParser) captureOutputItem(outputIndex int, item *responsesOutputItem) {
 	switch item.Type {
 	case "message":
 		if item.Phase != "" {
@@ -631,22 +631,7 @@ func (p *responsesStreamParser) captureOutputItem(outputIndex int, item response
 			}
 		}
 		if item.Content != nil {
-			parts := make(map[int]*strings.Builder)
-			for index, part := range item.Content {
-				if part.Type != "output_text" && part.Type != "refusal" {
-					continue
-				}
-				state := p.textState(outputIndex)
-				state.itemID = firstNonEmpty(state.itemID, item.ID)
-				state.partID = firstNonEmpty(state.partID, part.ID)
-				state.signature = firstNonEmpty(state.signature, part.Signature)
-				parts[index] = &strings.Builder{}
-				_, _ = parts[index].WriteString(providerText(firstNonEmpty(part.Text, part.Refusal)))
-			}
-			if state := p.text[outputIndex]; state != nil {
-				state.parts = parts
-				state.assemble()
-			}
+			p.captureMessageContent(outputIndex, item)
 		}
 	case "reasoning":
 		state := p.thinkingState(outputIndex)
@@ -711,7 +696,56 @@ func (p *responsesStreamParser) captureOutputItem(outputIndex int, item response
 	}
 }
 
-func (p *responsesStreamParser) finishOutputItem(ctx context.Context, outputIndex int, item responsesOutputItem) error {
+func (p *responsesStreamParser) captureMessageContent(outputIndex int, item *responsesOutputItem) {
+	matchedCount := 0
+	singleIndex := -1
+	var singleText string
+	var parts map[int]*strings.Builder
+	for index, part := range item.Content {
+		if part.Type != "output_text" && part.Type != "refusal" {
+			continue
+		}
+		state := p.textState(outputIndex)
+		state.itemID = firstNonEmpty(state.itemID, item.ID)
+		state.partID = firstNonEmpty(state.partID, part.ID)
+		state.signature = firstNonEmpty(state.signature, part.Signature)
+		text := providerText(firstNonEmpty(part.Text, part.Refusal))
+		matchedCount++
+		if matchedCount == 1 {
+			singleIndex = index
+			singleText = text
+			continue
+		}
+		if parts == nil {
+			parts = make(map[int]*strings.Builder, len(item.Content))
+			first := &strings.Builder{}
+			_, _ = first.WriteString(singleText)
+			parts[singleIndex] = first
+		}
+		b := &strings.Builder{}
+		_, _ = b.WriteString(text)
+		parts[index] = b
+	}
+	state := p.text[outputIndex]
+	if state == nil {
+		return
+	}
+	switch matchedCount {
+	case 0:
+		state.parts = nil
+		state.lastPart = -1
+		state.Set("")
+	case 1:
+		state.parts = nil
+		state.lastPart = singleIndex
+		state.Set(singleText)
+	default:
+		state.parts = parts
+		state.assemble()
+	}
+}
+
+func (p *responsesStreamParser) finishOutputItem(ctx context.Context, outputIndex int, item *responsesOutputItem) error {
 	if item.Type == "custom_tool_call" {
 		return p.finishCustomToolCall(ctx, outputIndex, item)
 	}
@@ -719,19 +753,19 @@ func (p *responsesStreamParser) finishOutputItem(ctx context.Context, outputInde
 	return p.emitEndEvents(ctx, &outputIndex)
 }
 
-func (p *responsesStreamParser) handleOutputItemAdded(ctx context.Context, event responsesEvent) error {
+func (p *responsesStreamParser) handleOutputItemAdded(ctx context.Context, event *responsesEvent) error {
 	if event.Item.Type == "image_generation_call" {
-		p.captureOutputItem(event.OutputIndex, event.Item)
+		p.captureOutputItem(event.OutputIndex, &event.Item)
 		return p.emitImage(ctx, event.OutputIndex, event.Item.ID, firstNonEmpty(event.Item.Result, event.Item.B64JSON, event.Item.ImageURL), true)
 	}
 	if event.Item.Type != "function_call" {
 		if event.Item.Type == "custom_tool_call" {
-			if !p.configureCustomToolCall(event.OutputIndex, event.Item) {
+			if !p.configureCustomToolCall(event.OutputIndex, &event.Item) {
 				return nil
 			}
 			return p.emitCustomToolCallInput(ctx, event.OutputIndex, event.Item.Input, false, true)
 		}
-		p.captureOutputItem(event.OutputIndex, event.Item)
+		p.captureOutputItem(event.OutputIndex, &event.Item)
 		return nil
 	}
 	if existing := p.toolCalls[event.OutputIndex]; existing != nil && existing.ID() != "" &&
@@ -759,7 +793,7 @@ func (p *responsesStreamParser) handleOutputItemAdded(ctx context.Context, event
 	return p.emitToolCall(ctx, event.OutputIndex, delta)
 }
 
-func (p *responsesStreamParser) configureCustomToolCall(outputIndex int, item responsesOutputItem) bool {
+func (p *responsesStreamParser) configureCustomToolCall(outputIndex int, item *responsesOutputItem) bool {
 	property, ok := p.options.grammarToolInputProperties[item.Name]
 	if !ok {
 		return false
@@ -830,7 +864,7 @@ func (p *responsesStreamParser) emitCustomToolCallInput(ctx context.Context, out
 	})
 }
 
-func (p *responsesStreamParser) finishCustomToolCall(ctx context.Context, outputIndex int, item responsesOutputItem) error {
+func (p *responsesStreamParser) finishCustomToolCall(ctx context.Context, outputIndex int, item *responsesOutputItem) error {
 	if !p.configureCustomToolCall(outputIndex, item) {
 		return p.emitEndEvents(ctx, &outputIndex)
 	}
@@ -875,19 +909,25 @@ func (p *responsesStreamParser) emitText(ctx context.Context, outputIndex int, c
 	if delta == "" {
 		return nil
 	}
-	part := state.parts[contentIndex]
-	if part == nil {
-		part = &strings.Builder{}
-		state.parts[contentIndex] = part
-	}
-	part.WriteString(delta)
-	// In-order deltas append without copying the accumulated message on each token.
 	var text string
-	if contentIndex >= state.lastPart {
+	if state.parts == nil && (state.lastPart < 0 || state.lastPart == contentIndex) {
 		state.lastPart = contentIndex
 		text = state.Append(delta)
 	} else {
-		text = state.assemble()
+		state.ensureParts()
+		part := state.parts[contentIndex]
+		if part == nil {
+			part = &strings.Builder{}
+			state.parts[contentIndex] = part
+		}
+		part.WriteString(delta)
+		// In-order deltas append without copying the accumulated message on each token.
+		if contentIndex >= state.lastPart {
+			state.lastPart = contentIndex
+			text = state.Append(delta)
+		} else {
+			text = state.assemble()
+		}
 	}
 	return p.writer.Emit(ctx, sigma.Event{
 		Kind:         sigma.EventKindTextDelta,
@@ -895,6 +935,18 @@ func (p *responsesStreamParser) emitText(ctx context.Context, outputIndex int, c
 		DeltaText:    delta,
 		Text:         text,
 	})
+}
+
+func (s *responsesTextState) ensureParts() {
+	if s.parts != nil {
+		return
+	}
+	s.parts = make(map[int]*strings.Builder, 2)
+	if s.lastPart >= 0 {
+		prev := &strings.Builder{}
+		prev.WriteString(s.String())
+		s.parts[s.lastPart] = prev
+	}
 }
 
 func (p *responsesStreamParser) emitThinking(ctx context.Context, outputIndex int, itemID string, delta string) error {
@@ -979,8 +1031,15 @@ func (p *responsesStreamParser) emitToolCall(ctx context.Context, outputIndex in
 func (p *responsesStreamParser) finishText(outputIndex int, contentIndex int, itemID string, text string) {
 	state := p.textState(outputIndex)
 	state.itemID = firstNonEmpty(state.itemID, itemID)
+	cleaned := providerText(text)
+	if state.parts == nil && (state.lastPart < 0 || state.lastPart == contentIndex) {
+		state.lastPart = contentIndex
+		state.Set(cleaned)
+		return
+	}
+	state.ensureParts()
 	state.parts[contentIndex] = &strings.Builder{}
-	_, _ = state.parts[contentIndex].WriteString(providerText(text))
+	_, _ = state.parts[contentIndex].WriteString(cleaned)
 	state.assemble()
 }
 
@@ -1109,92 +1168,54 @@ func (p *responsesStreamParser) finalize(ctx context.Context) sigma.AssistantMes
 }
 
 func (p *responsesStreamParser) emitEndEvents(ctx context.Context, outputIndex *int) error {
+	if outputIndex != nil {
+		return p.emitEndEventsForOutput(ctx, *outputIndex)
+	}
 	events := make([]struct {
 		index int
 		emit  func() error
 	}, 0, len(p.text)+len(p.thinking)+len(p.images)+len(p.toolCalls))
-	for index, state := range p.text {
-		if outputIndex != nil && index != *outputIndex {
-			continue
-		}
+	for _, state := range p.text {
 		state := state
 		if state.Started && !state.Closed {
 			events = append(events, struct {
 				index int
 				emit  func() error
 			}{index: state.ContentIndex, emit: func() error {
-				err := p.writer.Emit(ctx, sigma.Event{
-					Kind:         sigma.EventKindTextEnd,
-					ContentIndex: intPtr(state.ContentIndex),
-					Text:         state.String(),
-				})
-				state.Closed = true
-				return err
+				return p.emitTextEnd(ctx, state)
 			}})
 		}
 	}
-	for index, state := range p.thinking {
-		if outputIndex != nil && index != *outputIndex {
-			continue
-		}
+	for _, state := range p.thinking {
 		state := state
 		if state.Started && !state.Closed {
 			events = append(events, struct {
 				index int
 				emit  func() error
 			}{index: state.ContentIndex, emit: func() error {
-				err := p.writer.Emit(ctx, sigma.Event{
-					Kind:         sigma.EventKindThinkingEnd,
-					ContentIndex: intPtr(state.ContentIndex),
-					Thinking:     state.String(),
-				})
-				state.Closed = true
-				return err
+				return p.emitThinkingEnd(ctx, state)
 			}})
 		}
 	}
-	for index, state := range p.toolCalls {
-		if outputIndex != nil && index != *outputIndex {
-			continue
-		}
+	for _, state := range p.toolCalls {
 		state := state
 		if state.Started && !state.Closed {
 			events = append(events, struct {
 				index int
 				emit  func() error
 			}{index: state.ContentIndex, emit: func() error {
-				call := state.ToolCall()
-				err := p.writer.Emit(ctx, sigma.Event{
-					Kind:         sigma.EventKindToolCallEnd,
-					ContentIndex: intPtr(state.ContentIndex),
-					ToolCall:     &call,
-				})
-				state.Closed = true
-				return err
+				return p.emitToolCallEnd(ctx, state)
 			}})
 		}
 	}
-	for index, state := range p.images {
-		if outputIndex != nil && index != *outputIndex {
-			continue
-		}
+	for _, state := range p.images {
 		state := state
 		if state.Started && !state.Closed {
 			events = append(events, struct {
 				index int
 				emit  func() error
 			}{index: state.ContentIndex, emit: func() error {
-				image := state.image
-				if image.Type == "" {
-					image = sigma.ContentBlock{Type: sigma.ContentBlockImage}
-				}
-				err := p.writer.Emit(ctx, sigma.Event{
-					Kind:         sigma.EventKindImageEnd,
-					ContentIndex: intPtr(state.ContentIndex),
-					Image:        &image,
-				})
-				state.Closed = true
-				return err
+				return p.emitImageEnd(ctx, state)
 			}})
 		}
 	}
@@ -1210,11 +1231,116 @@ func (p *responsesStreamParser) emitEndEvents(ctx context.Context, outputIndex *
 	return firstErr
 }
 
+func (p *responsesStreamParser) emitEndEventsForOutput(ctx context.Context, index int) error {
+	const (
+		endKindText uint8 = iota
+		endKindThinking
+		endKindToolCall
+		endKindImage
+	)
+	type pendingEnd struct {
+		contentIndex int
+		kind         uint8
+	}
+	var pending [4]pendingEnd
+	count := 0
+	textState := p.text[index]
+	if textState != nil && textState.Started && !textState.Closed {
+		pending[count] = pendingEnd{contentIndex: textState.ContentIndex, kind: endKindText}
+		count++
+	}
+	thinkingState := p.thinking[index]
+	if thinkingState != nil && thinkingState.Started && !thinkingState.Closed {
+		pending[count] = pendingEnd{contentIndex: thinkingState.ContentIndex, kind: endKindThinking}
+		count++
+	}
+	toolState := p.toolCalls[index]
+	if toolState != nil && toolState.Started && !toolState.Closed {
+		pending[count] = pendingEnd{contentIndex: toolState.ContentIndex, kind: endKindToolCall}
+		count++
+	}
+	imageState := p.images[index]
+	if imageState != nil && imageState.Started && !imageState.Closed {
+		pending[count] = pendingEnd{contentIndex: imageState.ContentIndex, kind: endKindImage}
+		count++
+	}
+	if count == 0 {
+		return nil
+	}
+	for i := 1; i < count; i++ {
+		for j := i; j > 0 && pending[j].contentIndex < pending[j-1].contentIndex; j-- {
+			pending[j], pending[j-1] = pending[j-1], pending[j]
+		}
+	}
+	var firstErr error
+	for i := 0; i < count; i++ {
+		var err error
+		switch pending[i].kind {
+		case endKindText:
+			err = p.emitTextEnd(ctx, textState)
+		case endKindThinking:
+			err = p.emitThinkingEnd(ctx, thinkingState)
+		case endKindToolCall:
+			err = p.emitToolCallEnd(ctx, toolState)
+		case endKindImage:
+			err = p.emitImageEnd(ctx, imageState)
+		}
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (p *responsesStreamParser) emitTextEnd(ctx context.Context, state *responsesTextState) error {
+	err := p.writer.Emit(ctx, sigma.Event{
+		Kind:         sigma.EventKindTextEnd,
+		ContentIndex: intPtr(state.ContentIndex),
+		Text:         state.String(),
+	})
+	state.Closed = true
+	return err
+}
+
+func (p *responsesStreamParser) emitThinkingEnd(ctx context.Context, state *responsesThinkingState) error {
+	err := p.writer.Emit(ctx, sigma.Event{
+		Kind:         sigma.EventKindThinkingEnd,
+		ContentIndex: intPtr(state.ContentIndex),
+		Thinking:     state.String(),
+	})
+	state.Closed = true
+	return err
+}
+
+func (p *responsesStreamParser) emitToolCallEnd(ctx context.Context, state *streamblocks.ToolCall) error {
+	call := state.ToolCall()
+	err := p.writer.Emit(ctx, sigma.Event{
+		Kind:         sigma.EventKindToolCallEnd,
+		ContentIndex: intPtr(state.ContentIndex),
+		ToolCall:     &call,
+	})
+	state.Closed = true
+	return err
+}
+
+func (p *responsesStreamParser) emitImageEnd(ctx context.Context, state *responsesImageState) error {
+	image := state.image
+	if image.Type == "" {
+		image = sigma.ContentBlock{Type: sigma.ContentBlockImage}
+	}
+	err := p.writer.Emit(ctx, sigma.Event{
+		Kind:         sigma.EventKindImageEnd,
+		ContentIndex: intPtr(state.ContentIndex),
+		Image:        &image,
+	})
+	state.Closed = true
+	return err
+}
+
 func (p *responsesStreamParser) textState(outputIndex int) *responsesTextState {
 	state := p.text[outputIndex]
 	if state == nil {
 		state = &responsesTextState{
-			parts:    make(map[int]*strings.Builder),
 			lastPart: -1,
 			Text:     streamblocks.Text{ContentIndex: p.nextContentIndex()},
 			phase:    p.messagePhases[outputIndex],

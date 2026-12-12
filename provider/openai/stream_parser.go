@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/wintermi/sigma"
 	"github.com/wintermi/sigma/internal/sse"
@@ -120,7 +122,10 @@ type streamURLCitation struct {
 	EndIndex   int    `json:"end_index"`
 }
 
+const completionsStreamMaxRetainedBuf = 64 << 10
+
 type completionStreamParser struct {
+	buf              []byte
 	writer           sigma.StreamWriter
 	model            sigma.Model
 	final            sigma.AssistantMessage
@@ -130,7 +135,8 @@ type completionStreamParser struct {
 	reasoningField   string
 	reasoningOpaque  string
 	toolCalls        map[string]*streamblocks.ToolCall
-	toolCallAliases  map[string]string
+	toolCallByIndex  map[int]string
+	toolCallByID     map[string]string
 	toolCallIndexes  map[string]int
 	providerIDKeys   map[string]struct{}
 	customToolCalls  map[*streamblocks.ToolCall]*completionCustomToolCall
@@ -158,7 +164,8 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		writer:          writer,
 		model:           model,
 		toolCalls:       make(map[string]*streamblocks.ToolCall),
-		toolCallAliases: make(map[string]string),
+		toolCallByIndex: make(map[int]string),
+		toolCallByID:    make(map[string]string),
 		toolCallIndexes: make(map[string]int),
 		providerIDKeys:  make(map[string]struct{}),
 		customToolCalls: make(map[*streamblocks.ToolCall]*completionCustomToolCall),
@@ -184,7 +191,14 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	var chunk streamChunk
 	data := providerText(event.Data)
-	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+	var raw []byte
+	if len(data) <= completionsStreamMaxRetainedBuf {
+		p.buf = append(p.buf[:0], data...)
+		raw = p.buf
+	} else {
+		raw = []byte(data)
+	}
+	if err := json.Unmarshal(raw, &chunk); err != nil {
 		return fmt.Errorf("openai completions: decode stream chunk: %w", err)
 	}
 	if chunk.Error != nil {
@@ -413,16 +427,12 @@ func (p *completionStreamParser) emitThinking(ctx context.Context, delta string)
 // provider id, so a call stays whole when providers send the index and the id
 // on different deltas.
 func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) (string, error) {
-	var aliases []string
+	key := ""
 	if delta.Index != nil {
-		aliases = append(aliases, fmt.Sprintf("index:%d", *delta.Index))
+		key = p.toolCallByIndex[*delta.Index]
 	}
 	if delta.ID != "" {
-		aliases = append(aliases, "id:"+delta.ID)
-	}
-	key := ""
-	for _, alias := range aliases {
-		if existing := p.toolCallAliases[alias]; existing != "" {
+		if existing := p.toolCallByID[delta.ID]; existing != "" {
 			if key != "" && key != existing {
 				return "", p.conflictingToolCall()
 			}
@@ -433,21 +443,21 @@ func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) (string,
 		// An index-less, id-less delta with no tool name is an argument
 		// continuation of the most recent tool call (providers that send the
 		// id only on the first delta). Anything else starts a new call.
-		if len(aliases) == 0 && delta.Function.Name == "" && delta.Custom.Name == "" && p.lastToolCallKey != "" {
+		if delta.Index == nil && delta.ID == "" && delta.Function.Name == "" && delta.Custom.Name == "" && p.lastToolCallKey != "" {
 			return p.lastToolCallKey, nil
 		}
-		key = fmt.Sprintf("call:%d", len(p.toolCalls))
+		key = "call:" + strconv.Itoa(len(p.toolCalls))
 	}
 	if delta.Index != nil {
 		if index, ok := p.toolCallIndexes[key]; ok && index != *delta.Index {
 			return "", p.conflictingToolCall()
 		}
 		p.toolCallIndexes[key] = *delta.Index
-		p.toolCallAliases[fmt.Sprintf("index:%d", *delta.Index)] = key
+		p.toolCallByIndex[*delta.Index] = key
 	}
 	if delta.ID != "" {
 		if _, hasProviderID := p.providerIDKeys[key]; !hasProviderID {
-			p.toolCallAliases["id:"+delta.ID] = key
+			p.toolCallByID[delta.ID] = key
 		}
 	}
 	return key, nil
@@ -828,8 +838,17 @@ func streamContentText(raw json.RawMessage) (string, bool, error) {
 		return "", false, nil
 	}
 
-	var text string
-	if err := json.Unmarshal(trimmed, &text); err == nil {
+	if trimmed[0] == '"' {
+		if len(trimmed) >= 2 && trimmed[len(trimmed)-1] == '"' {
+			inner := trimmed[1 : len(trimmed)-1]
+			if !needsJSONStringUnescape(inner) {
+				return string(inner), true, nil
+			}
+		}
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return "", false, err
+		}
 		return text, true, nil
 	}
 
@@ -851,6 +870,19 @@ func streamContentText(raw json.RawMessage) (string, bool, error) {
 		builder.WriteString(part.Text)
 	}
 	return builder.String(), found, nil
+}
+
+func needsJSONStringUnescape(data []byte) bool {
+	hasNonASCII := false
+	for _, b := range data {
+		if b < 0x20 || b == '"' || b == '\\' {
+			return true
+		}
+		if b >= 0x80 {
+			hasNonASCII = true
+		}
+	}
+	return hasNonASCII && !utf8.Valid(data)
 }
 
 func intPtr(value int) *int {

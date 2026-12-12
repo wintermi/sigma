@@ -753,10 +753,10 @@ type radiusEvent struct {
 }
 
 type radiusToolCall struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Arguments        any    `json:"arguments"`
-	ThoughtSignature string `json:"thoughtSignature"`
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	Arguments        json.RawMessage `json:"arguments"`
+	ThoughtSignature string          `json:"thoughtSignature"`
 }
 
 type radiusUsage struct {
@@ -810,16 +810,26 @@ func (accumulator *radiusAccumulator) streamed(index int) string {
 	return ""
 }
 
+const radiusStreamMaxRetainedBuf = 64 << 10
+
 func parseStream(ctx context.Context, body io.Reader, writer sigma.StreamWriter, model sigma.Model) (sigma.AssistantMessage, error) {
 	final := sigma.AssistantMessage{Model: model.ID, Provider: model.Provider}
 	accumulator := newAccumulator()
 	terminated := false
+	var buf []byte
 	err := sse.Parse(ctx, body, func(frame sse.Event) error {
 		if frame.Done || strings.TrimSpace(frame.Data) == "" {
 			return nil
 		}
+		var raw []byte
+		if len(frame.Data) <= radiusStreamMaxRetainedBuf {
+			buf = append(buf[:0], frame.Data...)
+			raw = buf
+		} else {
+			raw = []byte(frame.Data)
+		}
 		var event radiusEvent
-		if err := jsonutil.DecodeString(frame.Data, &event); err != nil {
+		if err := json.Unmarshal(raw, &event); err != nil {
 			return fmt.Errorf("radius messages: decode stream event: %w", err)
 		}
 		if err := accumulator.apply(ctx, writer, event); err != nil {
@@ -864,7 +874,9 @@ func (accumulator *radiusAccumulator) apply(ctx context.Context, writer sigma.St
 		delete(accumulator.deltas, index)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindTextStart, ContentIndex: &index})
 	case "text_delta":
-		accumulator.blocks[index] = accumulator.text(index)
+		if block, ok := accumulator.blocks[index]; !ok || block.Type == "" {
+			accumulator.blocks[index] = accumulator.text(index)
+		}
 		accumulator.appendDelta(index, event.Delta)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindTextDelta, ContentIndex: &index, DeltaText: event.Delta})
 	case "text_end":
@@ -879,7 +891,9 @@ func (accumulator *radiusAccumulator) apply(ctx context.Context, writer sigma.St
 		delete(accumulator.deltas, index)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindThinkingStart, ContentIndex: &index})
 	case "thinking_delta":
-		accumulator.blocks[index] = accumulator.thinking(index)
+		if block, ok := accumulator.blocks[index]; !ok || block.Type == "" {
+			accumulator.blocks[index] = accumulator.thinking(index)
+		}
 		accumulator.appendDelta(index, event.Delta)
 		return writer.Emit(ctx, sigma.Event{Kind: sigma.EventKindThinkingDelta, ContentIndex: &index, DeltaText: event.Delta})
 	case "thinking_end":
@@ -902,7 +916,11 @@ func (accumulator *radiusAccumulator) apply(ctx context.Context, writer sigma.St
 		if event.ToolCall != nil {
 			block.ToolCallID = event.ToolCall.ID
 			block.ToolName = event.ToolCall.Name
-			block.ToolArguments = event.ToolCall.Arguments
+			args, err := decodeRadiusRawArguments(event.ToolCall.Arguments)
+			if err != nil {
+				return fmt.Errorf("radius messages: decode stream event: %w", err)
+			}
+			block.ToolArguments = args
 			block.ProviderSignature = event.ToolCall.ThoughtSignature
 		} else {
 			block.ToolArguments = decodeToolArguments(accumulator.streamed(index))
@@ -980,6 +998,18 @@ func (accumulator *radiusAccumulator) final(model sigma.Model, event radiusEvent
 		final.ProviderMetadata["model"] = event.ResponseModel
 	}
 	return final
+}
+
+func decodeRadiusRawArguments(raw json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var decoded any
+	if err := jsonutil.Decode(trimmed, &decoded); err != nil {
+		return nil, err
+	}
+	return decoded, nil
 }
 
 func decodeToolArguments(arguments string) any {

@@ -8,6 +8,7 @@ package openai
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -18,7 +19,24 @@ func parseReasoningDetails(raw json.RawMessage) ([]any, error) {
 	if err := json.Unmarshal(raw, &details); err != nil {
 		return nil, fmt.Errorf("openai completions: decode reasoning_details: %w", err)
 	}
-	return filterReasoningDetails(details), nil
+	// json.Unmarshal already produced freshly owned JSON-shaped maps with
+	// float64 numbers, so validate and normalize them in place.
+	valid := make([]any, 0, len(details))
+	for _, detail := range details {
+		candidate, ok := detail.(map[string]any)
+		if !ok || candidate == nil {
+			continue
+		}
+		completeSignatureOnlyText(candidate)
+		if !validReasoningDetail(candidate) {
+			continue
+		}
+		valid = append(valid, candidate)
+	}
+	if len(valid) == 0 {
+		return nil, nil
+	}
+	return valid, nil
 }
 
 func validatedReasoningDetails(value any) []any {
@@ -39,13 +57,15 @@ func validatedReasoningDetails(value any) []any {
 func filterReasoningDetails(details []any) []any {
 	valid := make([]any, 0, len(details))
 	for _, detail := range details {
-		raw, err := json.Marshal(detail)
-		if err != nil {
-			continue
-		}
-		var candidate map[string]any
-		if err := json.Unmarshal(raw, &candidate); err != nil {
-			continue
+		candidate, ok := cloneReasoningDetailMap(detail)
+		if !ok {
+			raw, err := json.Marshal(detail)
+			if err != nil {
+				continue
+			}
+			if err := json.Unmarshal(raw, &candidate); err != nil || candidate == nil {
+				continue
+			}
 		}
 		completeSignatureOnlyText(candidate)
 		if !validReasoningDetail(candidate) {
@@ -57,6 +77,65 @@ func filterReasoningDetails(details []any) []any {
 		return nil
 	}
 	return valid
+}
+
+// cloneReasoningDetailMap deep-clones standard JSON-decoded maps without
+// round-tripping through encoding/json. It returns false for any non-JSON Go
+// type so callers fall back to json.Marshal/Unmarshal for exact normalization.
+func cloneReasoningDetailMap(detail any) (map[string]any, bool) {
+	m, ok := detail.(map[string]any)
+	if !ok || m == nil {
+		return nil, false
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		cloned, ok := cloneReasoningJSONValue(v)
+		if !ok {
+			return nil, false
+		}
+		out[k] = cloned
+	}
+	return out, true
+}
+
+func cloneReasoningJSONValue(value any) (any, bool) {
+	switch typed := value.(type) {
+	case nil, bool, string:
+		return typed, true
+	case float64:
+		if math.IsNaN(typed) || math.IsInf(typed, 0) {
+			return nil, false
+		}
+		return typed, true
+	case map[string]any:
+		if typed == nil {
+			return nil, true
+		}
+		out := make(map[string]any, len(typed))
+		for k, v := range typed {
+			cloned, ok := cloneReasoningJSONValue(v)
+			if !ok {
+				return nil, false
+			}
+			out[k] = cloned
+		}
+		return out, true
+	case []any:
+		if typed == nil {
+			return nil, true
+		}
+		out := make([]any, len(typed))
+		for i, item := range typed {
+			cloned, ok := cloneReasoningJSONValue(item)
+			if !ok {
+				return nil, false
+			}
+			out[i] = cloned
+		}
+		return out, true
+	default:
+		return nil, false
+	}
 }
 
 // reasoningDetails merges streamed reasoning details. While deltas extend the

@@ -58,7 +58,7 @@ func TestResponsesMultipartPartLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 2 {
-			parser.captureTerminalResponse(snapshot)
+			parser.captureTerminalResponse(&snapshot)
 			assertMultipartText(t, parser.finalize(context.Background()), "first middle last")
 		}
 	}

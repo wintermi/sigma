@@ -6,6 +6,7 @@
 package google
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -22,7 +23,7 @@ import (
 
 type generateContentResponse struct {
 	Candidates     []googleCandidate    `json:"candidates"`
-	PromptFeedback map[string]any       `json:"promptFeedback"`
+	PromptFeedback json.RawMessage      `json:"promptFeedback"`
 	UsageMetadata  *googleUsageMetadata `json:"usageMetadata"`
 	ModelVersion   string               `json:"modelVersion"`
 	ResponseID     string               `json:"responseId"`
@@ -32,8 +33,7 @@ type generateContentResponse struct {
 type googleCandidate struct {
 	Content           googleStreamContent `json:"content"`
 	FinishReason      string              `json:"finishReason"`
-	SafetyRatings     []any               `json:"safetyRatings"`
-	GroundingMetadata map[string]any      `json:"groundingMetadata"`
+	GroundingMetadata json.RawMessage     `json:"groundingMetadata"`
 	Index             int                 `json:"index"`
 }
 
@@ -50,9 +50,9 @@ type googlePart struct {
 }
 
 type googleFunctionCall struct {
-	Name string `json:"name"`
-	Args any    `json:"args"`
-	ID   string `json:"id"`
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args"`
+	ID   string          `json:"id"`
 }
 
 type googleUsageMetadata struct {
@@ -70,7 +70,10 @@ type googleAPIError struct {
 	Status  string `json:"status"`
 }
 
+const googleStreamMaxRetainedBuf = 64 << 10
+
 type streamParser struct {
+	buf            []byte
 	writer         sigma.StreamWriter
 	model          sigma.Model
 	final          sigma.AssistantMessage
@@ -139,16 +142,27 @@ func parseGenerativeStream(ctx context.Context, r io.Reader, writer sigma.Stream
 }
 
 func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
+	var raw []byte
+	if len(event.Data) <= googleStreamMaxRetainedBuf {
+		p.buf = append(p.buf[:0], event.Data...)
+		raw = p.buf
+	} else {
+		raw = []byte(event.Data)
+	}
 	var response generateContentResponse
-	if err := jsonutil.DecodeString(event.Data, &response); err != nil {
+	if err := json.Unmarshal(raw, &response); err != nil {
 		return fmt.Errorf("google generative ai: decode stream event: %w", err)
 	}
 	if response.Error != nil {
 		return streamError(p.model, response.Error)
 	}
-	p.captureResponse(response)
+	promptFeedback, err := decodeGoogleJSONObject(response.PromptFeedback)
+	if err != nil {
+		return fmt.Errorf("google generative ai: decode stream event: %w", err)
+	}
+	p.captureResponse(response, promptFeedback)
 	if len(response.Candidates) == 0 {
-		reason, _ := response.PromptFeedback["blockReason"].(string)
+		reason, _ := promptFeedback["blockReason"].(string)
 		reason = strings.TrimSpace(reason)
 		if reason != "" && reason != "BLOCK_REASON_UNSPECIFIED" {
 			p.finished = true
@@ -163,7 +177,9 @@ func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 		if candidate.Index != 0 {
 			continue
 		}
-		p.captureCandidate(candidate)
+		if err := p.captureCandidate(candidate); err != nil {
+			return fmt.Errorf("google generative ai: decode stream event: %w", err)
+		}
 		if candidate.FinishReason != "" {
 			p.finished = true
 			p.rawStopReason = candidate.FinishReason
@@ -178,15 +194,27 @@ func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	return nil
 }
 
-func (p *streamParser) captureResponse(response generateContentResponse) {
+func decodeGoogleJSONObject(raw json.RawMessage) (map[string]any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var out map[string]any
+	if err := jsonutil.Decode(trimmed, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (p *streamParser) captureResponse(response generateContentResponse, promptFeedback map[string]any) {
 	if response.ResponseID != "" {
 		p.responseID = response.ResponseID
 	}
 	if response.ModelVersion != "" {
 		p.modelVersion = response.ModelVersion
 	}
-	if len(response.PromptFeedback) > 0 {
-		p.promptFeedback = response.PromptFeedback
+	if len(promptFeedback) > 0 {
+		p.promptFeedback = promptFeedback
 	}
 	if response.UsageMetadata != nil {
 		// Usage is cumulative, so only the last report is accounted, in finalize.
@@ -194,12 +222,17 @@ func (p *streamParser) captureResponse(response generateContentResponse) {
 	}
 }
 
-func (p *streamParser) captureCandidate(candidate googleCandidate) {
-	if len(candidate.GroundingMetadata) == 0 {
-		return
+func (p *streamParser) captureCandidate(candidate googleCandidate) error {
+	grounding, err := decodeGoogleJSONObject(candidate.GroundingMetadata)
+	if err != nil {
+		return err
 	}
-	p.grounding = append(p.grounding, candidate.GroundingMetadata)
-	p.sources = append(p.sources, groundingSources(candidate.GroundingMetadata)...)
+	if len(grounding) == 0 {
+		return nil
+	}
+	p.grounding = append(p.grounding, grounding)
+	p.sources = append(p.sources, groundingSources(grounding)...)
+	return nil
 }
 
 func (p *streamParser) handlePart(ctx context.Context, part googlePart) error {
@@ -296,14 +329,16 @@ func (p *streamParser) emitToolCall(ctx context.Context, part googlePart) error 
 	state.tool.SetID(p.googleToolCallID(part.FunctionCall.ID))
 	state.tool.SetName(part.FunctionCall.Name)
 	state.tool.ProviderSignature = state.signature
-	arguments, err := json.Marshal(part.FunctionCall.Args)
-	if err != nil {
-		return fmt.Errorf("google generative ai: encode function call args: %w", err)
+	trimmed := bytes.TrimSpace(part.FunctionCall.Args)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		state.tool.SetArguments("{}")
+	} else {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, trimmed); err != nil {
+			return fmt.Errorf("google generative ai: encode function call args: %w", err)
+		}
+		state.tool.SetArguments(compact.String())
 	}
-	if part.FunctionCall.Args == nil {
-		arguments = []byte("{}")
-	}
-	state.tool.SetArguments(string(arguments))
 	partial := state.partial(state.tool.ArgumentsText())
 	if err := p.writer.Emit(ctx, sigma.Event{
 		Kind:            sigma.EventKindToolCallStart,

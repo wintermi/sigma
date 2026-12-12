@@ -6,6 +6,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -25,7 +26,7 @@ type streamEvent struct {
 	Content           streamContent   `json:"content_block"`
 	Delta             streamDelta     `json:"delta"`
 	Usage             *streamUsage    `json:"usage"`
-	ContextManagement map[string]any  `json:"context_management"`
+	ContextManagement json.RawMessage `json:"context_management"`
 	Error             *streamAPIError `json:"error"`
 }
 
@@ -53,15 +54,15 @@ type streamContent struct {
 }
 
 type streamDelta struct {
-	Type        string         `json:"type"`
-	Text        string         `json:"text"`
-	Thinking    string         `json:"thinking"`
-	Signature   string         `json:"signature"`
-	PartialJSON string         `json:"partial_json"`
-	StopReason  string         `json:"stop_reason"`
-	StopDetails map[string]any `json:"stop_details"`
-	Citation    map[string]any `json:"citation"`
-	Container   map[string]any `json:"container"`
+	Type        string          `json:"type"`
+	Text        string          `json:"text"`
+	Thinking    string          `json:"thinking"`
+	Signature   string          `json:"signature"`
+	PartialJSON string          `json:"partial_json"`
+	StopReason  string          `json:"stop_reason"`
+	StopDetails json.RawMessage `json:"stop_details"`
+	Citation    json.RawMessage `json:"citation"`
+	Container   json.RawMessage `json:"container"`
 }
 
 type streamUsage struct {
@@ -101,7 +102,10 @@ type streamAPIError struct {
 	Message string `json:"message"`
 }
 
+const anthropicStreamMaxRetainedBuf = 64 << 10
+
 type streamParser struct {
+	buf            []byte
 	writer         sigma.StreamWriter
 	model          sigma.Model
 	compat         messagesCompat
@@ -179,7 +183,14 @@ func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 		return nil
 	}
 	var parsed streamEvent
-	if err := decodeStreamEvent(event.Data, &parsed); err != nil {
+	var err error
+	if len(event.Data) <= anthropicStreamMaxRetainedBuf {
+		p.buf = append(p.buf[:0], event.Data...)
+		err = decodeStreamEventBytes(p.buf, &parsed)
+	} else {
+		err = decodeStreamEvent(event.Data, &parsed)
+	}
+	if err != nil {
 		return fmt.Errorf("anthropic messages: decode stream event: %w", err)
 	}
 	if parsed.Type == "" {
@@ -205,23 +216,7 @@ func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	case "content_block_stop":
 		return p.handleContentBlockStop(ctx, parsed.Index)
 	case "message_delta":
-		if parsed.Delta.StopReason != "" {
-			p.rawStopReason = parsed.Delta.StopReason
-			p.stopReason = anthropicStopReason(parsed.Delta.StopReason)
-			if len(parsed.Delta.StopDetails) > 0 {
-				p.setMetadata("stop_details", parsed.Delta.StopDetails)
-			}
-		}
-		if len(parsed.Delta.Container) > 0 {
-			p.setMetadata("container", parsed.Delta.Container)
-		}
-		if len(parsed.ContextManagement) > 0 {
-			p.setMetadata("context_management", parsed.ContextManagement)
-		}
-		if parsed.Usage != nil {
-			p.mergeUsage(parsed.Usage)
-		}
-		return nil
+		return p.handleMessageDelta(&parsed)
 	case "message_stop":
 		p.messageStopped = true
 		return sse.ErrStop
@@ -235,6 +230,32 @@ func (p *streamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	default:
 		return nil
 	}
+}
+
+func (p *streamParser) handleMessageDelta(parsed *streamEvent) error {
+	if parsed.Delta.StopReason != "" {
+		p.rawStopReason = parsed.Delta.StopReason
+		p.stopReason = anthropicStopReason(parsed.Delta.StopReason)
+		if stopDetails, err := decodeStreamObject(parsed.Delta.StopDetails); err != nil {
+			return fmt.Errorf("anthropic messages: decode stream event: %w", err)
+		} else if len(stopDetails) > 0 {
+			p.setMetadata("stop_details", stopDetails)
+		}
+	}
+	if container, err := decodeStreamObject(parsed.Delta.Container); err != nil {
+		return fmt.Errorf("anthropic messages: decode stream event: %w", err)
+	} else if len(container) > 0 {
+		p.setMetadata("container", container)
+	}
+	if contextManagement, err := decodeStreamObject(parsed.ContextManagement); err != nil {
+		return fmt.Errorf("anthropic messages: decode stream event: %w", err)
+	} else if len(contextManagement) > 0 {
+		p.setMetadata("context_management", contextManagement)
+	}
+	if parsed.Usage != nil {
+		p.mergeUsage(parsed.Usage)
+	}
+	return nil
 }
 
 func (p *streamParser) captureMessage(message streamMessage) error {
@@ -400,9 +421,13 @@ func (p *streamParser) handleDelta(ctx context.Context, index int, delta streamD
 	case "input_json_delta":
 		return p.emitToolCall(ctx, index, delta.PartialJSON)
 	case "citations_delta":
-		if len(delta.Citation) > 0 {
+		citation, err := decodeStreamObject(delta.Citation)
+		if err != nil {
+			return fmt.Errorf("anthropic messages: decode stream event: %w", err)
+		}
+		if len(citation) > 0 {
 			state := p.textState(index, "")
-			state.ProviderMetadata = addCitations(state.ProviderMetadata, []map[string]any{delta.Citation})
+			state.ProviderMetadata = addCitations(state.ProviderMetadata, []map[string]any{citation})
 		}
 		return nil
 	default:
@@ -629,14 +654,32 @@ func isAnthropicStreamEvent(name string) bool {
 }
 
 func decodeStreamEvent(data string, event *streamEvent) error {
-	if err := jsonutil.DecodeString(data, event); err == nil {
+	return decodeStreamEventBytes([]byte(data), event)
+}
+
+func decodeStreamEventBytes(raw []byte, event *streamEvent) error {
+	err := json.Unmarshal(raw, event)
+	if err == nil {
 		return nil
 	}
+	data := string(raw)
 	repaired := jsonutil.RepairJSON(data)
 	if repaired == data {
-		return jsonutil.DecodeString(data, event)
+		return err
 	}
-	return jsonutil.DecodeString(repaired, event)
+	return json.Unmarshal([]byte(repaired), event)
+}
+
+func decodeStreamObject(raw json.RawMessage) (map[string]any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var out map[string]any
+	if err := jsonutil.Decode(trimmed, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func anthropicToolCall(state *streamblocks.ToolCall) sigma.ToolCall {

@@ -6,6 +6,7 @@
 package mistral
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -58,17 +59,25 @@ type conversationContentChunk struct {
 }
 
 func (c *conversationContent) UnmarshalJSON(data []byte) error {
-	if string(data) == "null" {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil
 	}
 	c.Set = true
-	var text string
-	if err := json.Unmarshal(data, &text); err == nil {
+	switch trimmed[0] {
+	case '"':
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return err
+		}
 		c.Text = &text
 		return nil
-	}
-	var rawChunks []json.RawMessage
-	if err := json.Unmarshal(data, &rawChunks); err == nil {
+	case '[':
+		var rawChunks []json.RawMessage
+		if err := json.Unmarshal(trimmed, &rawChunks); err != nil {
+			return err
+		}
+		c.Chunks = make([]conversationContentChunk, 0, len(rawChunks))
 		for _, raw := range rawChunks {
 			chunk, err := parseConversationContentChunk(raw)
 			if err != nil {
@@ -77,18 +86,23 @@ func (c *conversationContent) UnmarshalJSON(data []byte) error {
 			c.Chunks = append(c.Chunks, chunk)
 		}
 		return nil
+	default:
+		chunk, err := parseConversationContentChunk(trimmed)
+		if err != nil {
+			return err
+		}
+		c.Chunks = append(c.Chunks, chunk)
+		return nil
 	}
-	chunk, err := parseConversationContentChunk(data)
-	if err != nil {
-		return err
-	}
-	c.Chunks = append(c.Chunks, chunk)
-	return nil
 }
 
 func parseConversationContentChunk(data []byte) (conversationContentChunk, error) {
-	var text string
-	if err := json.Unmarshal(data, &text); err == nil {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '"' {
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return conversationContentChunk{}, err
+		}
 		return conversationContentChunk{Type: payloadValueText, Text: text}, nil
 	}
 	var raw struct {
@@ -100,7 +114,7 @@ func parseConversationContentChunk(data []byte) (conversationContentChunk, error
 		URL      string          `json:"url"`
 		Source   any             `json:"source"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
 		return conversationContentChunk{}, err
 	}
 	chunk := conversationContentChunk{
@@ -121,19 +135,27 @@ func parseConversationContentChunk(data []byte) (conversationContentChunk, error
 }
 
 func thinkingText(data json.RawMessage) string {
-	var text string
-	if err := json.Unmarshal(data, &text); err == nil {
-		return text
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return ""
 	}
-	var parts []struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(data, &parts); err == nil {
-		var out strings.Builder
-		for _, part := range parts {
-			out.WriteString(part.Text)
+	switch trimmed[0] {
+	case '"':
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err == nil {
+			return text
 		}
-		return out.String()
+	case '[':
+		var parts []struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(trimmed, &parts); err == nil {
+			var out strings.Builder
+			for _, part := range parts {
+				out.WriteString(part.Text)
+			}
+			return out.String()
+		}
 	}
 	return ""
 }
@@ -163,14 +185,35 @@ type conversationAPIError struct {
 	Code    any    `json:"code"`
 }
 
+const mistralStreamMaxRetainedBuf = 64 << 10
+
+type contentKey struct {
+	outputIndex  int
+	contentIndex int
+	kind         sigma.ContentBlockType
+}
+
+const (
+	toolKeyOutput uint8 = iota
+	toolKeyTool
+	toolKeyEntry
+)
+
+type toolKey struct {
+	kind        uint8
+	outputIndex int
+	id          string
+}
+
 type conversationStreamParser struct {
+	buf            []byte
 	writer         sigma.StreamWriter
 	model          sigma.Model
 	final          sigma.AssistantMessage
 	started        bool
-	textBlocks     map[string]*streamblocks.Text
-	thinkingBlocks map[string]*streamblocks.Thinking
-	toolCalls      map[string]*streamblocks.ToolCall
+	textBlocks     map[contentKey]*streamblocks.Text
+	thinkingBlocks map[contentKey]*streamblocks.Thinking
+	toolCalls      map[toolKey]*streamblocks.ToolCall
 	nextBlock      int
 	usage          *sigma.Usage
 	stopReason     sigma.StopReason
@@ -181,7 +224,7 @@ type conversationStreamParser struct {
 	responseID     string
 	sources        []map[string]any
 	toolExecutions []map[string]any
-	pendingSources map[string][]map[string]any
+	pendingSources map[contentKey][]map[string]any
 	responseDone   bool
 }
 
@@ -189,10 +232,10 @@ func parseConversationStream(ctx context.Context, r io.Reader, writer sigma.Stre
 	parser := conversationStreamParser{
 		writer:         writer,
 		model:          model,
-		textBlocks:     make(map[string]*streamblocks.Text),
-		thinkingBlocks: make(map[string]*streamblocks.Thinking),
-		toolCalls:      make(map[string]*streamblocks.ToolCall),
-		pendingSources: make(map[string][]map[string]any),
+		textBlocks:     make(map[contentKey]*streamblocks.Text),
+		thinkingBlocks: make(map[contentKey]*streamblocks.Thinking),
+		toolCalls:      make(map[toolKey]*streamblocks.ToolCall),
+		pendingSources: make(map[contentKey][]map[string]any),
 		final: sigma.AssistantMessage{
 			Model:    model.ID,
 			Provider: model.Provider,
@@ -215,7 +258,13 @@ func parseConversationStream(ctx context.Context, r io.Reader, writer sigma.Stre
 
 func (p *conversationStreamParser) handleEvent(ctx context.Context, event sse.Event) error {
 	var parsed conversationEvent
-	data := []byte(event.Data)
+	var data []byte
+	if len(event.Data) <= mistralStreamMaxRetainedBuf {
+		p.buf = append(p.buf[:0], event.Data...)
+		data = p.buf
+	} else {
+		data = []byte(event.Data)
+	}
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return fmt.Errorf("mistral conversations: decode stream event: %w", err)
 	}
@@ -341,7 +390,7 @@ func (p *conversationStreamParser) emitContent(ctx context.Context, event conver
 	return nil
 }
 
-func (p *conversationStreamParser) emitText(ctx context.Context, key string, delta string) error {
+func (p *conversationStreamParser) emitText(ctx context.Context, key contentKey, delta string) error {
 	if err := p.emitStart(ctx); err != nil {
 		return err
 	}
@@ -375,7 +424,7 @@ func (p *conversationStreamParser) emitText(ctx context.Context, key string, del
 	})
 }
 
-func (p *conversationStreamParser) addSource(key string, source map[string]any) {
+func (p *conversationStreamParser) addSource(key contentKey, source map[string]any) {
 	if len(source) == 0 {
 		return
 	}
@@ -414,7 +463,7 @@ func appendCitation(metadata map[string]any, citation map[string]any) map[string
 	return metadata
 }
 
-func (p *conversationStreamParser) emitThinking(ctx context.Context, key string, delta string) error {
+func (p *conversationStreamParser) emitThinking(ctx context.Context, key contentKey, delta string) error {
 	if err := p.emitStart(ctx); err != nil {
 		return err
 	}
@@ -721,7 +770,7 @@ func cachedTokens(details *conversationTokenDetails) int {
 	return details.CachedTokensCamel
 }
 
-func outputContentKey(event conversationEvent, kind sigma.ContentBlockType) string {
+func outputContentKey(event conversationEvent, kind sigma.ContentBlockType) contentKey {
 	outputIndex := 0
 	if event.OutputIndex != nil {
 		outputIndex = *event.OutputIndex
@@ -730,17 +779,17 @@ func outputContentKey(event conversationEvent, kind sigma.ContentBlockType) stri
 	if event.ContentIndex != nil {
 		contentIndex = *event.ContentIndex
 	}
-	return fmt.Sprintf("%d:%d:%s", outputIndex, contentIndex, kind)
+	return contentKey{outputIndex: outputIndex, contentIndex: contentIndex, kind: kind}
 }
 
-func toolCallKey(event conversationEvent) string {
+func toolCallKey(event conversationEvent) toolKey {
 	if event.OutputIndex != nil {
-		return fmt.Sprintf("output:%d", *event.OutputIndex)
+		return toolKey{kind: toolKeyOutput, outputIndex: *event.OutputIndex}
 	}
 	if event.ToolCallID != "" {
-		return "tool:" + event.ToolCallID
+		return toolKey{kind: toolKeyTool, id: event.ToolCallID}
 	}
-	return "entry:" + event.ID
+	return toolKey{kind: toolKeyEntry, id: event.ID}
 }
 
 func mistralStopReason(reason string) sigma.StopReason {
