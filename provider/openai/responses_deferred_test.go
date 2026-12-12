@@ -588,3 +588,45 @@ func TestDeferredReplayKeepsStorageAcrossHandleRoundTrip(t *testing.T) {
 		t.Fatalf("legacy handle lost ID replay: %#v", fetched.Message)
 	}
 }
+
+func TestDeferredReplayKeepsStorageDowngradeAcrossPolls(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		metadata map[string]any
+	}{
+		{"legacy handle", nil},
+		{"stored handle", map[string]any{"responses_stored": true, "request_service_tier": "priority"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var polls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if polls.Add(1) == 1 {
+					_, _ = io.WriteString(w, `{"id":"resp_1","status":"in_progress","store":false}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":"resp_1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[]}]}`)
+			}))
+			t.Cleanup(server.Close)
+			model := responsesTestModel(sigma.ProviderOpenAI)
+			client := responsesTestClient(t, model.Provider, model, server.URL)
+			handle := sigma.DeferredResponseHandle{Provider: model.Provider, API: model.API, Model: model.ID, ID: "resp_1", ProviderMetadata: tc.metadata}
+			pending, err := client.FetchDeferred(t.Context(), handle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.metadata != nil && (tc.metadata["responses_stored"] != true || pending.Handle.ProviderMetadata["request_service_tier"] != "priority") {
+				t.Fatalf("mutated input or lost handle metadata: %v, %v", handle, pending.Handle)
+			}
+			done, err := client.FetchDeferred(t.Context(), pending.Handle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done.Message == nil || len(done.Message.Content) != 1 || done.Message.Content[0].ProviderMetadata["responses_stored"] != false {
+				t.Fatalf("lost storage downgrade: %v, %v", pending.Handle, done.Message)
+			}
+		})
+	}
+}

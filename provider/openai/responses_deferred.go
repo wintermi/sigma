@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -247,10 +248,15 @@ func (p *ResponsesProvider) decodeDeferredResponse(
 		handle.Model = model.ID
 		handle.API = model.API
 		handle.ID = response.ID
-		if response.Store != nil && !*response.Store {
-			handle.ProviderMetadata[providertext.ResponsesStoredKey] = false
-		}
 		deferred.Handle = handle
+	}
+	if response.Store != nil && !*response.Store {
+		// A later poll may omit store. Keep the downgrade on the returned
+		// handle without modifying metadata owned by the caller.
+		metadata := make(map[string]any, len(handle.ProviderMetadata)+1)
+		maps.Copy(metadata, handle.ProviderMetadata)
+		metadata[providertext.ResponsesStoredKey] = false
+		deferred.Handle.ProviderMetadata = metadata
 	}
 
 	status, ok := normalizeDeferredResponseStatus(response.Status)
