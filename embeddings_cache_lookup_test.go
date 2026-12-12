@@ -80,3 +80,49 @@ func TestEmbedBatchLooksUpEachInputInTheCacheOnce(t *testing.T) {
 		t.Fatalf("trace has %d cache lookups, want 4", lookups)
 	}
 }
+
+func TestEmbedBatchRetainsCacheHitsThroughRecovery(t *testing.T) {
+	t.Parallel()
+	response := func(values ...float32) sigmatest.EmbeddingScript {
+		var vectors []sigma.Embedding
+		for i, v := range values {
+			vectors = append(vectors, sigma.Embedding{Index: i, Vector: []float32{v}})
+		}
+		return sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: vectors}}
+	}
+	for _, tc := range []struct {
+		inputs  []string
+		scripts []sigmatest.EmbeddingScript
+	}{
+		{[]string{"ab", "cached", "cd", "cached"}, []sigmatest.EmbeddingScript{{Err: &sigma.ProviderError{StatusCode: 503}}, response(1), response(1)}},
+		{[]string{"abcd", "cached", "cached"}, []sigmatest.EmbeddingScript{{Err: sigma.ErrContextOverflow}, response(1, 1)}},
+	} {
+		provider := sigmatest.NewFauxEmbeddingProvider(append([]sigmatest.EmbeddingScript{response(7)}, tc.scripts...)...)
+		registry, err := sigmatest.EmbeddingRegistry(provider)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+		cache := &countingEmbeddingCache{gets: make(map[sigma.EmbeddingCacheKey]int), values: make(map[sigma.EmbeddingCacheKey]sigma.Embedding)}
+		cfg := sigma.EmbeddingBatchConfig{MaxRetries: 1, SplitOversized: true, MaxParallelBatches: 2, ReuseDuplicateInputs: true, CacheNamespace: "test", Cache: cache}
+		if _, err := client.EmbedBatch(t.Context(), sigmatest.EmbeddingModel(), sigma.EmbeddingDocuments([]string{"cached"}), cfg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := client.EmbedBatch(t.Context(), sigmatest.EmbeddingModel(), sigma.EmbeddingDocuments(tc.inputs), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Embeddings.Vectors) != len(tc.inputs) {
+			t.Fatalf("missing vectors for %v: %v", tc.inputs, got.Embeddings.Vectors)
+		}
+		for i, v := range got.Embeddings.Vectors {
+			want := float32(1)
+			if tc.inputs[i] == "cached" {
+				want = 7
+			}
+			if v.Index != i || v.Vector[0] != want {
+				t.Fatalf("input %d: got %v, want %v", i, v, want)
+			}
+		}
+	}
+}

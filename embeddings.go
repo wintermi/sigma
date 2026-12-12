@@ -456,6 +456,15 @@ func (c *Client) EmbedBatch(ctx context.Context, model EmbeddingModel, req Embed
 		}
 	}
 	vectors = orderEmbeddingsByIndex(vectors)
+	if err == nil {
+		for i := range req.Inputs {
+			if i >= len(vectors) || vectors[i].Index != i {
+				err = &Error{Code: ErrorProviderResponse, Message: fmt.Sprintf("embedding batch missing or duplicate index %d", i)}
+				vectors = nil
+				break
+			}
+		}
+	}
 	result := EmbeddingBatchResult{
 		Embeddings: Embeddings{
 			Model:    model.ID,
@@ -630,12 +639,14 @@ func (b *embeddingBatcher) embedJobs(jobs []embeddingBatchJob, attempt int) ([]E
 		if !classification.RetryHint.Retryable && !classification.SplitRecoverable {
 			return nil, err
 		}
-		return b.embedSplitBatches(jobs, attempt+1)
+		embeddings.Vectors, err = b.embedSplitBatches(jobs, attempt+1)
+	} else if b.config.SplitOversized && classification.SplitRecoverable {
+		embeddings.Vectors, err = b.embedOversizedSingleton(jobs[0], attempt+1, "provider_error")
 	}
-	if !b.config.SplitOversized || !classification.SplitRecoverable {
+	if err != nil {
 		return nil, err
 	}
-	return b.embedOversizedSingleton(jobs[0], attempt+1, "provider_error")
+	return appendEmbeddingSlices(cached, embeddings.Vectors), nil
 }
 
 func (b *embeddingBatcher) callProvider(jobs []embeddingBatchJob, attempt int) (Embeddings, error) {
