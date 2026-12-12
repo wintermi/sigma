@@ -60,51 +60,61 @@ func ClassifyError(err error) ErrorClassification {
 		return ErrorClassification{Class: ErrorClassUnknown}
 	}
 
-	classification := ErrorClassification{
-		Class:     ErrorClassUnknown,
-		Message:   redact.String(err.Error()),
-		RetryHint: RetryHint{Retryable: RetryableNetworkError(err)},
-		Err:       err,
-	}
-	if classification.RetryHint.Retryable {
-		classification.Class = ErrorClassTransient
-	}
-
 	var providerErr *ProviderError
 	if errors.As(err, &providerErr) {
-		classification.Provider = providerErr.Provider
-		classification.API = providerErr.API
-		classification.Model = providerErr.Model
-		classification.StatusCode = providerErr.StatusCode
-		classification.ProviderCode = providerErr.ProviderCode
-		classification.RequestID = redact.String(providerErr.RequestID)
-		classification.RetryHint.After = providerErr.RetryAfter
-		if providerErr.ProviderMessage != "" {
-			classification.Message = providerErr.ProviderMessage
+		message := providerErr.ProviderMessage
+		if message == "" {
+			message = redact.String(err.Error())
 		}
-		classification.Class = classifyProviderError(err, providerErr)
-		classification.RetryHint.Retryable = classRetryable(classification.Class)
-		classification.SplitRecoverable = classSplitRecoverable(classification.Class)
-		return classification
+		class := classifyProviderError(err, providerErr)
+		return ErrorClassification{
+			Class:            class,
+			Provider:         providerErr.Provider,
+			API:              providerErr.API,
+			Model:            providerErr.Model,
+			StatusCode:       providerErr.StatusCode,
+			ProviderCode:     providerErr.ProviderCode,
+			Message:          message,
+			RequestID:        redact.String(providerErr.RequestID),
+			RetryHint:        RetryHint{Retryable: classRetryable(class), After: providerErr.RetryAfter},
+			SplitRecoverable: classSplitRecoverable(class),
+			Err:              err,
+		}
 	}
 
 	var sigmaErr *Error
 	if errors.As(err, &sigmaErr) {
-		classification.Provider = sigmaErr.Provider
-		classification.Model = sigmaErr.Model
+		message := ""
 		if sigmaErr.Message != "" {
-			classification.Message = redact.String(sigmaErr.Message)
+			message = redact.String(sigmaErr.Message)
+		} else {
+			message = redact.String(err.Error())
 		}
-		classification.Class = classifySigmaError(err, sigmaErr)
-		classification.RetryHint.Retryable = classRetryable(classification.Class)
-		classification.SplitRecoverable = classSplitRecoverable(classification.Class)
-		return classification
+		class := classifySigmaError(err, sigmaErr)
+		return ErrorClassification{
+			Class:            class,
+			Provider:         sigmaErr.Provider,
+			Model:            sigmaErr.Model,
+			Message:          message,
+			RetryHint:        RetryHint{Retryable: classRetryable(class)},
+			SplitRecoverable: classSplitRecoverable(class),
+			Err:              err,
+		}
 	}
 
+	classification := ErrorClassification{
+		Class:   ErrorClassUnknown,
+		Message: redact.String(err.Error()),
+		Err:     err,
+	}
 	if errors.Is(err, ErrContextOverflow) {
 		classification.Class = ErrorClassContextOverflow
-		classification.RetryHint.Retryable = false
 		classification.SplitRecoverable = true
+		return classification
+	}
+	if RetryableNetworkError(err) {
+		classification.Class = ErrorClassTransient
+		classification.RetryHint.Retryable = true
 	}
 	return classification
 }
@@ -166,7 +176,14 @@ func classifyProviderError(err error, providerErr *ProviderError) ErrorClass {
 	}
 
 	code := normalizedErrorText(providerErr.ProviderCode)
-	message := normalizedErrorText(firstNonEmpty(providerErr.ProviderMessage, providerErr.BodyPreview, err.Error()))
+	rawMessage := providerErr.ProviderMessage
+	if rawMessage == "" {
+		rawMessage = providerErr.BodyPreview
+	}
+	if rawMessage == "" {
+		rawMessage = err.Error()
+	}
+	message := normalizedErrorText(rawMessage)
 	status := effectiveErrorStatus(providerErr.StatusCode, code)
 	if class, ok := classForCodeAndMessage(code, message); ok {
 		// Without a structured code, a 429 is throttling even when its text
@@ -279,7 +296,7 @@ func classForProviderCode(code string) (ErrorClass, bool) {
 // as an HTTP 400 with no body.
 func bodylessCerebrasOverflow(provider ProviderID, status int, code string, message string, body string) bool {
 	return provider == ProviderCerebras && status == http.StatusBadRequest &&
-		strings.TrimSpace(code+message+body) == ""
+		strings.TrimSpace(code) == "" && strings.TrimSpace(message) == "" && strings.TrimSpace(body) == ""
 }
 
 func classForStatus(status int) (ErrorClass, bool) {
@@ -323,7 +340,7 @@ func classForMessage(message string) (ErrorClass, bool) {
 		return ErrorClassRateLimited, true
 	case messageIndicatesTransient(message):
 		return ErrorClassTransient, true
-	case messageIndicatesContextOverflow(message):
+	case messageIndicatesContextOverflowBody(message):
 		return ErrorClassContextOverflow, true
 	case messageIndicatesRelayedFailure(message):
 		return ErrorClassTransient, true
@@ -614,7 +631,7 @@ var requestBodyLimitPattern = regexp.MustCompile(`decoded body exceeds \d+ bytes
 // messageIndicatesRequestBodyLimit reports a request body over the provider's
 // size limit, which only a smaller conversation can fix.
 func messageIndicatesRequestBodyLimit(message string) bool {
-	return requestBodyLimitPattern.MatchString(message)
+	return strings.Contains(message, "decoded body exceeds ") && requestBodyLimitPattern.MatchString(message)
 }
 
 func messageIndicatesContextOverflow(message string) bool {
@@ -624,6 +641,10 @@ func messageIndicatesContextOverflow(message string) bool {
 	if messageIndicatesRateLimit(message) || messageIndicatesTransient(message) {
 		return false
 	}
+	return messageIndicatesContextOverflowBody(message)
+}
+
+func messageIndicatesContextOverflowBody(message string) bool {
 	return strings.Contains(message, "context_length_exceeded") ||
 		strings.Contains(message, "model_context_window_exceeded") ||
 		// Anthropic's size error code, not part of a longer identifier.
@@ -639,7 +660,7 @@ func messageIndicatesContextOverflow(message string) bool {
 		// The context window, length, size, or limit, not any limit near the
 		// word context ("context_management ... exceeds maximum"). Anthropic
 		// reports "input length and max_tokens exceed context limit".
-		(containsContextPhrase(message, "window") || containsContextPhrase(message, "length") || containsContextPhrase(message, "size") || containsContextPhrase(message, "limit")) &&
+		containsContextLimitPhrase(message) &&
 			(strings.Contains(message, "exceed") || strings.Contains(message, "greater than") || strings.Contains(message, "longer than") || strings.Contains(message, "larger than")) ||
 		strings.Contains(message, "prompt is too long") ||
 		strings.Contains(message, "prompt too long") ||
@@ -654,15 +675,24 @@ func messageIndicatesContextOverflow(message string) bool {
 		strings.Contains(message, "reduce the length of the messages")
 }
 
-// containsContextPhrase reports "context" followed by noun, joined by a
-// space, underscore, or hyphen ("context window", "context_window").
-func containsContextPhrase(message string, noun string) bool {
-	for _, separator := range []string{" ", "_", "-"} {
-		if strings.Contains(message, "context"+separator+noun) {
-			return true
-		}
+// containsContextLimitPhrase reports "context" followed by window, length,
+// size, or limit, joined by a space, underscore, or hyphen.
+func containsContextLimitPhrase(message string) bool {
+	if !strings.Contains(message, "context") {
+		return false
 	}
-	return false
+	return strings.Contains(message, "context window") ||
+		strings.Contains(message, "context_window") ||
+		strings.Contains(message, "context-window") ||
+		strings.Contains(message, "context length") ||
+		strings.Contains(message, "context_length") ||
+		strings.Contains(message, "context-length") ||
+		strings.Contains(message, "context size") ||
+		strings.Contains(message, "context_size") ||
+		strings.Contains(message, "context-size") ||
+		strings.Contains(message, "context limit") ||
+		strings.Contains(message, "context_limit") ||
+		strings.Contains(message, "context-limit")
 }
 
 func normalizedErrorText(value string) string {

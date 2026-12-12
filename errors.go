@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/redact"
 )
 
@@ -149,41 +151,55 @@ func (e *ProviderError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := []string{"provider response error"}
+	var b strings.Builder
+	b.Grow(128)
+	b.WriteString("provider response error")
 	if e.Provider != "" {
-		parts = append(parts, "provider="+string(e.Provider))
+		b.WriteString(" provider=")
+		b.WriteString(string(e.Provider))
 	}
 	if e.API != "" {
-		parts = append(parts, "api="+string(e.API))
+		b.WriteString(" api=")
+		b.WriteString(string(e.API))
 	}
 	if e.Model != "" {
-		parts = append(parts, "model="+string(e.Model))
+		b.WriteString(" model=")
+		b.WriteString(string(e.Model))
 	}
 	if e.StatusCode != 0 {
-		parts = append(parts, fmt.Sprintf("status=%d", e.StatusCode))
+		var statusBuf [24]byte
+		b.WriteString(" status=")
+		b.Write(strconv.AppendInt(statusBuf[:0], int64(e.StatusCode), 10))
 	}
 	if e.RequestID != "" {
-		parts = append(parts, "request_id="+redact.String(e.RequestID))
+		b.WriteString(" request_id=")
+		b.WriteString(redact.String(e.RequestID))
 	}
 	if e.ProviderCode != "" {
-		parts = append(parts, "provider_code="+redact.String(e.ProviderCode))
+		b.WriteString(" provider_code=")
+		b.WriteString(redact.String(e.ProviderCode))
 	}
 	if e.ProviderMessage != "" {
-		parts = append(parts, "provider_message="+redact.String(e.ProviderMessage))
+		b.WriteString(" provider_message=")
+		b.WriteString(redact.String(e.ProviderMessage))
 	}
 	if e.RetryAfter > 0 {
-		parts = append(parts, "retry_after="+e.RetryAfter.String())
+		b.WriteString(" retry_after=")
+		b.WriteString(e.RetryAfter.String())
 	}
 	if e.MaxRetryDelay > 0 {
-		parts = append(parts, "max_retry_delay="+e.MaxRetryDelay.String())
+		b.WriteString(" max_retry_delay=")
+		b.WriteString(e.MaxRetryDelay.String())
 	}
 	if e.BodyPreview != "" {
-		parts = append(parts, "body="+redact.Preview(e.BodyPreview, 512))
+		b.WriteString(" body=")
+		b.WriteString(redact.Preview(e.BodyPreview, 512))
 	}
 	if e.Err != nil {
-		parts = append(parts, "cause="+redact.String(e.Err.Error()))
+		b.WriteString(" cause=")
+		b.WriteString(redact.String(e.Err.Error()))
 	}
-	return strings.Join(parts, " ")
+	return b.String()
 }
 
 // String returns the same diagnostic-safe text as Error.
@@ -288,15 +304,14 @@ func sentinelForCode(code ErrorCode) error {
 }
 
 func providerErrorDetails(body []byte) (string, string) {
-	if len(body) == 0 {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return "", ""
 	}
 	// Decode numbers as json.Number so numeric codes such as 504 or 1308 are
 	// kept rather than dropped as float64.
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
 	var payload map[string]any
-	if err := decoder.Decode(&payload); err != nil {
+	if err := jsonutil.Decode(trimmed, &payload); err != nil {
 		return "", ""
 	}
 
