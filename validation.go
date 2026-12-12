@@ -971,9 +971,20 @@ func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchema
 			return arraySchemas{}, toolValidationError(toolName, path, "prefixItems schema array", raw, "schema is malformed", nil)
 		}
 		rules.prefixKey = "prefixItems"
-	} else if tuple, ok := schema["items"].([]any); ok && len(tuple) > 0 {
-		prefix = tuple
-		rules.prefixKey, rules.tailKey = "items", "additionalItems"
+	}
+	if tuple, ok := schema["items"].([]any); ok && len(tuple) > 0 {
+		rules.tailKey = "additionalItems"
+		if rules.prefixKey == "" {
+			prefix, rules.prefixKey = tuple, "items"
+		} else {
+			// Mixed drafts use prefixItems for positions. Only tolerate a
+			// redundant items array when its entries are schema values.
+			for _, raw := range tuple {
+				if _, ok := subschemaObject(raw); !ok {
+					return arraySchemas{}, toolValidationError(toolName, path, "items schema object", raw, "schema is malformed", nil)
+				}
+			}
+		}
 	}
 	rules.prefix = make([]map[string]any, len(prefix))
 	for i, raw := range prefix {

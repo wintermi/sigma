@@ -157,6 +157,10 @@ It strictly evaluates `date`, `time`, `date-time`, `email`, `uri`, `uuid`,
 External, file, and network references are rejected locally. Other unsupported
 JSON Schema keywords remain outside Sigma's validation contract.
 
+When a generator emits both `prefixItems` and array-form `items`, Sigma uses
+`prefixItems` for positions and `additionalItems` for the remaining elements.
+The redundant `items` array must contain schema objects or booleans.
+
 Supported constraints apply to the value's type even when a schema branch does
 not repeat `type`. Only an explicit `type` restricts primitive types:
 `properties`, `required`, and `additionalProperties` constrain object values,

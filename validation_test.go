@@ -1636,6 +1636,7 @@ func TestCoercionRespectsTuplePositions(t *testing.T) {
 	for _, row := range []sigma.Schema{
 		{"type": "array", "prefixItems": prefix, "items": tail},
 		{"type": "array", "items": prefix, "additionalItems": tail},
+		{"type": "array", "prefixItems": prefix, "items": []any{false}, "additionalItems": tail},
 	} {
 		tool := sigma.Tool{Name: "pair", InputSchema: sigma.Schema{"type": "object", "properties": sigma.Schema{"row": row}}}
 		for _, args := range []string{`{"row":["007",42]}`, `{"row":["007","42"]}`, `{"row":"007"}`} {
@@ -1660,6 +1661,8 @@ func TestTupleTailValidation(t *testing.T) {
 		{`{"prefixItems":[true],"items":false}`, "$.row[1]", "additional item is not allowed"},
 		{`{"items":[true],"additionalItems":false}`, "$.row[1]", "additional item is not allowed"},
 		{`{"prefixItems":[true]}`, "", ""},
+		{`{"prefixItems":[true],"items":[true]}`, "", ""},
+		{`{"prefixItems":[true],"items":[true],"additionalItems":false}`, "$.row[1]", "additional item is not allowed"},
 		{`{"items":[true],"additionalItems":true}`, "", ""},
 		{`{"prefixItems":[false,true]}`, "$.row[0]", "not violation"},
 		{`{"items":false}`, "$.row[0]", "not violation"},
@@ -1683,6 +1686,7 @@ func TestArraySchemaSelectionRejectsMalformedTuples(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []string{
 		`{"prefixItems":[true],"items":17}`,
+		`{"prefixItems":[true],"items":[17]}`,
 		`{"items":[true],"additionalItems":17}`,
 		`{"prefixItems":42,"items":{"$ref":"#/missing"}}`,
 		`{"items":[],"additionalItems":{"$ref":"#/missing"}}`,
