@@ -1649,3 +1649,23 @@ func TestCoercionRespectsTuplePositions(t *testing.T) {
 		}
 	}
 }
+
+func TestArraySchemaSelectionRejectsMalformedTuples(t *testing.T) {
+	t.Parallel()
+	for _, schema := range []string{
+		`{"prefixItems":[true],"items":17}`,
+		`{"items":[true],"additionalItems":17}`,
+		`{"prefixItems":42,"items":{"$ref":"#/missing"}}`,
+		`{"items":[],"additionalItems":{"$ref":"#/missing"}}`,
+		`{"prefixItems":[true,42]}`,
+	} {
+		tools := []sigma.Tool{{Name: "pair", InputSchema: []byte(`{"type":"object","properties":{"row":` + schema + `}}`)}}
+		for _, coerce := range []bool{false, true} {
+			_, err := sigma.ValidateToolCallWithOptions(tools, sigma.ToolCall{Name: "pair", Arguments: `{"row":["007",42]}`}, sigma.ToolValidationOptions{CoercePrimitives: coerce})
+			var invalid *sigma.ToolValidationError
+			if !errors.As(err, &invalid) || invalid.Reason != "schema is malformed" || invalid.Path != "$.row" {
+				t.Errorf("schema %s, coerce %t: %v", schema, coerce, err)
+			}
+		}
+	}
+}

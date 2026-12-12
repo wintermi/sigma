@@ -40,30 +40,16 @@ func (at schemaPosition) branch(keyword string, index int) schemaPosition {
 	return schemaPosition{location: at.location + "/" + keyword + "/" + strconv.Itoa(index), wraps: at.wraps}
 }
 
-// arrayItem selects the same positional or tail schema as validateArray.
-func (at schemaPosition) arrayItem(schema map[string]any, index int) (map[string]any, schemaPosition) {
-	prefix, modern := schema["prefixItems"].([]any)
-	keyword, tail := "prefixItems", "items"
-	if !modern {
-		if tuple, ok := schema["items"].([]any); ok {
-			prefix = tuple
-			keyword, tail = "items", "additionalItems"
-		}
-	}
-	if index < len(prefix) {
-		item, _ := prefix[index].(map[string]any)
-		return item, at.child(keyword, strconv.Itoa(index))
-	}
-	item, _ := schema[tail].(map[string]any)
-	return item, at.child(tail)
-}
-
 // canWrap reports whether a single value may become a one-item array of the
 // array schema at this position. A value already wrapped against the same
 // items schema would be wrapped forever, as with a recursive array schema.
 func (at schemaPosition) canWrap(schema map[string]any) bool {
-	item, pos := at.arrayItem(schema, 0)
-	return item == nil || !slices.Contains(at.wraps, pos.location)
+	rules, err := arrayItemSchemas(schema, "", "")
+	if err != nil {
+		return true
+	} // Leave malformed schemas to the full walk.
+	item, pointer := rules.item(0)
+	return item == nil || !slices.Contains(at.wraps, at.location+pointer)
 }
 
 var jsonPointerTokenEscaper = strings.NewReplacer("~", "~0", "/", "~1")
@@ -132,11 +118,15 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 // array's element, against the items schema, unless at says the wrap would
 // repeat; the value is then left for validation to reject.
 func (context *validationContext) coerceWrappedValue(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
-	items, pos := at.arrayItem(schema, 0)
+	rules, err := arrayItemSchemas(schema, path, toolName)
+	if err != nil {
+		return nil, err
+	}
+	items, pointer := rules.item(0)
 	if items == nil {
 		return []any{value}, nil
 	}
-	key := pos.location
+	key := at.location + pointer
 	if slices.Contains(at.wraps, key) {
 		return value, nil
 	}
@@ -295,12 +285,16 @@ func (context *validationContext) coerceObject(schema map[string]any, object map
 }
 
 func (context *validationContext) coerceArray(schema map[string]any, array []any, path string, toolName string, at schemaPosition) error {
+	rules, err := arrayItemSchemas(schema, path, toolName)
+	if err != nil {
+		return err
+	}
 	for i, item := range array {
-		itemSchema, pos := at.arrayItem(schema, i)
+		itemSchema, pointer := rules.item(i)
 		if itemSchema == nil {
-			continue
+			break
 		}
-		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName, pos)
+		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName, schemaPosition{location: at.location + pointer})
 		if err != nil {
 			return err
 		}

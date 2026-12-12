@@ -924,62 +924,74 @@ func (context *validationContext) validateArray(schema map[string]any, array []a
 	if err := validateUniqueItems(schema, array, path, toolName); err != nil {
 		return err
 	}
-	// prefixItems (draft 2020-12) applies by position, and items then applies
-	// to the remaining elements.
-	if raw, ok := schema["prefixItems"]; ok {
-		prefix, ok := raw.([]any)
-		if !ok {
-			return toolValidationError(toolName, path, "prefixItems schema array", raw, "schema is malformed", nil)
-		}
-		return context.validateTuple(prefix, schema["items"], array, path, toolName)
-	}
-	raw, ok := schema["items"]
-	if !ok {
-		return nil
-	}
-	if tuple, ok := raw.([]any); ok && len(tuple) > 0 {
-		return context.validateTuple(tuple, schema["additionalItems"], array, path, toolName)
-	}
-	itemSchema, ok := subschemaObject(raw)
-	if !ok {
-		return toolValidationError(toolName, path, "items schema object", raw, "schema is malformed", nil)
+	rules, err := arrayItemSchemas(schema, path, toolName)
+	if err != nil {
+		return err
 	}
 	for i, item := range array {
-		if err := context.validateValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName); err != nil {
+		itemSchema, _ := rules.item(i)
+		if itemSchema == nil {
+			break
+		}
+		itemPath := fmt.Sprintf("%s[%d]", path, i)
+		if rules.closed && i >= len(rules.prefix) {
+			return toolValidationError(toolName, itemPath, fmt.Sprintf("at most %d items", len(rules.prefix)), item, "additional item is not allowed", nil)
+		}
+		if err := context.validateValue(itemSchema, item, itemPath, toolName); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// validateTuple applies array-form items by position and additionalItems to
-// the remaining elements, as draft-07 tuple schemas do. prefixItems passes
-// items as additional.
-func (context *validationContext) validateTuple(tuple []any, additionalItems any, array []any, path string, toolName string) error {
-	for i, item := range array {
-		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		if i < len(tuple) {
-			itemSchema, ok := subschemaObject(tuple[i])
-			if !ok {
-				return toolValidationError(toolName, path, "items schema object", tuple[i], "schema is malformed", nil)
-			}
-			if err := context.validateValue(itemSchema, item, itemPath, toolName); err != nil {
-				return err
-			}
-			continue
+type arraySchemas struct {
+	prefix             []map[string]any
+	prefixKey, tailKey string
+	tail               map[string]any
+	closed             bool
+}
+
+// arrayItemSchemas resolves both tuple dialects before any element is
+// normalized, coerced or validated. A missing tail permits arbitrary items.
+func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchemas, error) {
+	rules := arraySchemas{tailKey: "items"}
+	var prefix []any
+	if raw, exists := schema["prefixItems"]; exists {
+		var ok bool
+		prefix, ok = raw.([]any)
+		if !ok {
+			return arraySchemas{}, toolValidationError(toolName, path, "prefixItems schema array", raw, "schema is malformed", nil)
 		}
-		switch additional := additionalItems.(type) {
-		case bool:
-			if !additional {
-				return toolValidationError(toolName, itemPath, fmt.Sprintf("at most %d items", len(tuple)), item, "additional item is not allowed", nil)
-			}
-		case map[string]any:
-			if err := context.validateValue(additional, item, itemPath, toolName); err != nil {
-				return err
-			}
-		}
+		rules.prefixKey = "prefixItems"
+	} else if tuple, ok := schema["items"].([]any); ok && len(tuple) > 0 {
+		prefix = tuple
+		rules.prefixKey, rules.tailKey = "items", "additionalItems"
 	}
-	return nil
+	rules.prefix = make([]map[string]any, len(prefix))
+	for i, raw := range prefix {
+		item, ok := subschemaObject(raw)
+		if !ok {
+			return arraySchemas{}, toolValidationError(toolName, path, rules.prefixKey+" schema object", raw, "schema is malformed", nil)
+		}
+		rules.prefix[i] = item
+	}
+	if raw, exists := schema[rules.tailKey]; exists {
+		item, ok := subschemaObject(raw)
+		if !ok {
+			return arraySchemas{}, toolValidationError(toolName, path, rules.tailKey+" schema object", raw, "schema is malformed", nil)
+		}
+		rules.tail = item
+		rules.closed = rules.prefixKey != "" && raw == false
+	}
+	return rules, nil
+}
+
+// item returns the applicable schema and its relative JSON Pointer.
+func (rules arraySchemas) item(index int) (map[string]any, string) {
+	if index < len(rules.prefix) {
+		return rules.prefix[index], "/" + rules.prefixKey + "/" + strconv.Itoa(index)
+	}
+	return rules.tail, "/" + rules.tailKey
 }
 
 func validateString(schema map[string]any, text string, path string, toolName string) error {

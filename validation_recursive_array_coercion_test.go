@@ -26,6 +26,10 @@ func TestValidateToolCallWithOptionsStopsWrappingThroughRecursiveArrays(t *testi
 		defs map[string]any
 	}{
 		{
+			name: "self-referencing tuple prefix",
+			defs: map[string]any{"x": map[string]any{"type": "array", "prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}}}},
+		},
+		{
 			name: "self-referencing items",
 			defs: map[string]any{
 				"x": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/x"}},
