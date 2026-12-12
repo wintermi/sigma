@@ -189,41 +189,23 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 	if final.StopReason == sigma.StopReasonToolCalls && len(parser.toolCalls) == 0 {
 		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{Message: "Tool call finish reason without a supported tool call"})
 	}
-	if flagsEmptyFailedNativeStops && emptyStopWithFailedNativeReason(final, parser.nativeReason) {
-		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
-			Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
-		})
+	if flagsEmptyFailedNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
+		switch strings.ToLower(parser.nativeReason) {
+		case "safety", "recitation", "language", "blocklist", "prohibited_content", "spii", "image_safety", "image_prohibited_content", "image_recitation", "refusal", "guardrail_intervened", "content_filter":
+			final.StopReason = sigma.StopReasonContentFilter
+		case "malformed_response", "malformed_function_call", "unexpected_tool_call", "too_many_tool_calls", "missing_thought_signature", "other", "finish_reason_unspecified", "image_other", "no_image", "model_context_window_exceeded", "max_tokens", "length", "error", "insufficient_system_resource":
+			return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
+				Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
+			})
+		}
 	}
 	return final, nil
 }
 
-// failedStopNativeReasons are upstream failures OpenRouter reports as
-// finish_reason "stop": Gemini's failure finish reasons, Anthropic's refusal
-// and context-window stop, Bedrock's guardrail intervention, DeepSeek's
-// insufficient_system_resource, and generic filter, length, and error
-// reasons. Any other native reason is taken as a clean stop, as OpenRouter
-// does not publish its clean reasons and a provider-specific one would
-// otherwise turn a legitimately empty turn into a retried error.
-var failedStopNativeReasons = map[string]struct{}{
-	"malformed_response": {}, "malformed_function_call": {}, "unexpected_tool_call": {},
-	"too_many_tool_calls": {}, "missing_thought_signature": {}, "other": {},
-	"finish_reason_unspecified": {}, "safety": {}, "recitation": {}, "language": {},
-	"blocklist": {}, "prohibited_content": {}, "spii": {}, "image_safety": {},
-	"image_prohibited_content": {}, "image_recitation": {}, "image_other": {},
-	"no_image": {}, "refusal": {}, "model_context_window_exceeded": {},
-	"guardrail_intervened": {}, "content_filter": {}, "max_tokens": {},
-	"length": {}, "error": {}, "insufficient_system_resource": {},
-}
-
-// emptyStopWithFailedNativeReason reports an end-turn stop with no visible
-// output whose native finish reason is a known upstream failure, such as
-// Gemini's MALFORMED_RESPONSE after streamed reasoning. A legitimately empty
-// turn, such as Claude's empty end_turn after a tool result, stays a stop.
-func emptyStopWithFailedNativeReason(final sigma.AssistantMessage, nativeReason string) bool {
+// OpenRouter can report a filter or generation failure as a normal stop.
+// Preserve turns that produced visible output or a tool call.
+func emptyCompletionStop(final sigma.AssistantMessage) bool {
 	if final.StopReason != sigma.StopReasonEndTurn {
-		return false
-	}
-	if _, failed := failedStopNativeReasons[strings.ToLower(nativeReason)]; !failed {
 		return false
 	}
 	for _, block := range final.Content {

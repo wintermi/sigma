@@ -17,7 +17,10 @@ and change behavior, but it must not break the stable API defined in
 
 ## Compatibility
 
-- No compatibility changes yet.
+- Empty OpenRouter turns with a native filter or guardrail stop now return
+  `StopReasonContentFilter` with the native reason in provider metadata.
+  Applications should inspect the stop reason. Malformed generation still
+  receives transient retry advice.
 
 ## Deferred work
 

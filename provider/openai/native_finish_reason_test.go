@@ -77,11 +77,6 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "empty turn after a guardrail intervention",
-			frames:  []string{`{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"guardrail_intervened"}]}`},
-			wantErr: true,
-		},
-		{
 			name:    "reasoning only with insufficient resources",
 			frames:  []string{reasoning, `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"insufficient_system_resource"}]}`},
 			wantErr: true,
@@ -199,5 +194,25 @@ func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 	final, err := parseNativeReasonTestStream(t, false, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
 	if err != nil || len(final.Content) != 1 || final.StopReason != sigma.StopReasonToolCalls {
 		t.Fatalf("valid tool call failed: %v, %v", final, err)
+	}
+}
+
+func TestOpenRouterFilteredStopsDoNotAdviseRetry(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{"content_filter", "guardrail_intervened", "SAFETY", "refusal", "MALFORMED_RESPONSE"} {
+		frame := `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"` + reason + `"}]}`
+		final, err := parseOpenRouterTestStream(t, frame)
+		advice := (sigma.RoutePolicy{}).Fallback(sigma.RouteDecision{}, nil, err)
+		retry := reason == "MALFORMED_RESPONSE"
+		if sigma.ClassifyError(err).RetryHint.Retryable != retry || (advice.Action == sigma.RouteActionRetry) != retry {
+			t.Fatalf("%s got advice %v", reason, advice)
+		}
+		if !retry && (err != nil || final.StopReason != sigma.StopReasonContentFilter || final.ProviderMetadata["native_finish_reason"] != reason) {
+			t.Fatalf("%s got %v, %v", reason, final, err)
+		}
+		visible, err := parseOpenRouterTestStream(t, `{"choices":[{"delta":{"content":"answer"}}]}`, frame)
+		if err != nil || visible.StopReason != sigma.StopReasonEndTurn {
+			t.Fatalf("%s changed visible turn: %v, %v", reason, visible, err)
+		}
 	}
 }
