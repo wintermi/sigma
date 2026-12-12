@@ -7,6 +7,7 @@ package sigma
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -20,6 +21,14 @@ import (
 // visits it. Each visit then has a new path, so the path guard alone cannot
 // bound the stack. Count only references active on the current coercion path.
 const maxCoercionReferences = 256
+
+var errCoercionDepth = fmt.Errorf("%w: coercion reference depth limit", ErrToolValidation)
+
+// Retrying sibling branches after reaching the depth limit can make the
+// search exponential. Only ordinary branch mismatches allow another attempt.
+func isTerminalCoercionError(err error) bool {
+	return errors.Is(err, errCoercionDepth) || isMalformedSchemaError(err)
+}
 
 // schemaPosition is where coercion stands in the schema: location is the JSON
 // Pointer of the schema being applied, and wraps lists the locations of the
@@ -76,7 +85,7 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 		}
 		if len(context.coercing) >= maxCoercionReferences {
-			return nil, toolValidationError(toolName, path, "bounded reference nesting", ref, "coercion exceeded the reference depth limit", nil)
+			return nil, toolValidationError(toolName, path, "bounded reference nesting", ref, "coercion exceeded the reference depth limit", errCoercionDepth)
 		}
 		context.coercing[key] = struct{}{}
 		targetPosition := at
@@ -195,12 +204,10 @@ func (context *validationContext) coerceAnyOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("anyOf", index))
 		if err != nil {
-			// As in validation, a branch error that is not a schema fault
-			// means the branch does not match.
-			if !isMalformedSchemaError(err) {
-				continue
+			if isTerminalCoercionError(err) {
+				return nil, false, err
 			}
-			return nil, false, err
+			continue
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil
@@ -231,12 +238,10 @@ func (context *validationContext) coerceOneOf(schema map[string]any, value any, 
 		candidate := cloneJSONValue(value, cloneContent)
 		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("oneOf", index))
 		if err != nil {
-			// As in validation, a branch error that is not a schema fault
-			// means the branch does not match.
-			if !isMalformedSchemaError(err) {
-				continue
+			if isTerminalCoercionError(err) {
+				return nil, false, err
 			}
-			return nil, false, err
+			continue
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
 			return coerced, !reflect.DeepEqual(coerced, value), nil

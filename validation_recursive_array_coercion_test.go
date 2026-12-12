@@ -109,6 +109,35 @@ func TestValidateToolCallWithOptionsStopsWrappingThroughRecursiveArrays(t *testi
 	}
 }
 
+func TestRecursiveUnionStopsAtCoercionDepthLimit(t *testing.T) {
+	t.Parallel()
+	for _, keyword := range []string{"anyOf", "oneOf"} {
+		t.Run(keyword, func(t *testing.T) {
+			t.Parallel()
+			// Both branches wrap the child and recurse on [1] again. Retrying
+			// the other branch at each depth would take exponential time.
+			branch := func(limit int) sigma.Schema {
+				return sigma.Schema{
+					"type": "array", "maxItems": limit,
+					"allOf":       []any{sigma.Schema{"items": sigma.Schema{"type": "array"}}},
+					"prefixItems": []any{sigma.Schema{"$ref": "#/$defs/x"}},
+				}
+			}
+			tools := []sigma.Tool{{Name: "nest", InputSchema: sigma.Schema{
+				"type":       "object",
+				"properties": sigma.Schema{"a": sigma.Schema{"$ref": "#/$defs/x"}},
+				"$defs":      sigma.Schema{"x": sigma.Schema{keyword: []any{branch(1), branch(2)}}},
+			}}}
+			call := sigma.ToolCall{Name: "nest", Arguments: `{"a":[1]}`}
+			_, err := sigma.ValidateToolCallWithOptions(tools, call, sigma.ToolValidationOptions{CoercePrimitives: true})
+			var failure *sigma.ToolValidationError
+			if !errors.Is(err, sigma.ErrToolValidation) || !errors.As(err, &failure) || failure.Path == "$.a" {
+				t.Fatalf("want the nested depth error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestCoercionReferenceDepthIsIndependentAcrossSiblings(t *testing.T) {
 	t.Parallel()
 	tools := []sigma.Tool{{Name: "nest", InputSchema: sigma.Schema{
