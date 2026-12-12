@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -119,9 +120,12 @@ func googleContents(model sigma.Model, req sigma.Request) ([]map[string]any, err
 			sidecarParts = nil
 		}
 	}
-	for _, message := range req.Messages {
+	for i, message := range req.Messages {
 		if message.Role != sigma.RoleTool {
 			flushSidecars()
+		}
+		if !ids.emit && message.Role == sigma.RoleAssistant {
+			orderParallelToolResults(message.Content, req.Messages[i+1:])
 		}
 		converted, err := googleContent(model, message, ids)
 		if err != nil {
@@ -141,6 +145,28 @@ func googleContents(model sigma.Model, req sigma.Request) ([]map[string]any, err
 	}
 	flushSidecars()
 	return contents, nil
+}
+
+// Without IDs, parallel calls to the same function can only be matched by
+// position. Reorder the grouped results on the transformed copy before encoding.
+func orderParallelToolResults(calls []sigma.ContentBlock, following []sigma.Message) {
+	end := 0
+	for end < len(following) && following[end].Role == sigma.RoleTool {
+		end++
+	}
+	if end < 2 {
+		return
+	}
+	results := following[:end]
+	positions := make(map[string]int, end)
+	for i, block := range calls {
+		if block.Type == sigma.ContentBlockToolCall {
+			positions[block.ToolCallID] = i
+		}
+	}
+	sort.SliceStable(results, func(i, j int) bool {
+		return positions[results[i].ToolCallID] < positions[results[j].ToolCallID]
+	})
 }
 
 func googleContent(model sigma.Model, message sigma.Message, ids *googleToolCallIDNormalizer) ([]map[string]any, error) {
