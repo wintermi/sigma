@@ -46,6 +46,7 @@ type responsesEvent struct {
 }
 
 type responsesResponse struct {
+	Store             *bool                 `json:"store"`
 	ID                string                `json:"id"`
 	Model             string                `json:"model"`
 	Status            string                `json:"status"`
@@ -155,6 +156,7 @@ type responsesStreamParser struct {
 }
 
 type responsesStreamOptions struct {
+	storedItems                 bool
 	requestServiceTier          string
 	applyServiceTierCosts       bool
 	useCodexServiceTierFallback bool
@@ -537,6 +539,9 @@ func (p *responsesStreamParser) captureEventMetadata(event responsesEvent) {
 }
 
 func (p *responsesStreamParser) captureResponse(response responsesResponse) {
+	if response.Store != nil && !*response.Store {
+		p.options.storedItems = false
+	}
 	if response.ID != "" {
 		p.responseID = response.ID
 	}
@@ -1013,6 +1018,9 @@ func (p *responsesStreamParser) finalize(ctx context.Context) sigma.AssistantMes
 		block := sigma.Thinking(state.String(), state.Signature)
 		block.ProviderSignature = state.ProviderSignature
 		block.ProviderMetadata = responsesMetadata(state.itemID, "", "")
+		if state.itemID != "" {
+			block.ProviderMetadata[responsesStoredKey] = p.options.storedItems
+		}
 		contentByIndex[state.ContentIndex] = block
 	}
 	for _, state := range p.sortedImages() {
@@ -1341,6 +1349,7 @@ func responsesStreamOptionsForRequest(model sigma.Model, req sigma.Request, opts
 	if err != nil {
 		return responsesStreamOptions{}, err
 	}
+	options.storedItems = responsesStoresItems(model, opts, false)
 	options.grammarToolInputProperties = properties
 	options.providerThinkingLevel = responsesConfigurationUpdateEffort(model, opts)
 	return options, nil

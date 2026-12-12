@@ -423,3 +423,97 @@ func TestResponsesDeferredStorageControlsReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestDeferredReplayRespectsReasoningOrigin(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		store         bool
+		extra         string
+		wantReasoning bool
+	}{
+		{name: "unstored ID"},
+		{name: "stored ID", store: true, wantReasoning: true},
+		{name: "encrypted without storage", extra: `,"encrypted_content":"enc_1"`, wantReasoning: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Accept") == "text/event-stream" {
+					writeResponsesSSE(t, w, `data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[]`+tc.extra+`},{"type":"message","id":"msg_1","content":[{"type":"output_text","text":"ok"}]}]}}`+"\n\n")
+					return
+				}
+				captureRequest(t, requests, r)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"resp_2","status":"queued"}`)
+			}))
+			t.Cleanup(server.Close)
+			model := responsesTestModel(sigma.ProviderOpenAI)
+			client := responsesTestClient(t, model.Provider, model, server.URL)
+			req := sigma.Request{Messages: []sigma.Message{sigma.UserText("start")}}
+			final, err := client.Complete(t.Context(), model, req, sigma.WithProviderOption(model.Provider, "store", tc.store), sigma.WithProviderOption(model.Provider, "include", []string{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Messages = append(req.Messages, sigma.Message{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, Content: final.Content, StopReason: final.StopReason}, sigma.UserText("next"))
+			data, err := sigma.MarshalRequest(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			history, err := sigma.UnmarshalRequest(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.SubmitDeferred(t.Context(), model, history); err != nil {
+				t.Fatal(err)
+			}
+			payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
+			var reasoning map[string]any
+			for _, raw := range payload["input"].([]any) {
+				item := raw.(map[string]any)
+				if item["type"] == "reasoning" {
+					reasoning = item
+				}
+			}
+			if (reasoning != nil) != tc.wantReasoning || tc.extra != "" && reasoning["encrypted_content"] != "enc_1" {
+				t.Fatalf("unexpected replay: %v", payload["input"])
+			}
+		})
+	}
+}
+
+func TestDeferredReplayKeepsStorageAcrossHandleRoundTrip(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			_, _ = io.WriteString(w, `{"id":"resp_1","status":"queued"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"resp_1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[]}]}`)
+	}))
+	t.Cleanup(server.Close)
+	model := responsesTestModel(sigma.ProviderOpenAI)
+	client := responsesTestClient(t, model.Provider, model, server.URL)
+	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("start")}}
+	submitted, err := client.SubmitDeferred(t.Context(), model, req, sigma.WithProviderOption(model.Provider, "store", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(submitted.Handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var handle sigma.DeferredResponseHandle
+	if err := json.Unmarshal(data, &handle); err != nil {
+		t.Fatal(err)
+	}
+	fetched, err := client.FetchDeferred(t.Context(), handle, sigma.WithProviderOption(model.Provider, "store", true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fetched.Message == nil || len(fetched.Message.Content) != 1 || fetched.Message.Content[0].ProviderMetadata["responses_stored"] != false {
+		t.Fatalf("fetch lost original storage state: %#v", fetched.Message)
+	}
+}

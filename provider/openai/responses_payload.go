@@ -21,6 +21,7 @@ import (
 const (
 	responsesMinOutputTokens           = 16
 	providerOptionStore                = "store"
+	responsesStoredKey                 = "responses_stored"
 	providerOptionPreviousID           = "previous_response_id"
 	providerOptionPreviousIDGo         = "previousResponseID"
 	providerOptionInclude              = "include"
@@ -522,7 +523,8 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			// through its provider ID when the provider stores response items.
 			encrypted := replaySignatures && block.ProviderSignature != ""
 			itemID := providertext.ResponsesItemID(block.ProviderMetadata)
-			stored := storedItems && replaySignatures && itemID != ""
+			// Histories saved before storage tracking retain their ID replay behavior.
+			stored := storedItems && replaySignatures && itemID != "" && block.ProviderMetadata[responsesStoredKey] != false
 			if !encrypted && !stored {
 				reasoningDropped = true
 				continue

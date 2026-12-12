@@ -31,8 +31,7 @@ const (
 var _ sigma.DeferredTextProvider = (*ResponsesProvider)(nil)
 
 // SubmitDeferred starts a direct OpenAI Responses background request. The
-// response is stored, as OpenAI requires for background requests, unless the
-// store provider option says otherwise.
+// request defaults to storage unless the store provider option overrides it.
 func (p *ResponsesProvider) SubmitDeferred(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (_ sigma.DeferredResponse, resultErr error) {
 	defer func() { resultErr = redact.Error(resultErr) }()
 	if err := validateDirectOpenAIDeferredModel(model); err != nil {
@@ -247,6 +246,9 @@ func (p *ResponsesProvider) decodeDeferredResponse(
 		handle.Model = model.ID
 		handle.API = model.API
 		handle.ID = response.ID
+		if response.Store != nil && !*response.Store {
+			handle.ProviderMetadata[responsesStoredKey] = false
+		}
 		deferred.Handle = handle
 	}
 
@@ -273,7 +275,7 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 	if err != nil {
 		return sigma.DeferredResponseHandle{}, err
 	}
-	metadata := make(map[string]any)
+	metadata := map[string]any{responsesStoredKey: payload[providerOptionStore]}
 	if len(properties) > 0 {
 		copied := make(map[string]string, len(properties))
 		for name, property := range properties {
@@ -283,9 +285,6 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 	}
 	if serviceTier, _ := payload["service_tier"].(string); serviceTier != "" {
 		metadata[deferredRequestServiceTierKey] = serviceTier
-	}
-	if len(metadata) == 0 {
-		metadata = nil
 	}
 	return sigma.DeferredResponseHandle{
 		Provider:         model.Provider,
@@ -298,6 +297,7 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 
 func deferredResponsesStreamOptions(handle sigma.DeferredResponseHandle, opts sigma.Options) responsesStreamOptions {
 	options := responsesStreamOptions{
+		storedItems:           handle.ProviderMetadata[responsesStoredKey] != false,
 		requestServiceTier:    openAIRequestServiceTier(opts),
 		applyServiceTierCosts: true,
 	}
