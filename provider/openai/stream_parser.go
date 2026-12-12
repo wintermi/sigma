@@ -50,7 +50,7 @@ type streamDelta struct {
 	ReasoningOpaque  *string               `json:"reasoning_opaque"`
 	Thinking         *string               `json:"thinking"`
 	ToolCalls        []streamToolCallDelta `json:"tool_calls"`
-	FunctionCall     *json.RawMessage      `json:"function_call"`
+	FunctionCall     *streamFunctionDelta  `json:"function_call"`
 	Annotations      []streamAnnotation    `json:"annotations"`
 }
 
@@ -267,7 +267,7 @@ func completionsStreamProviderError(model sigma.Model, err *streamError) *sigma.
 }
 
 func (p *completionStreamParser) handleDelta(ctx context.Context, delta streamDelta) error {
-	if delta.FunctionCall != nil {
+	if call := delta.FunctionCall; call != nil && (call.Name != "" || call.Arguments != "") {
 		p.sawLegacyCall = true
 	}
 	if reasoning, field, ok := firstReasoningDelta(delta); ok {

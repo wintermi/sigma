@@ -184,6 +184,7 @@ func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 	t.Parallel()
 	for _, frames := range [][]string{
 		{`{"choices":[{"delta":{"function_call":{"name":"read","arguments":"{"}}}]}`, `{"choices":[{"delta":{"function_call":{"arguments":"}"}},"finish_reason":"function_call"}]}`},
+		{`{"choices":[{"delta":{"function_call":{"arguments":"{}"},"content":"answer"},"finish_reason":"stop"}]}`},
 		{`{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`},
 		{`{"choices":[{"delta":{"content":"  "},"finish_reason":"tool_calls"}]}`},
 		{`{"choices":[{"delta":{"reasoning":"plan"},"finish_reason":"tool_calls"}]}`},
@@ -262,6 +263,22 @@ func TestOpenRouterEmptyNativeLimits(t *testing.T) {
 				t.Fatalf("expected larger model, got %+v", advice)
 			}
 		})
+	}
+}
+
+func TestCompletionsIgnoresLegacyCallPlaceholders(t *testing.T) {
+	t.Parallel()
+	for _, placeholder := range []string{`null`, `{}`, `{"name":"","arguments":""}`} {
+		text, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "",
+			`{"choices":[{"delta":{"function_call":`+placeholder+`,"content":"answer"},"finish_reason":"stop"}]}`)
+		if err != nil || text.StopReason != sigma.StopReasonEndTurn || len(text.Content) != 1 || text.Content[0].Text != "answer" {
+			t.Fatalf("placeholder %s lost answer: %v, %v", placeholder, text, err)
+		}
+		call, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "",
+			`{"choices":[{"delta":{"function_call":`+placeholder+`,"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
+		if err != nil || call.StopReason != sigma.StopReasonToolCalls || len(call.Content) != 1 || call.Content[0].ToolName != "read" {
+			t.Fatalf("placeholder %s lost tool call: %v, %v", placeholder, call, err)
+		}
 	}
 }
 
