@@ -6,13 +6,12 @@
 package sigma
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"reflect"
 	"strings"
+
+	"github.com/wintermi/sigma/internal/jsonutil"
 )
 
 // contentBlockJSONKeys is derived from ContentBlock's json struct tags so the
@@ -59,17 +58,31 @@ func (b ContentBlock) MarshalJSON() ([]byte, error) {
 		return data, nil
 	}
 
-	var fields map[string]any
-	if err := decodeUseNumber(data, &fields); err != nil {
-		return nil, err
-	}
+	var extras map[string]any
 	for key, value := range b.ExtraFields {
-		if _, exists := fields[key]; exists || isKnownContentBlockKey(key) {
+		if isKnownContentBlockKey(key) {
 			continue
 		}
-		fields[key] = value
+		if extras == nil {
+			extras = make(map[string]any, len(b.ExtraFields))
+		}
+		extras[key] = value
 	}
-	return json.Marshal(fields)
+	if len(extras) == 0 {
+		return data, nil
+	}
+	extraBytes, err := json.Marshal(extras)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 2 {
+		return extraBytes, nil
+	}
+	merged := make([]byte, 0, len(data)+len(extraBytes)-1)
+	merged = append(merged, data[:len(data)-1]...)
+	merged = append(merged, ',')
+	merged = append(merged, extraBytes[1:]...)
+	return merged, nil
 }
 
 func (b *ContentBlock) UnmarshalJSON(data []byte) error {
@@ -78,6 +91,14 @@ func (b *ContentBlock) UnmarshalJSON(data []byte) error {
 	}
 	type contentBlockJSON ContentBlock
 	var decoded contentBlockJSON
+	if err := decodeStrictUseNumber(data, &decoded); err == nil {
+		*b = ContentBlock(decoded)
+		return nil
+	} else if !strings.HasPrefix(err.Error(), "json: unknown field ") {
+		return err
+	}
+
+	decoded = contentBlockJSON{}
 	if err := decodeUseNumber(data, &decoded); err != nil {
 		return err
 	}
@@ -86,7 +107,7 @@ func (b *ContentBlock) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	extras := make(map[string]any)
+	var extras map[string]any
 	for key, raw := range fields {
 		if isKnownContentBlockKey(key) {
 			continue
@@ -95,13 +116,14 @@ func (b *ContentBlock) UnmarshalJSON(data []byte) error {
 		if err := decodeUseNumber(raw, &value); err != nil {
 			return err
 		}
+		if extras == nil {
+			extras = make(map[string]any)
+		}
 		extras[key] = value
 	}
 
 	*b = ContentBlock(decoded)
-	if len(extras) > 0 {
-		b.ExtraFields = extras
-	}
+	b.ExtraFields = extras
 	return nil
 }
 
@@ -121,29 +143,11 @@ func (c *ToolCall) UnmarshalJSON(data []byte) error {
 // decodeUseNumber decodes a single JSON value with number precision preserved,
 // rejecting trailing data.
 func decodeUseNumber(data []byte, out any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	return decodeSingleValue(decoder, out)
+	return jsonutil.Decode(data, out)
 }
 
 // decodeStrictUseNumber decodes like decodeUseNumber but also rejects unknown
 // struct fields.
 func decodeStrictUseNumber(data []byte, out any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	decoder.UseNumber()
-	return decodeSingleValue(decoder, out)
-}
-
-func decodeSingleValue(decoder *json.Decoder, out any) error {
-	if err := decoder.Decode(out); err != nil {
-		return err
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		if err == nil {
-			err = fmt.Errorf("unexpected trailing JSON value")
-		}
-		return err
-	}
-	return nil
+	return jsonutil.DecodeStrict(data, out) //nolint:wrapcheck // Preserves encoding/json decode errors directly.
 }

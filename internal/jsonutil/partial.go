@@ -22,148 +22,166 @@ func CompletePartial(text string) (completed string, appended bool, ok bool) {
 	if input == "" || input[0] != '{' && input[0] != '[' {
 		return "", false, false
 	}
-	repaired := RepairJSON(input)
-	completed, ok = completePartialJSON(repaired)
-	// Completion only appends, so a longer result added closers.
-	return completed, ok && len(completed) > len(repaired), ok
+	return repairAndCompletePartial(input)
 }
 
-func completePartialJSON(input string) (string, bool) {
-	var out strings.Builder
-	out.Grow(len(input) + 8)
-	closers := make([]rune, 0, 8)
+func repairAndCompletePartial(input string) (completed string, appended bool, ok bool) {
+	var closersBuf [16]byte
+	closers := closersBuf[:0]
 	inString := false
-	escaped := false
-	lastSignificant := rune(0)
+	lastSignificant := byte(0)
+
+	var out strings.Builder
+	written := 0
 
 	for index := 0; index < len(input); {
-		r, size := utf8.DecodeRuneInString(input[index:])
-		if r == utf8.RuneError && size == 1 {
-			out.WriteByte(input[index])
-			index++
-			continue
-		}
-		out.WriteRune(r)
-		index += size
-
 		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-			switch r {
-			case '\\':
-				escaped = true
-			case '"':
+			var closed bool
+			index, written, closed = advanceStringByte(input, index, written, &out, 16)
+			if closed {
 				inString = false
 				lastSignificant = '"'
 			}
 			continue
 		}
 
-		if isJSONWhitespace(r) {
+		c := input[index]
+		if c >= utf8.RuneSelf {
+			r, size := utf8.DecodeRuneInString(input[index:])
+			if r != utf8.RuneError || size != 1 {
+				lastSignificant = 1
+			}
+			index += size
 			continue
 		}
-		switch r {
+		index++
+		switch c {
+		case ' ', '\n', '\r', '\t':
+			continue
 		case '"':
 			inString = true
 		case '{':
 			closers = append(closers, '}')
-			lastSignificant = r
+			lastSignificant = c
 		case '[':
 			closers = append(closers, ']')
-			lastSignificant = r
+			lastSignificant = c
 		case '}', ']':
-			if len(closers) == 0 || closers[len(closers)-1] != r {
-				return "", false
+			if len(closers) == 0 || closers[len(closers)-1] != c {
+				return "", false, false
 			}
 			closers = closers[:len(closers)-1]
-			lastSignificant = r
-		case ':', ',':
-			lastSignificant = r
+			lastSignificant = c
 		default:
-			lastSignificant = r
+			lastSignificant = c
 		}
 	}
-	if escaped {
-		out.WriteByte('\\')
-	}
-	if inString {
-		out.WriteByte('"')
+
+	needQuote := inString
+	if needQuote {
 		lastSignificant = '"'
 	}
 	if lastSignificant == ':' || lastSignificant == ',' {
-		return "", false
+		return "", false, false
+	}
+
+	extra := len(closers)
+	if needQuote {
+		extra++
+	}
+	if extra == 0 {
+		if written == 0 {
+			return input, false, true
+		}
+		out.WriteString(input[written:])
+		return out.String(), false, true
+	}
+
+	if written == 0 {
+		out.Grow(len(input) + extra)
+		out.WriteString(input)
+	} else {
+		out.WriteString(input[written:])
+	}
+	if needQuote {
+		out.WriteByte('"')
 	}
 	for index := len(closers) - 1; index >= 0; index-- {
-		out.WriteRune(closers[index])
+		out.WriteByte(closers[index])
 	}
-	return out.String(), true
+	return out.String(), true, true
 }
 
 // RepairJSON escapes raw control characters and invalid escapes inside JSON
 // strings, leaving everything else as it is.
 func RepairJSON(input string) string {
-	var repaired strings.Builder
-	repaired.Grow(len(input))
+	var out strings.Builder
+	written := 0
 	inString := false
 
 	for index := 0; index < len(input); {
-		r, size := utf8.DecodeRuneInString(input[index:])
-		if r == utf8.RuneError && size == 1 {
-			repaired.WriteByte(input[index])
-			index++
-			continue
-		}
-
 		if !inString {
-			repaired.WriteString(input[index : index+size])
-			if r == '"' {
-				inString = true
+			quote := strings.IndexByte(input[index:], '"')
+			if quote < 0 {
+				break
 			}
-			index += size
+			index += quote + 1
+			inString = true
 			continue
 		}
-
-		switch r {
-		case '"':
-			repaired.WriteByte('"')
+		var closed bool
+		index, written, closed = advanceStringByte(input, index, written, &out, 8)
+		if closed {
 			inString = false
-			index += size
-		case '\\':
-			if index+1 >= len(input) {
-				repaired.WriteString(`\\`)
-				index += size
-				continue
-			}
-			next := input[index+1]
-			if next == 'u' && index+6 <= len(input) && isHex4(input[index+2:index+6]) {
-				repaired.WriteString(input[index : index+6])
-				index += 6
-				continue
-			}
-			if isJSONEscape(next) {
-				repaired.WriteByte('\\')
-				repaired.WriteByte(next)
-				index += 2
-				continue
-			}
-			repaired.WriteString(`\\`)
-			index += size
-		default:
-			if r >= 0 && r <= 0x1f {
-				writeEscapedControl(&repaired, r)
-			} else {
-				repaired.WriteString(input[index : index+size])
-			}
-			index += size
 		}
 	}
-	return repaired.String()
+	if written == 0 {
+		return input
+	}
+	out.WriteString(input[written:])
+	return out.String()
 }
 
-func isJSONWhitespace(r rune) bool {
-	return r == ' ' || r == '\n' || r == '\r' || r == '\t'
+func advanceStringByte(input string, index int, written int, out *strings.Builder, growExtra int) (int, int, bool) {
+	c := input[index]
+	if c >= 0x20 && c != '"' && c != '\\' {
+		return index + 1, written, false
+	}
+	if c == '"' {
+		return index + 1, written, true
+	}
+	if c == '\\' {
+		if step := validEscapeLen(input, index); step > 0 {
+			return index + step, written, false
+		}
+		flushBeforeRepair(input, index, written, out, growExtra)
+		out.WriteString(`\\`)
+		return index + 1, index + 1, false
+	}
+	flushBeforeRepair(input, index, written, out, growExtra)
+	writeEscapedControl(out, rune(c))
+	return index + 1, index + 1, false
+}
+
+func validEscapeLen(input string, index int) int {
+	if index+1 >= len(input) {
+		return 0
+	}
+	next := input[index+1]
+	if next == 'u' && index+6 <= len(input) && isHex4(input[index+2:index+6]) {
+		return 6
+	}
+	if isJSONEscape(next) {
+		return 2
+	}
+	return 0
+}
+
+func flushBeforeRepair(input string, at int, written int, out *strings.Builder, growExtra int) {
+	if out.Cap() == 0 {
+		out.Grow(len(input) + growExtra)
+	}
+	out.WriteString(input[written:at])
 }
 
 func isJSONEscape(value byte) bool {

@@ -155,13 +155,27 @@ func dispatchFrame(ctx context.Context, builder *eventBuilder, handle Handler) (
 	return false, nil
 }
 
+const lineSlabSize = 64
+
 type eventBuilder struct {
-	event   string
-	id      string
-	data    []string
-	lines   []Line
-	hasData bool
-	size    int
+	event     string
+	id        string
+	firstData string
+	extraData []string
+	lines     []Line
+	slab      []Line
+	hasData   bool
+	size      int
+}
+
+func (b *eventBuilder) appendLine(line Line) {
+	if b.lines == nil {
+		if len(b.slab) == 0 {
+			b.slab = make([]Line, lineSlabSize)
+		}
+		b.lines = b.slab[:0:len(b.slab)]
+	}
+	b.lines = append(b.lines, line)
 }
 
 func (b *eventBuilder) add(number int, raw []byte, maxEventBytes int) error {
@@ -172,7 +186,7 @@ func (b *eventBuilder) add(number int, raw []byte, maxEventBytes int) error {
 
 	line := string(raw)
 	if strings.HasPrefix(line, ":") {
-		b.lines = append(b.lines, Line{
+		b.appendLine(Line{
 			Number:  number,
 			Raw:     line,
 			Value:   strings.TrimPrefix(line, ":"),
@@ -189,7 +203,7 @@ func (b *eventBuilder) add(number int, raw []byte, maxEventBytes int) error {
 		value = strings.TrimPrefix(value, " ")
 	}
 
-	b.lines = append(b.lines, Line{
+	b.appendLine(Line{
 		Number: number,
 		Raw:    line,
 		Field:  field,
@@ -198,8 +212,15 @@ func (b *eventBuilder) add(number int, raw []byte, maxEventBytes int) error {
 
 	switch field {
 	case "data":
-		b.data = append(b.data, value)
-		b.hasData = true
+		if !b.hasData {
+			b.firstData = value
+			b.hasData = true
+		} else {
+			if len(b.extraData) == 0 {
+				b.extraData = append(b.extraData, b.firstData)
+			}
+			b.extraData = append(b.extraData, value)
+		}
 	case "event":
 		b.event = value
 	case "id":
@@ -214,20 +235,42 @@ func (b *eventBuilder) eventFrame() (Event, bool) {
 		return Event{}, false
 	}
 
-	data := strings.Join(b.data, "\n")
-	// reset replaces the builder rather than reusing its slices, so the event
-	// keeps the lines without a copy.
+	data := b.firstData
+	if len(b.extraData) > 0 {
+		data = strings.Join(b.extraData, "\n")
+	}
+	lines := b.lines
+	if n := len(lines); n > 0 {
+		// Cap-bound the subslice so callers appending to Event.Lines cannot
+		// overwrite subsequent events carved from the same slab.
+		lines = lines[:n:n]
+		if n <= len(b.slab) && &lines[0] == &b.slab[0] {
+			b.slab = b.slab[n:]
+		}
+	}
 	return Event{
 		Event: b.event,
 		Data:  data,
 		ID:    b.id,
 		Done:  strings.TrimSpace(data) == "[DONE]",
-		Lines: b.lines,
+		Lines: lines,
 	}, true
 }
 
 func (b *eventBuilder) reset() {
-	*b = eventBuilder{}
+	if !b.hasData && len(b.lines) > 0 {
+		clear(b.lines)
+	}
+	if len(b.extraData) > 0 {
+		clear(b.extraData)
+		b.extraData = b.extraData[:0]
+	}
+	b.event = ""
+	b.id = ""
+	b.firstData = ""
+	b.lines = nil
+	b.hasData = false
+	b.size = 0
 }
 
 // LineError describes a parse failure at a specific stream line.
@@ -281,20 +324,9 @@ type lineReader struct {
 // '\n' half of a CRLF split across reads is consumed lazily on the following
 // call — so a CR-terminated event is dispatched even while the stream idles.
 func (r *lineReader) next(maxLineBytes int) ([]byte, error) {
-	line := r.line[:0]
-	defer func() {
-		if cap(line) <= maxRetainedLineBytes {
-			r.line = line
-		} else {
-			r.line = nil
-		}
-	}()
 	for {
 		window, err := r.peekWindow()
 		if err != nil {
-			if errors.Is(err, io.EOF) && len(line) > 0 {
-				return line, nil
-			}
 			return nil, fmt.Errorf("sse: read line: %w", err)
 		}
 		if r.skipLF {
@@ -304,10 +336,42 @@ func (r *lineReader) next(maxLineBytes int) ([]byte, error) {
 				continue
 			}
 		}
-		terminator := bytes.IndexAny(window, "\r\n")
+		terminator := findLineTerminator(window)
+		if terminator >= 0 {
+			if maxLineBytes > 0 && terminator > maxLineBytes {
+				return nil, ErrLineTooLarge
+			}
+			discard := r.lineDiscard(window, terminator)
+			_, _ = r.reader.Discard(discard)
+			return window[:terminator], nil
+		}
+		return r.nextMultiWindow(window, maxLineBytes)
+	}
+}
+
+func (r *lineReader) nextMultiWindow(firstWindow []byte, maxLineBytes int) ([]byte, error) {
+	line := r.line[:0]
+	line = append(line, firstWindow...)
+	if maxLineBytes > 0 && len(line) > maxLineBytes {
+		r.retainLine(line)
+		return nil, ErrLineTooLarge
+	}
+	_, _ = r.reader.Discard(len(firstWindow))
+
+	for {
+		window, err := r.peekWindow()
+		if err != nil {
+			r.retainLine(line)
+			if errors.Is(err, io.EOF) {
+				return line, nil
+			}
+			return nil, fmt.Errorf("sse: read line: %w", err)
+		}
+		terminator := findLineTerminator(window)
 		if terminator < 0 {
 			line = append(line, window...)
 			if maxLineBytes > 0 && len(line) > maxLineBytes {
+				r.retainLine(line)
 				return nil, ErrLineTooLarge
 			}
 			_, _ = r.reader.Discard(len(window))
@@ -315,21 +379,47 @@ func (r *lineReader) next(maxLineBytes int) ([]byte, error) {
 		}
 		line = append(line, window[:terminator]...)
 		if maxLineBytes > 0 && len(line) > maxLineBytes {
+			r.retainLine(line)
 			return nil, ErrLineTooLarge
 		}
-		discard := terminator + 1
-		if window[terminator] == '\r' {
-			if terminator+1 < len(window) {
-				if window[terminator+1] == '\n' {
-					discard++
-				}
-			} else {
-				r.skipLF = true
-			}
-		}
+		discard := r.lineDiscard(window, terminator)
 		_, _ = r.reader.Discard(discard)
+		r.retainLine(line)
 		return line, nil
 	}
+}
+
+func (r *lineReader) retainLine(line []byte) {
+	if cap(line) <= maxRetainedLineBytes {
+		r.line = line
+	} else {
+		r.line = nil
+	}
+}
+
+func (r *lineReader) lineDiscard(window []byte, terminator int) int {
+	discard := terminator + 1
+	if window[terminator] == '\r' {
+		if terminator+1 < len(window) {
+			if window[terminator+1] == '\n' {
+				discard++
+			}
+		} else {
+			r.skipLF = true
+		}
+	}
+	return discard
+}
+
+func findLineTerminator(window []byte) int {
+	nl := bytes.IndexByte(window, '\n')
+	if nl >= 0 {
+		if cr := bytes.IndexByte(window[:nl], '\r'); cr >= 0 {
+			return cr
+		}
+		return nl
+	}
+	return bytes.IndexByte(window, '\r')
 }
 
 // peekWindow returns the buffered bytes, blocking only when the buffer is
