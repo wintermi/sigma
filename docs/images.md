@@ -82,9 +82,10 @@ generated image can be base64 data (`sigma.ImageOutputData`) or a URL
 
 OpenAI image streams require an `image_generation.completed` or
 `image_edit.completed` event. EOF, keepalives, partial previews, unmarked image
-data, and `[DONE]` alone do not establish success. A completion event with empty
-output remains valid; no separate start event or image-count check is required.
-Incomplete streams return an error with transient/retryable advice and retain
+data, and `[DONE]` alone do not establish success. A completed stream must
+contain at least one final image. Otherwise it returns a provider response
+error and retains any reported usage. No separate start event is required.
+Streams missing the completion event return a transient error and retain
 available completed images, usage, and metadata. Already-emitted previews remain
 partial events and are not promoted to completed images. Sigma does not
 automatically replay these streamed requests.

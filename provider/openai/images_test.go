@@ -801,7 +801,11 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 				terminal = event.Kind
 			}
 			final, err := sigma.CollectImages(context.Background(), stream)
-			if tc.complete {
+			if tc.complete && tc.wantImages == 0 {
+				if !errors.Is(err, sigma.ErrProviderResponse) || final.StopReason != sigma.StopReasonError || terminal != sigma.ImageEventKindError {
+					t.Fatalf("empty completion: final=%#v err=%v terminal=%s", final, err, terminal)
+				}
+			} else if tc.complete {
 				if err != nil || final.StopReason != sigma.StopReasonEndTurn || terminal != sigma.ImageEventKindDone {
 					t.Fatalf("valid completion failed: final=%#v err=%v terminal=%s", final, err, terminal)
 				}
