@@ -17,6 +17,11 @@ and change behavior, but it must not break the stable API defined in
 
 ## Compatibility
 
+- Chat Completions streams that end with `tool_calls` after a visible answer
+  with no tool invocation now return `StopReasonEndTurn`. The original finish
+  reason remains in provider metadata. Empty tool finishes, incomplete call
+  identities and unsupported legacy function calls return a provider error.
+
 - Empty OpenRouter turns with a native filter or guardrail stop now return
   `StopReasonContentFilter` with the native reason in provider metadata.
   Native output limits return `StopReasonMaxTokens`. A native context-window

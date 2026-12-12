@@ -51,6 +51,7 @@ type streamDelta struct {
 	ReasoningOpaque  *string               `json:"reasoning_opaque"`
 	Thinking         *string               `json:"thinking"`
 	ToolCalls        []streamToolCallDelta `json:"tool_calls"`
+	FunctionCall     *json.RawMessage      `json:"function_call"`
 	Annotations      []streamAnnotation    `json:"annotations"`
 }
 
@@ -147,6 +148,7 @@ type completionStreamParser struct {
 	sources          []map[string]any
 	reasoningDetails reasoningDetails
 	sawFinishReason  bool
+	sawLegacyCall    bool
 }
 
 type completionCustomToolCall struct {
@@ -186,8 +188,12 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		return parser.finalize(ctx), nativeFinishReasonError(model, parser.rawFinishReason, parser.nativeReason)
 	}
 	final := parser.finalize(ctx)
-	if final.StopReason == sigma.StopReasonToolCalls && len(parser.toolCalls) == 0 {
-		return final, completionsStreamProviderError(model, &streamError{Message: "Tool call finish reason without a supported tool call"})
+	if parser.sawLegacyCall {
+		return final, completionsStreamProviderError(model, &streamError{Message: "Unsupported legacy function call"})
+	}
+	if final.StopReason == sigma.StopReasonToolCalls {
+		final.StopReason, err = parser.toolFinishReason()
+		return final, err
 	}
 	if classifiesEmptyNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
 		final.StopReason, err = openRouterEmptyStop(model, parser.nativeReason)
@@ -297,6 +303,9 @@ func completionsStreamProviderError(model sigma.Model, err *streamError) *sigma.
 }
 
 func (p *completionStreamParser) handleDelta(ctx context.Context, delta streamDelta) error {
+	if delta.FunctionCall != nil {
+		p.sawLegacyCall = true
+	}
 	if reasoning, field, ok := firstReasoningDelta(delta); ok {
 		if p.reasoningField == "" {
 			p.reasoningField = field
@@ -882,6 +891,23 @@ func streamContentText(raw json.RawMessage) (string, bool, error) {
 		builder.WriteString(part.Text)
 	}
 	return builder.String(), found, nil
+}
+
+// Some compatible servers end a plain answer with tool_calls. Recover only
+// when the stream contains visible text and no invocation data.
+func (p *completionStreamParser) toolFinishReason() (sigma.StopReason, error) {
+	if len(p.toolCalls) == 0 {
+		if p.rawFinishReason == "tool_calls" && p.text != nil && strings.TrimSpace(p.text.String()) != "" {
+			return sigma.StopReasonEndTurn, nil
+		}
+		return sigma.StopReasonError, completionsStreamProviderError(p.model, &streamError{Message: "Tool call finish reason without a supported tool call"})
+	}
+	for _, call := range p.toolCalls {
+		if strings.TrimSpace(call.Name()) == "" || strings.TrimSpace(call.ID()) == "" {
+			return sigma.StopReasonError, completionsStreamProviderError(p.model, &streamError{Message: "Incomplete tool call identity"})
+		}
+	}
+	return sigma.StopReasonToolCalls, nil
 }
 
 func stopReason(reason string) sigma.StopReason {

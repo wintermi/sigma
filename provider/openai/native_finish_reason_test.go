@@ -186,9 +186,14 @@ func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 	for _, frames := range [][]string{
 		{`{"choices":[{"delta":{"function_call":{"name":"read","arguments":"{"}}}]}`, `{"choices":[{"delta":{"function_call":{"arguments":"}"}},"finish_reason":"function_call"}]}`},
 		{`{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`},
+		{`{"choices":[{"delta":{"content":"  "},"finish_reason":"tool_calls"}]}`},
+		{`{"choices":[{"delta":{"reasoning":"plan"},"finish_reason":"tool_calls"}]}`},
+		{`{"choices":[{"delta":{"content":"answer","function_call":{"name":"read"}}}]}`, `{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`},
+		{`{"choices":[{"delta":{"content":"answer","function_call":{"name":"read"}},"finish_reason":"function_call"}]}`},
+		{`{"choices":[{"delta":{"content":"answer","tool_calls":[{"id":"bad","function":{"arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`},
 	} {
 		if _, err := parseNativeReasonTestStream(t, false, frames...); !errors.Is(err, sigma.ErrProviderResponse) {
-			t.Fatalf("expected a provider error, got %v", err)
+			t.Fatalf("frames %v: expected a provider error, got %v", frames, err)
 		}
 	}
 	final, err := parseNativeReasonTestStream(t, false, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
@@ -250,5 +255,15 @@ func TestOpenRouterEmptyNativeLimits(t *testing.T) {
 				t.Fatalf("expected larger model, got %+v", advice)
 			}
 		})
+	}
+}
+
+func TestCompletionsKeepsVisibleAnswerWithoutToolData(t *testing.T) {
+	t.Parallel()
+	final, err := parseNativeReasonTestStream(t, false,
+		`{"choices":[{"delta":{"content":"answer"}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[]},"finish_reason":"tool_calls"}]}`)
+	if err != nil || final.StopReason != sigma.StopReasonEndTurn || len(final.Content) != 1 || final.Content[0].Text != "answer" || final.ProviderMetadata["finish_reason"] != "tool_calls" {
+		t.Fatalf("contradictory finish lost answer or diagnostics: %v, %v", final, err)
 	}
 }
