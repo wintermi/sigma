@@ -69,11 +69,37 @@ func referenceStripCacheControl(t *testing.T, value any) []byte {
 	if err := jsonutil.Decode(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	stripped, err := json.Marshal(withoutCacheControl(decoded))
+	stripped, err := json.Marshal(referenceWithoutCacheControl(decoded))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return stripped
+}
+
+func referenceWithoutCacheControl(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for key, item := range typed {
+			if key == "cache_control" {
+				continue
+			}
+			if text, ok := item.(string); ok && key == "content" {
+				out[key] = []any{map[string]any{providerToolOptionTypeKey: "text", "text": text}}
+				continue
+			}
+			out[key] = referenceWithoutCacheControl(item)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for index, item := range typed {
+			out[index] = referenceWithoutCacheControl(item)
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 // Thread prefixes are hashed from normalized payloads, which are already

@@ -332,12 +332,13 @@ func anthropicInputContent(model sigma.Model, blocks []sigma.ContentBlock, toolR
 	for _, block := range blocks {
 		switch block.Type {
 		case sigma.ContentBlockText:
-			if strings.TrimSpace(providertext.Clean(block.Text)) == "" {
+			text := providertext.Clean(block.Text)
+			if strings.TrimSpace(text) == "" {
 				continue
 			}
 			content = append(content, map[string]any{
 				"type": "text",
-				"text": providertext.Clean(block.Text),
+				"text": text,
 			})
 		case sigma.ContentBlockImage:
 			image, err := anthropicImage(block)
@@ -376,12 +377,13 @@ func anthropicAssistantContent(blocks []sigma.ContentBlock, compat messagesCompa
 	for _, block := range blocks {
 		switch block.Type {
 		case sigma.ContentBlockText:
-			if strings.TrimSpace(providertext.Clean(block.Text)) == "" {
+			text := providertext.Clean(block.Text)
+			if strings.TrimSpace(text) == "" {
 				continue
 			}
 			content = append(content, map[string]any{
 				"type": "text",
-				"text": providertext.Clean(block.Text),
+				"text": text,
 			})
 		case sigma.ContentBlockThinking:
 			if block.Redacted {
@@ -396,19 +398,20 @@ func anthropicAssistantContent(blocks []sigma.ContentBlock, compat messagesCompa
 				continue
 			}
 			signature := strings.TrimSpace(block.Signature)
+			thinkingText := providertext.Clean(block.ThinkingText)
 			if signature == "" && !compat.emptyThinkingSignature {
-				if strings.TrimSpace(providertext.Clean(block.ThinkingText)) == "" {
+				if strings.TrimSpace(thinkingText) == "" {
 					continue
 				}
 				content = append(content, map[string]any{
 					"type": "text",
-					"text": providertext.Clean(block.ThinkingText),
+					"text": thinkingText,
 				})
 				continue
 			}
 			thinking := map[string]any{
 				"type":     "thinking",
-				"thinking": providertext.Clean(block.ThinkingText),
+				"thinking": thinkingText,
 			}
 			if signature != "" || compat.emptyThinkingSignature {
 				thinking["signature"] = signature
@@ -1058,9 +1061,11 @@ func jsonValue(value any) (any, error) {
 			return nil, err
 		}
 		return out, nil
+	case sigma.Schema:
+		return jsonValue(map[string]any(v))
 	default:
 		// Arguments decoded from a provider response only need a copy.
-		if cloned, ok := jsonutil.CloneDecoded(value); ok {
+		if cloned, ok := jsonutil.NormalizeValue(value); ok {
 			return cloned, nil
 		}
 		data, err := json.Marshal(value)

@@ -81,3 +81,40 @@ func TestCloneDecodedSharesNothing(t *testing.T) {
 		t.Fatal("changing the copy changed the source")
 	}
 }
+
+func TestNormalizeValueMatchesEncodingRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for name, value := range map[string]any{
+		"nil":            nil,
+		"integers":       map[string]any{"i": 42, "i64": int64(-9007199254740993), "u": uint(7)},
+		"floats":         map[string]any{"zero": 0.0, "frac": 1.5, "small": 1e-5},
+		"string slice":   []string{"a", "b"},
+		"nil str slice":  []string(nil),
+		"map slice":      []map[string]any{{"k": 1}, {"k": []string{"x"}}},
+		"nil map slice":  []map[string]any(nil),
+		"valid numbers":  []any{json.Number("0"), json.Number("-1.25e+3"), json.Number("9007199254740993")},
+		"empty map":      map[string]any{},
+		"empty map list": []map[string]any{},
+	} {
+		got, ok := NormalizeValue(value)
+		if !ok {
+			t.Fatalf("%s: NormalizeValue declined supported value %#v", name, value)
+		}
+		if want := roundTrip(t, value); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: NormalizeValue = %#v, want %#v", name, got, want)
+		}
+	}
+
+	for name, value := range map[string]any{
+		"struct":         struct{ A int }{1},
+		"invalid utf8":   map[string]any{"s": "\xff"},
+		"bad number":     json.Number("01"),
+		"number trailer": json.Number("1."),
+		"number exp":     json.Number("1e"),
+	} {
+		if _, ok := NormalizeValue(value); ok {
+			t.Fatalf("%s: NormalizeValue accepted %#v", name, value)
+		}
+	}
+}

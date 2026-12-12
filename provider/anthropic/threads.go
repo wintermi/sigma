@@ -11,6 +11,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"slices"
 	"sync"
 
 	"github.com/wintermi/sigma"
@@ -30,9 +32,6 @@ const (
 	// used session is cheap: its thread has most likely expired, and its next
 	// request just starts a new one.
 	maxThreadSessions = 10_000
-
-	// textBlockType is both a text block's type and its text field name.
-	textBlockType = "text"
 
 	providerOptionDisableContinuation   = "disable_continuation"
 	providerOptionDisableContinuationGo = "disableContinuation"
@@ -235,51 +234,120 @@ func threadSettings(endpoint string, beta string, full map[string]any) string {
 	}))
 }
 
+func encodeWithoutCacheControl(value any) []byte {
+	var buf bytes.Buffer
+	writeCanonicalWithoutCacheControl(&buf, value)
+	return buf.Bytes()
+}
+
 // threadPrefixHash hashes settings and messages, ignoring cache markers,
 // which move between requests without changing what a message means.
 func threadPrefixHash(settings string, messages []any) string {
-	sum := sha256.Sum256(append([]byte(settings), encodeWithoutCacheControl(messages)...))
-	return hex.EncodeToString(sum[:])
+	hasher := sha256.New()
+	_, _ = io.WriteString(hasher, settings)
+	writeCanonicalWithoutCacheControl(hasher, messages)
+	var sum [sha256.Size]byte
+	hasher.Sum(sum[:0])
+	var encoded [sha256.Size * 2]byte
+	hex.Encode(encoded[:], sum[:])
+	return string(encoded[:])
 }
 
-// encodeWithoutCacheControl encodes a value from a normalized payload without
-// its cache markers. The value is already decoded JSON, so the markers are
-// removed before a single encode; encoding, decoding, and encoding again
-// walked the whole history twice more on every turn.
-func encodeWithoutCacheControl(value any) []byte {
-	encoded, _ := json.Marshal(withoutCacheControl(value))
-	return encoded
-}
-
-func withoutCacheControl(value any) any {
+// writeCanonicalWithoutCacheControl streams the canonical JSON encoding of
+// value directly into w while omitting cache_control fields and normalizing
+// string message content into a single text block, avoiding deep-cloning the
+// conversation history.
+func writeCanonicalWithoutCacheControl(w io.Writer, value any) {
 	switch typed := value.(type) {
+	case nil:
+		_, _ = io.WriteString(w, "null")
+	case bool:
+		if typed {
+			_, _ = io.WriteString(w, "true")
+		} else {
+			_, _ = io.WriteString(w, "false")
+		}
+	case string:
+		writeCanonicalJSONString(w, typed)
+	case json.Number:
+		_, _ = io.WriteString(w, string(typed))
 	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, item := range typed {
-			if key == "cache_control" {
-				continue
+		if typed == nil {
+			_, _ = io.WriteString(w, "null")
+			return
+		}
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			if key != "cache_control" {
+				keys = append(keys, key)
 			}
+		}
+		slices.Sort(keys)
+		_, _ = io.WriteString(w, "{")
+		for i, key := range keys {
+			if i > 0 {
+				_, _ = io.WriteString(w, ",")
+			}
+			writeCanonicalJSONString(w, key)
+			_, _ = io.WriteString(w, ":")
+			item := typed[key]
 			// A message's string content means the same as one text block.
 			if text, ok := item.(string); ok && key == "content" {
-				out[key] = []any{map[string]any{providerToolOptionTypeKey: textBlockType, textBlockType: text}}
+				_, _ = io.WriteString(w, `[{"text":`)
+				writeCanonicalJSONString(w, text)
+				_, _ = io.WriteString(w, `,"type":"text"}]`)
 				continue
 			}
-			out[key] = withoutCacheControl(item)
+			writeCanonicalWithoutCacheControl(w, item)
 		}
-		return out
+		_, _ = io.WriteString(w, "}")
 	case []any:
-		out := make([]any, len(typed))
-		for index, item := range typed {
-			out[index] = withoutCacheControl(item)
+		if typed == nil {
+			_, _ = io.WriteString(w, "null")
+			return
 		}
-		return out
+		_, _ = io.WriteString(w, "[")
+		for i, item := range typed {
+			if i > 0 {
+				_, _ = io.WriteString(w, ",")
+			}
+			writeCanonicalWithoutCacheControl(w, item)
+		}
+		_, _ = io.WriteString(w, "]")
 	default:
-		return value
+		encoded, _ := json.Marshal(typed)
+		_, _ = w.Write(encoded)
 	}
+}
+
+func writeCanonicalJSONString(w io.Writer, s string) {
+	if isPlainJSONASCII(s) {
+		_, _ = io.WriteString(w, `"`)
+		_, _ = io.WriteString(w, s)
+		_, _ = io.WriteString(w, `"`)
+		return
+	}
+	encoded, _ := json.Marshal(s)
+	_, _ = w.Write(encoded)
+}
+
+func isPlainJSONASCII(s string) bool {
+	for i := range len(s) {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return false
+		}
+	}
+	return true
 }
 
 // normalizedPayload returns payload as decoded JSON, keeping exact numbers.
 func normalizedPayload(payload map[string]any) (map[string]any, error) {
+	if cloned, ok := jsonutil.NormalizeValue(payload); ok {
+		if out, ok := cloned.(map[string]any); ok {
+			return out, nil
+		}
+	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err

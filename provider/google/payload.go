@@ -328,12 +328,13 @@ func googleToolResultContents(model sigma.Model, message sigma.Message, ids *goo
 	if id := ids.normalize(message.ToolCallID); id != "" {
 		functionResponse["id"] = id
 	}
-	if len(images) > 0 && supportsGoogleMultimodalFunctionResponse(model.ID) {
+	multimodal := len(images) > 0 && supportsGoogleMultimodalFunctionResponse(model.ID)
+	if multimodal {
 		functionResponse["parts"] = images
 	}
 	part := map[string]any{"functionResponse": functionResponse}
 	contents := []map[string]any{{"role": "user", "parts": []map[string]any{part}}}
-	if len(images) > 0 && !supportsGoogleMultimodalFunctionResponse(model.ID) {
+	if len(images) > 0 && !multimodal {
 		sidecar := make([]map[string]any, 0, 1+len(images))
 		sidecar = append(sidecar, map[string]any{"text": "Tool result image:"})
 		sidecar = append(sidecar, images...)
@@ -344,14 +345,23 @@ func googleToolResultContents(model sigma.Model, message sigma.Message, ids *goo
 
 func googleToolResultContent(blocks []sigma.ContentBlock) (string, []map[string]any, error) {
 	var text string
+	var builder strings.Builder
 	var images []map[string]any
 	for _, block := range blocks {
 		switch block.Type {
 		case sigma.ContentBlockText:
-			if text != "" {
-				text += "\n"
+			cleaned := providertext.Clean(block.Text)
+			if builder.Len() == 0 && text == "" {
+				text = cleaned
+				continue
 			}
-			text += providertext.Clean(block.Text)
+			if builder.Len() == 0 {
+				builder.WriteString(text)
+			}
+			if builder.Len() > 0 {
+				builder.WriteByte('\n')
+			}
+			builder.WriteString(cleaned)
 		case sigma.ContentBlockImage:
 			image, err := googleImage(block)
 			if err != nil {
@@ -361,6 +371,9 @@ func googleToolResultContent(blocks []sigma.ContentBlock) (string, []map[string]
 		default:
 			return "", nil, fmt.Errorf("google generative ai: unsupported tool result content block %q", block.Type)
 		}
+	}
+	if builder.Len() > 0 {
+		return builder.String(), images, nil
 	}
 	return text, images, nil
 }
@@ -791,20 +804,19 @@ func validThoughtSignature(signature string) bool {
 func sanitizeForOpenAPI(value any) any {
 	switch v := value.(type) {
 	case map[string]any:
-		out := make(map[string]any, len(v))
 		for key, nested := range v {
 			if isJSONSchemaMetaDeclaration(key) {
+				delete(v, key)
 				continue
 			}
-			out[key] = sanitizeForOpenAPI(nested)
+			v[key] = sanitizeForOpenAPI(nested)
 		}
-		return out
+		return v
 	case []any:
-		out := make([]any, len(v))
 		for index, nested := range v {
-			out[index] = sanitizeForOpenAPI(nested)
+			v[index] = sanitizeForOpenAPI(nested)
 		}
-		return out
+		return v
 	default:
 		return value
 	}
@@ -818,36 +830,32 @@ func sanitizeForOpenAPI(value any) any {
 func rewriteConstAsEnum(value any, isNameMap bool) any {
 	switch v := value.(type) {
 	case []any:
-		out := make([]any, len(v))
 		for index, nested := range v {
-			out[index] = rewriteConstAsEnum(nested, false)
+			v[index] = rewriteConstAsEnum(nested, false)
 		}
-		return out
+		return v
 	case map[string]any:
-		out := make(map[string]any, len(v))
 		for key, nested := range v {
 			switch {
 			case isNameMap || jsonSchemaSubschemaKeyword(key):
-				out[key] = rewriteConstAsEnum(nested, false)
+				v[key] = rewriteConstAsEnum(nested, false)
 			case jsonSchemaNameMapKeyword(key):
-				out[key] = rewriteConstAsEnum(nested, true)
-			default:
-				out[key] = nested
+				v[key] = rewriteConstAsEnum(nested, true)
 			}
 		}
 		if isNameMap {
-			return out
+			return v
 		}
-		if constant, ok := out["const"]; ok {
-			if _, hasEnum := out["enum"]; !hasEnum {
+		if constant, ok := v["const"]; ok {
+			if _, hasEnum := v["enum"]; !hasEnum {
 				switch constant.(type) {
 				case string, json.Number, float64, int, int64:
-					delete(out, "const")
-					out["enum"] = []any{constant}
+					delete(v, "const")
+					v["enum"] = []any{constant}
 				}
 			}
 		}
-		return out
+		return v
 	default:
 		return value
 	}
@@ -1045,7 +1053,7 @@ func jsonValue(value any) (any, error) {
 		return jsonValue(map[string]any(v))
 	default:
 		// Arguments decoded from a provider response only need a copy.
-		if cloned, ok := jsonutil.CloneDecoded(value); ok {
+		if cloned, ok := jsonutil.NormalizeValue(value); ok {
 			return cloned, nil
 		}
 		data, err := json.Marshal(value)
@@ -1098,6 +1106,18 @@ func validateSingleCandidate(model sigma.Model, payload map[string]any) error {
 	if !supplied {
 		return nil
 	}
+	if fields, ok := config.(map[string]any); ok && fields != nil {
+		count, hasCount := fields["candidateCount"]
+		if !hasCount {
+			return nil
+		}
+		if valid, handled := fastSingleCandidate(count); handled {
+			if valid {
+				return nil
+			}
+			return &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: "google generationConfig requires candidateCount to be one"}
+		}
+	}
 	data, err := json.Marshal(config)
 	var fields map[string]any
 	if err == nil {
@@ -1110,4 +1130,27 @@ func validateSingleCandidate(model sigma.Model, payload map[string]any) error {
 		}
 	}
 	return &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: "google generationConfig requires candidateCount to be one"}
+}
+
+func fastSingleCandidate(count any) (valid bool, handled bool) {
+	switch typed := count.(type) {
+	case int:
+		return typed == 1, true
+	case int64:
+		return typed == 1, true
+	case int32:
+		return typed == 1, true
+	case uint:
+		return typed == 1, true
+	case uint64:
+		return typed == 1, true
+	case float64:
+		return typed == 1, true
+	case json.Number:
+		return jsonutil.IsOne(typed), true
+	case nil, bool, string, map[string]any, []any:
+		return false, true
+	default:
+		return false, false
+	}
 }

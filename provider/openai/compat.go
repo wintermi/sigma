@@ -341,6 +341,18 @@ func unsafeCredentialHeader(key string) bool {
 }
 
 func routingMap(value any) map[string]any {
+	switch v := value.(type) {
+	case nil:
+		return nil
+	case *sigma.OpenRouterRoutingPreference:
+		if v == nil {
+			return nil
+		}
+	case *sigma.VercelAIGatewayRoutingPreference:
+		if v == nil {
+			return nil
+		}
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return nil

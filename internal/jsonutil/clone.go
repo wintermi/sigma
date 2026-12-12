@@ -7,6 +7,8 @@ package jsonutil
 
 import (
 	"encoding/json"
+	"math"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -60,11 +62,159 @@ func CloneDecoded(value any) (any, bool) {
 	}
 }
 
-// validNumber reports whether n is a JSON number literal, as encoding a
-// json.Number requires: a valid JSON value that starts with a minus sign or
-// digit and ends with a digit can only be a number.
+// NormalizeValue converts common Go JSON-shaped values (including
+// []map[string]any, []string, integers, and standard decimal float64s) into
+// the exact isolated form json.Marshal followed by Decode produces, without
+// encoding or decoding. It returns false for any other value so callers can
+// fall back to json.Marshal and Decode.
+func NormalizeValue(value any) (any, bool) {
+	switch v := value.(type) {
+	case nil:
+		return nil, true
+	case map[string]any:
+		return normalizeMap(v)
+	case []any:
+		if v == nil {
+			return nil, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			cloned, ok := NormalizeValue(item)
+			if !ok {
+				return nil, false
+			}
+			out[i] = cloned
+		}
+		return out, true
+	case []map[string]any:
+		if v == nil {
+			return nil, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			cloned, ok := normalizeMap(item)
+			if !ok {
+				return nil, false
+			}
+			out[i] = cloned
+		}
+		return out, true
+	case []string:
+		if v == nil {
+			return nil, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			if !utf8.ValidString(item) {
+				return nil, false
+			}
+			out[i] = item
+		}
+		return out, true
+	case string:
+		return v, utf8.ValidString(v)
+	case json.Number:
+		return v, validNumber(v)
+	case bool:
+		return v, true
+	case int:
+		return json.Number(strconv.Itoa(v)), true
+	case int64:
+		return json.Number(strconv.FormatInt(v, 10)), true
+	case int32:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case int16:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case int8:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case uint:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint64:
+		return json.Number(strconv.FormatUint(v, 10)), true
+	case uint32:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint16:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint8:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, false
+		}
+		abs := math.Abs(v)
+		if v == 0 || (abs >= 1e-6 && abs < 1e21) {
+			return json.Number(strconv.FormatFloat(v, 'f', -1, 64)), true
+		}
+		return nil, false
+	default:
+		return nil, false
+	}
+}
+
+func normalizeMap(v map[string]any) (any, bool) {
+	if v == nil {
+		return nil, true
+	}
+	out := make(map[string]any, len(v))
+	for key, item := range v {
+		if !utf8.ValidString(key) {
+			return nil, false
+		}
+		cloned, ok := NormalizeValue(item)
+		if !ok {
+			return nil, false
+		}
+		out[key] = cloned
+	}
+	return out, true
+}
+
+// validNumber reports whether n is a valid RFC 8259 JSON number literal
+// without allocating a byte copy.
 func validNumber(n json.Number) bool {
-	return len(n) > 0 && (n[0] == '-' || isDigit(n[0])) && isDigit(n[len(n)-1]) && json.Valid([]byte(n))
+	s := string(n)
+	i := 0
+	if len(s) == 0 {
+		return false
+	}
+	if s[i] == '-' {
+		i++
+		if i == len(s) {
+			return false
+		}
+	}
+	if s[i] == '0' {
+		i++
+	} else if s[i] >= '1' && s[i] <= '9' {
+		i++
+		for i < len(s) && isDigit(s[i]) {
+			i++
+		}
+	} else {
+		return false
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		if i == len(s) || !isDigit(s[i]) {
+			return false
+		}
+		for i < len(s) && isDigit(s[i]) {
+			i++
+		}
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		if i == len(s) || !isDigit(s[i]) {
+			return false
+		}
+		for i < len(s) && isDigit(s[i]) {
+			i++
+		}
+	}
+	return i == len(s)
 }
 
 func isDigit(c byte) bool {

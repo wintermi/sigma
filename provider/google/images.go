@@ -96,7 +96,7 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGoogleImagesResponseBytes+1))
+	body, err := readBoundedGoogleImageResponse(resp, maxGoogleImagesResponseBytes+1)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
@@ -113,6 +113,18 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 		return decodeGoogleImagenResponse(body, model)
 	}
 	return decodeGoogleGeminiImageResponse(body, model)
+}
+
+func readBoundedGoogleImageResponse(resp *http.Response, limit int64) ([]byte, error) {
+	const maxPrealloc = 16 << 20
+	var buf bytes.Buffer
+	if resp.ContentLength > 0 {
+		buf.Grow(int(min(resp.ContentLength, limit, maxPrealloc)))
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(resp.Body, limit)); err != nil {
+		return nil, err //nolint:wrapcheck // Preserve underlying transport/context read errors identically to io.ReadAll.
+	}
+	return buf.Bytes(), nil
 }
 
 func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (*http.Request, error) {

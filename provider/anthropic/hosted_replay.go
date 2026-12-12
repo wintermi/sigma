@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/wintermi/sigma"
 	"github.com/wintermi/sigma/internal/jsonutil"
@@ -81,6 +82,11 @@ func invalidRequestErrorf(format string, args ...any) error {
 }
 
 func decodeHostedReplay(value any) (hostedReplay, error) {
+	if m, ok := value.(map[string]any); ok && m != nil {
+		if replay, handled, err := decodeHostedReplayMap(m); handled {
+			return replay, err
+		}
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return hostedReplay{}, invalidRequestErrorf("invalid hosted replay: %v", err)
@@ -102,6 +108,114 @@ func decodeHostedReplay(value any) (hostedReplay, error) {
 		return replay, invalidRequestErrorf("invalid hosted replay: %v", err)
 	}
 	return replay, nil
+}
+
+func decodeHostedReplayMap(m map[string]any) (hostedReplay, bool, error) {
+	for key := range m {
+		if (key != "provider" && strings.EqualFold(key, "provider")) ||
+			(key != "api" && strings.EqualFold(key, "api")) ||
+			(key != "model" && strings.EqualFold(key, "model")) ||
+			(key != serverToolUseType && strings.EqualFold(key, serverToolUseType)) ||
+			(key != "results_after" && strings.EqualFold(key, "results_after")) {
+			return hostedReplay{}, false, nil
+		}
+	}
+	for _, key := range []string{serverToolUseType, "results_after"} {
+		if raw, ok := m[key]; ok && isNilReplayValue(raw) {
+			return hostedReplay{}, true, invalidRequestErrorf("null hosted replay field %q", key)
+		}
+	}
+	var replay hostedReplay
+	if v, ok := m["provider"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		replay.Provider = sigma.ProviderID(s)
+	}
+	if v, ok := m["api"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		replay.API = sigma.API(s)
+	}
+	if v, ok := m["model"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		replay.Model = sigma.ModelID(s)
+	}
+	if v, ok := m[serverToolUseType]; ok {
+		cloned, ok := jsonutil.NormalizeValue(v)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		call, ok := cloned.(map[string]any)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		replay.ServerCall = call
+	}
+	if v, ok := m["results_after"]; ok {
+		results, ok := cloneHostedReplayResults(v)
+		if !ok {
+			return hostedReplay{}, false, nil
+		}
+		replay.Results = results
+	}
+	return replay, true, nil
+}
+
+func isNilReplayValue(v any) bool {
+	switch typed := v.(type) {
+	case nil:
+		return true
+	case map[string]any:
+		return typed == nil
+	case []map[string]any:
+		return typed == nil
+	case []any:
+		return typed == nil
+	default:
+		return false
+	}
+}
+
+func cloneHostedReplayResults(value any) ([]map[string]any, bool) {
+	switch items := value.(type) {
+	case []map[string]any:
+		out := make([]map[string]any, len(items))
+		for i, item := range items {
+			cloned, ok := jsonutil.NormalizeValue(item)
+			if !ok {
+				return nil, false
+			}
+			m, ok := cloned.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			out[i] = m
+		}
+		return out, true
+	case []any:
+		out := make([]map[string]any, len(items))
+		for i, item := range items {
+			cloned, ok := jsonutil.NormalizeValue(item)
+			if !ok {
+				return nil, false
+			}
+			m, ok := cloned.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			out[i] = m
+		}
+		return out, true
+	default:
+		return nil, false
+	}
 }
 
 func anthropicReplayContent(message sigma.Message, compat messagesCompat) ([]map[string]any, error) {

@@ -172,7 +172,8 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 	}
 
 	transformed.Messages = transform.GroupToolResults(transformed.Messages)
-	messages, err := converseMessages(model, transformed)
+	isClaude := isClaudeBedrockModel(model)
+	messages, err := converseMessages(isClaude, transformed)
 	if err != nil {
 		return ConverseRequest{}, err
 	}
@@ -191,7 +192,7 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		payload.InferenceConfig.Temperature = nil
 	}
 	// Bedrock caps Claude output at 4096 tokens unless maxTokens is sent.
-	if opts.MaxTokens == nil && model.MaxOutputTokens > 0 && isClaudeBedrockModel(model) {
+	if opts.MaxTokens == nil && model.MaxOutputTokens > 0 && isClaude {
 		if payload.InferenceConfig == nil {
 			payload.InferenceConfig = &ConverseInferenceConfig{}
 		}
@@ -234,7 +235,7 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 	}
 	// Claude rejects thinking when tool_choice forces a tool, and structured
 	// output depends on forcing the synthetic tool, so it takes precedence.
-	if isClaudeBedrockModel(model) && responseFormatToolForced(payload.ToolChoice) {
+	if isClaude && responseFormatToolForced(payload.ToolChoice) {
 		return payload, nil
 	}
 	if thinkingFields := bedrockThinkingFields(model, opts, config, &payload); len(thinkingFields) > 0 {
@@ -247,7 +248,7 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 			}
 			payload.AdditionalModelRequestFields[key] = value
 		}
-		if isClaudeBedrockModel(model) && claudeThinkingEnabled(thinkingFields) {
+		if isClaude && claudeThinkingEnabled(thinkingFields) {
 			omitClaudeThinkingSampling(payload.InferenceConfig)
 		}
 	}
@@ -461,12 +462,12 @@ func unsupportedError(model sigma.Model, message string) error {
 	}
 }
 
-func converseMessages(model sigma.Model, req sigma.Request) ([]ConverseMessage, error) {
+func converseMessages(isClaude bool, req sigma.Request) ([]ConverseMessage, error) {
 	messages := make([]ConverseMessage, 0, len(req.Messages))
 	for index := 0; index < len(req.Messages); index++ {
 		message := req.Messages[index]
 		if message.Role == sigma.RoleTool {
-			converted, next, err := converseToolResults(model, req.Messages, index)
+			converted, next, err := converseToolResults(isClaude, req.Messages, index)
 			if err != nil {
 				return nil, err
 			}
@@ -474,7 +475,7 @@ func converseMessages(model sigma.Model, req sigma.Request) ([]ConverseMessage, 
 			index = next - 1
 			continue
 		}
-		converted, err := converseMessage(model, message)
+		converted, err := converseMessage(isClaude, message)
 		if err != nil {
 			return nil, err
 		}
@@ -516,23 +517,23 @@ func appendConverseMessage(messages []ConverseMessage, message ConverseMessage) 
 	return messages
 }
 
-func converseMessage(model sigma.Model, message sigma.Message) (ConverseMessage, error) {
+func converseMessage(isClaude bool, message sigma.Message) (ConverseMessage, error) {
 	switch message.Role {
 	case sigma.RoleUser, sigma.RoleDeveloper:
 		content, err := converseInputContent(message.Content)
 		return ConverseMessage{Role: "user", Content: content}, err
 	case sigma.RoleAssistant:
-		content, err := converseAssistantContent(model, message.Content)
+		content, err := converseAssistantContent(isClaude, message.Content)
 		return ConverseMessage{Role: "assistant", Content: content}, err
 	case sigma.RoleTool:
-		converted, _, err := converseToolResults(model, []sigma.Message{message}, 0)
+		converted, _, err := converseToolResults(isClaude, []sigma.Message{message}, 0)
 		return converted, err
 	default:
 		return ConverseMessage{}, fmt.Errorf("bedrock converse stream: unsupported message role %q", message.Role)
 	}
 }
 
-func converseToolResults(model sigma.Model, messages []sigma.Message, start int) (ConverseMessage, int, error) {
+func converseToolResults(isClaude bool, messages []sigma.Message, start int) (ConverseMessage, int, error) {
 	content := []ConverseContentBlock{}
 	var errorImages []ConverseContentBlock
 	index := start
@@ -541,7 +542,7 @@ func converseToolResults(model sigma.Model, messages []sigma.Message, start int)
 		// Claude rejects error tool results containing anything but text, so
 		// for Claude their images follow the turn's tool results.
 		split, hasErrorImages := transform.SplitErrorToolResultImages(message)
-		hasErrorImages = hasErrorImages && isClaudeBedrockModel(model)
+		hasErrorImages = hasErrorImages && isClaude
 		if hasErrorImages {
 			message.Content = split.Content
 		}
@@ -637,7 +638,7 @@ func converseInputContent(blocks []sigma.ContentBlock) ([]ConverseContentBlock, 
 	return content, nil
 }
 
-func converseAssistantContent(model sigma.Model, blocks []sigma.ContentBlock) ([]ConverseContentBlock, error) {
+func converseAssistantContent(isClaude bool, blocks []sigma.ContentBlock) ([]ConverseContentBlock, error) {
 	content := make([]ConverseContentBlock, 0, len(blocks))
 	for _, block := range blocks {
 		switch block.Type {
@@ -653,13 +654,13 @@ func converseAssistantContent(model sigma.Model, blocks []sigma.ContentBlock) ([
 			// Claude streams signed thinking without text when its display is
 			// omitted, and requires the signed block back before the tool use
 			// that followed it.
-			signedClaude := isClaudeBedrockModel(model) && strings.TrimSpace(block.Signature) != ""
+			signedClaude := isClaude && strings.TrimSpace(block.Signature) != ""
 			if strings.TrimSpace(thinkingText) == "" && !block.Redacted && !signedClaude {
 				continue
 			}
 			signature := block.Signature
 			if !block.Redacted {
-				if !isClaudeBedrockModel(model) {
+				if !isClaude {
 					signature = ""
 				} else if strings.TrimSpace(signature) == "" {
 					content = append(content, ConverseContentBlock{Type: converseBlockText, Text: thinkingText})
@@ -1298,9 +1299,10 @@ func modelMatchCandidates(model sigma.Model) []string {
 	return candidates
 }
 
+var modelCandidateReplacer = strings.NewReplacer(" ", "-", "_", "-", ".", "-", ":", "-")
+
 func normalizeModelCandidate(value string) string {
-	replacer := strings.NewReplacer(" ", "-", "_", "-", ".", "-", ":", "-")
-	return replacer.Replace(value)
+	return modelCandidateReplacer.Replace(value)
 }
 
 func stringMapOption(options map[string]any, key string) map[string]string {
@@ -1375,9 +1377,11 @@ func jsonValue(value any) (any, error) {
 			return nil, err
 		}
 		return out, nil
+	case sigma.Schema:
+		return jsonValue(map[string]any(v))
 	default:
 		// Arguments decoded from a provider response only need a copy.
-		if cloned, ok := jsonutil.CloneDecoded(value); ok {
+		if cloned, ok := jsonutil.NormalizeValue(value); ok {
 			return cloned, nil
 		}
 		data, err := json.Marshal(value)

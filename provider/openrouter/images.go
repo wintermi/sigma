@@ -143,13 +143,16 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	return decodeResponse(respBody, model)
 }
 
-const maxImageResponseBytes = 64 << 20
+const (
+	maxImageResponseBytes    = 64 << 20
+	maxPreallocImageResponse = 16 << 20
+)
 
 func readImageResponse(resp *http.Response) ([]byte, error) {
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		return readBoundedBody(resp.Body, 8<<20, resp.ContentLength)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxImageResponseBytes+1))
+	body, err := readBoundedBody(resp.Body, maxImageResponseBytes+1, resp.ContentLength)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +160,17 @@ func readImageResponse(resp *http.Response) ([]byte, error) {
 		return nil, errImageResponseTooLarge
 	}
 	return body, nil
+}
+
+func readBoundedBody(reader io.Reader, limit int64, contentLength int64) ([]byte, error) {
+	var buf bytes.Buffer
+	if contentLength > 0 {
+		buf.Grow(int(min(contentLength, limit, maxPreallocImageResponse)))
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(reader, limit)); err != nil {
+		return nil, err //nolint:wrapcheck // Preserve underlying transport/context read errors identically to io.ReadAll.
+	}
+	return buf.Bytes(), nil
 }
 
 var errImageResponseTooLarge = errors.New("openrouter images: response exceeds 64 MiB limit")
@@ -247,6 +261,12 @@ func modelID(model sigma.ImageModel, req sigma.ImageRequest) sigma.ModelID {
 }
 
 func content(req sigma.ImageRequest) (any, error) {
+	if len(req.Inputs) == 0 {
+		if req.Prompt == "" {
+			return nil, fmt.Errorf("openrouter images: prompt or input content is required")
+		}
+		return req.Prompt, nil
+	}
 	parts := make([]map[string]any, 0, len(req.Inputs)+1)
 	if req.Prompt != "" {
 		parts = append(parts, map[string]any{"type": "text", "text": req.Prompt})
@@ -595,11 +615,15 @@ func providerModel(providerModel string, fallback sigma.ModelID) sigma.ModelID {
 }
 
 func outputContent(content json.RawMessage) ([]sigma.ImageInput, error) {
-	if len(content) == 0 || string(content) == "null" {
+	trimmed := bytes.TrimSpace(content)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, nil
 	}
-	var text string
-	if err := json.Unmarshal(content, &text); err == nil {
+	if trimmed[0] == '"' {
+		var text string
+		if err := json.Unmarshal(trimmed, &text); err != nil {
+			return nil, fmt.Errorf("openrouter images: decode output content: %w", err)
+		}
 		if text == "" {
 			return nil, nil
 		}
@@ -607,7 +631,7 @@ func outputContent(content json.RawMessage) ([]sigma.ImageInput, error) {
 	}
 
 	var parts []contentPart
-	if err := json.Unmarshal(content, &parts); err != nil {
+	if err := json.Unmarshal(trimmed, &parts); err != nil {
 		return nil, fmt.Errorf("openrouter images: decode output content: %w", err)
 	}
 	out := make([]sigma.ImageInput, 0, len(parts))

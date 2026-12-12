@@ -85,7 +85,7 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxImagesResponseBytes+1))
+	body, err := readBoundedImageResponse(resp, maxImagesResponseBytes+1)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			return sigma.AssistantImages{StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
@@ -100,6 +100,18 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	}
 
 	return decodeImagesResponse(body, model, req)
+}
+
+func readBoundedImageResponse(resp *http.Response, limit int64) ([]byte, error) {
+	const maxPrealloc = 16 << 20
+	var buf bytes.Buffer
+	if resp.ContentLength > 0 {
+		buf.Grow(int(min(resp.ContentLength, limit, maxPrealloc)))
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(resp.Body, limit)); err != nil {
+		return nil, err //nolint:wrapcheck // Preserve underlying transport/context read errors identically to io.ReadAll.
+	}
+	return buf.Bytes(), nil
 }
 
 // StreamImages sends req to OpenAI's streaming image endpoint.

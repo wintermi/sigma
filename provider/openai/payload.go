@@ -751,8 +751,6 @@ func sameOpenAICompletionsProvenance(model sigma.Model, message sigma.Message) b
 // mapChatToolCallIDs reserves existing safe IDs before allocating wire IDs.
 // Hash the entire source ID, including Responses item IDs, to retain identity.
 func mapChatToolCallIDs(messages []sigma.Message) []sigma.Message {
-	mapped := map[string]string{"": ""}
-	used := make(map[string]bool)
 	safe := func(id string) bool {
 		if id == "" || len(id) > 40 {
 			return false
@@ -766,16 +764,37 @@ func mapChatToolCallIDs(messages []sigma.Message) []sigma.Message {
 		}
 		return true
 	}
+	needsMapping := false
+	for i := range messages {
+		if id := messages[i].ToolCallID; id != "" && !safe(id) {
+			needsMapping = true
+			break
+		}
+		for j := range messages[i].Content {
+			if id := messages[i].Content[j].ToolCallID; id != "" && !safe(id) {
+				needsMapping = true
+				break
+			}
+		}
+		if needsMapping {
+			break
+		}
+	}
+	if !needsMapping {
+		return messages
+	}
+	mapped := map[string]string{"": ""}
+	used := make(map[string]bool)
 	reserve := func(id string) {
 		if safe(id) {
 			mapped[id] = id
 			used[id] = true
 		}
 	}
-	for _, message := range messages {
-		reserve(message.ToolCallID)
-		for _, block := range message.Content {
-			reserve(block.ToolCallID)
+	for i := range messages {
+		reserve(messages[i].ToolCallID)
+		for j := range messages[i].Content {
+			reserve(messages[i].Content[j].ToolCallID)
 		}
 	}
 	normalize := func(id string) string {
@@ -1000,7 +1019,12 @@ func jsonValue(value any) (any, error) {
 			return nil, err
 		}
 		return out, nil
+	case sigma.Schema:
+		return jsonValue(map[string]any(v))
 	default:
+		if cloned, ok := jsonutil.NormalizeValue(value); ok {
+			return cloned, nil
+		}
 		data, err := json.Marshal(value)
 		if err != nil {
 			return nil, err

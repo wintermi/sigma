@@ -609,20 +609,28 @@ type radiusTool struct {
 
 func requestPayload(model sigma.Model, req sigma.Request, opts sigma.Options) (radiusPayload, error) {
 	req = transform.PrepareReplay(model, req)
-	messages := make([]radiusMessage, 0, len(req.Messages)+1)
-	for _, message := range req.Messages {
-		converted, err := messagePayload(message)
-		if err != nil {
-			return radiusPayload{}, err
-		}
-		messages = append(messages, converted)
-	}
 	tools := make([]radiusTool, 0, len(req.Tools))
 	for _, tool := range req.Tools {
 		if tool.ProviderDefinedType != "" {
 			return radiusPayload{}, unsupportedError(model, "provider-defined tools are not supported")
 		}
 		tools = append(tools, radiusTool{Name: tool.Name, Description: tool.Description, Parameters: tool.InputSchema})
+	}
+	hasSystem := req.SystemPrompt != "" || len(tools) > 0
+	capacity := len(req.Messages)
+	if hasSystem {
+		capacity++
+	}
+	messages := make([]radiusMessage, 0, capacity)
+	if hasSystem {
+		messages = append(messages, radiusMessage{Role: "system", Content: req.SystemPrompt, ToolsAdded: tools})
+	}
+	for _, message := range req.Messages {
+		converted, err := messagePayload(message)
+		if err != nil {
+			return radiusPayload{}, err
+		}
+		messages = append(messages, converted)
 	}
 	options := radiusOptions{
 		Temperature:    opts.Temperature,
@@ -638,10 +646,6 @@ func requestPayload(model sigma.Model, req sigma.Request, opts sigma.Options) (r
 			return radiusPayload{}, unsupportedError(model, fmt.Sprintf("thinking level %q is not supported", opts.ReasoningLevel))
 		}
 		options.Reasoning = string(opts.ReasoningLevel)
-	}
-	if req.SystemPrompt != "" || len(tools) > 0 {
-		system := radiusMessage{Role: "system", Content: req.SystemPrompt, ToolsAdded: tools}
-		messages = append([]radiusMessage{system}, messages...)
 	}
 	return radiusPayload{
 		Model:   string(model.ID),
