@@ -40,6 +40,13 @@ func ResponsesStored(metadata map[string]any) bool {
 	return metadata[ResponsesStoredKey] != false
 }
 
+// HasResponsesItem reports whether a block carries a tracked Responses
+// reference, including an unstored item retained only for history.
+func HasResponsesItem(metadata map[string]any) bool {
+	_, tracked := metadata[ResponsesStoredKey].(bool)
+	return tracked && ResponsesItemID(metadata) != ""
+}
+
 // ResponsesItemID returns the provider item identifier, preferring id when
 // both supported metadata keys are present.
 func ResponsesItemID(metadata map[string]any) string {

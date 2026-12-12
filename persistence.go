@@ -196,12 +196,24 @@ func hasAssistantReplayData(message Message, block ContentBlock) bool {
 		if block.Redacted {
 			return true
 		}
-		return message.Provider != "" && message.Model != "" &&
-			(message.API == APIOpenAIResponses || message.API == APIAzureOpenAIResponses) &&
-			providertext.ResponsesItemID(block.ProviderMetadata) != ""
+		return hasResponsesReasoningReference(message, block)
 	default:
 		return false
 	}
+}
+
+func hasResponsesReasoningReference(message Message, block ContentBlock) bool {
+	if message.Provider == "" || message.API == "" || message.Model == "" {
+		return false
+	}
+	// Routed models record the catalog API. A tracked item identifies the
+	// wire protocol even when its ID cannot be replayed.
+	if providertext.HasResponsesItem(block.ProviderMetadata) {
+		return true
+	}
+	// Older histories have only the direct API and item ID.
+	return (message.API == APIOpenAIResponses || message.API == APIAzureOpenAIResponses) &&
+		providertext.ResponsesItemID(block.ProviderMetadata) != ""
 }
 
 func roleAllowsContentBlock(role Role, blockType ContentBlockType) bool {

@@ -72,3 +72,57 @@ func TestOpenCodeRoutedResponsesReplaysHistoryRecordedWithCatalogAPI(t *testing.
 		t.Fatalf("encrypted_content = %v, function_call id = %v; want same-model replay (input %v)", encrypted, itemID, payload.Input)
 	}
 }
+
+func TestOpenCodeRoutedResponsesPersistsEmptyReasoning(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[]},{"type":"message","id":"msg_1","content":[{"type":"output_text","text":"ok"}]}]}}
+
+`)
+	}))
+	t.Cleanup(server.Close)
+	client := opencodeTestClient(t, sigma.ProviderOpenCode, "gpt-routed", sigma.APIOpenAIResponses, nil, false, opencode.RegisterZen, server.URL)
+	model, ok := client.GetModel(sigma.ProviderOpenCode, "gpt-routed")
+	if !ok {
+		t.Fatal("model not registered")
+	}
+	for _, stored := range []bool{true, false} {
+		req := sigma.Request{Messages: []sigma.Message{sigma.UserText("start")}}
+		final, err := client.Complete(t.Context(), model, req, sigma.WithProviderOption(model.Provider, "store", stored))
+		if err != nil {
+			t.Fatal(err)
+		}
+		receiveRequest(t, requests)
+		req.Messages = append(req.Messages, sigma.Message{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, Content: final.Content}, sigma.UserText("next"))
+		data, err := sigma.MarshalRequest(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		history, err := sigma.UnmarshalRequest(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Complete(t.Context(), model, history, sigma.WithProviderOption(model.Provider, "store", true)); err != nil {
+			t.Fatal(err)
+		}
+		var payload struct {
+			Input []struct{ ID string } `json:"input"`
+		}
+		if err := json.Unmarshal(receiveRequest(t, requests).Body, &payload); err != nil {
+			t.Fatal(err)
+		}
+		replayed := false
+		for _, item := range payload.Input {
+			if item.ID == "rs_1" {
+				replayed = true
+			}
+		}
+		if replayed != stored {
+			t.Fatalf("stored=%t: unexpected replay %v", stored, payload.Input)
+		}
+	}
+}

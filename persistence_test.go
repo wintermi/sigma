@@ -619,6 +619,15 @@ func TestPersistReasoningItemWithoutSummary(t *testing.T) {
 	if err := sigma.ValidateRequest(req); err == nil {
 		t.Fatal("accepted empty thinking for a different API")
 	}
+	for _, metadata := range []map[string]any{
+		{"id": "rs_1", "responses_stored": "false"},
+		{"responses_stored": true},
+	} {
+		req.Messages[0].Content[0].ProviderMetadata = metadata
+		if err := sigma.ValidateRequest(req); err == nil {
+			t.Fatalf("accepted incomplete routed reference %v", metadata)
+		}
+	}
 	req.Messages[0].API = sigma.APIAzureOpenAIResponses
 	block.ProviderMetadata = map[string]any{"item_id": "rs_2"}
 	req.Messages[0].Content[0] = block

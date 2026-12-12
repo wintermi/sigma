@@ -53,10 +53,13 @@ and Azure Responses, an item ID alone can preserve a thinking block with
 no summary when the assistant message includes provider, API and model.
 Persistence and replay read `id` first and fall back to `item_id`.
 Reasoning blocks with an ID record the original storage setting in
-`ProviderMetadata["responses_stored"]`. A later request can replay an
-unstored block only with its encrypted content. Older histories without
-this setting retain their previous ID replay behavior. Unresolvable
-items stay in saved history and are omitted from the request.
+`ProviderMetadata["responses_stored"]`. This boolean and the item ID also
+allow a block without a summary to survive persistence when a routed model
+records its catalog API. The assistant message still needs provider, API and
+model. A later request can replay an unstored block only with encrypted
+content. Older histories without this setting retain their previous ID replay
+behavior. Unresolvable items stay in saved history and are omitted from the
+request.
 
 Chat Completions applies the
 same nonempty provenance requirement to both ordered `openai_reasoning_details`
