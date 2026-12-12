@@ -765,3 +765,16 @@ func TestTransformRepairsInstructionsBeforeRoleConversion(t *testing.T) {
 		})
 	}
 }
+
+func TestDelayedToolResultOnlyAnswersNearestCallWithReusedID(t *testing.T) {
+	t.Parallel()
+	call := func(name string) sigma.Message {
+		return sigma.Message{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("same", name, nil)}}
+	}
+	messages := []sigma.Message{call("first"), call("second"), sigma.ToolResult("same", "actual"), call("third")}
+	got := synthesizeUnansweredToolResults(messages)
+	if len(got) != 6 || !got[1].IsError || got[1].ToolName != "first" ||
+		!reflect.DeepEqual(got[3], messages[2]) || !got[5].IsError || got[5].ToolName != "third" {
+		t.Fatalf("result paired with wrong call: %#v", got)
+	}
+}

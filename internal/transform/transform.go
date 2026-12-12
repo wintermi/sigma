@@ -165,66 +165,69 @@ func synthesizeUnansweredToolResults(messages []sigma.Message) []sigma.Message {
 		return nil
 	}
 	repaired := make([]sigma.Message, 0, len(messages))
-	var pending []sigma.ContentBlock
-	var held []sigma.Message
-	answered := make(map[string]struct{})
+	missing := missingToolResultsByTurn(messages)
+	var pending, held []sigma.Message
+	var hasCalls bool
 	insertMissing := func() {
-		for _, call := range pending {
-			if _, ok := answered[call.ToolCallID]; ok {
-				continue
-			}
-			repaired = append(repaired, syntheticToolResult(call))
-		}
+		repaired = append(repaired, pending...)
 		repaired = append(repaired, held...)
 		held = nil
 		pending = nil
-		answered = make(map[string]struct{})
+		hasCalls = false
 	}
-	for _, message := range messages {
+	for i, message := range messages {
 		switch message.Role {
 		case sigma.RoleAssistant:
 			insertMissing()
-			repaired = append(repaired, message)
-			pending = assistantToolCalls(message)
+			pending, hasCalls = missing[i]
 		case sigma.RoleDeveloper:
-			if len(pending) > 0 {
+			if hasCalls {
 				held = append(held, message)
-			} else {
-				repaired = append(repaired, message)
+				continue
 			}
 		case sigma.RoleUser:
 			insertMissing()
-			repaired = append(repaired, message)
 		case sigma.RoleTool:
-			if hasPendingToolCall(pending, message.ToolCallID) {
-				answered[message.ToolCallID] = struct{}{}
-			}
-			repaired = append(repaired, message)
-		default:
-			repaired = append(repaired, message)
+			// Keep actual results ahead of held developer messages.
 		}
+		repaired = append(repaired, message)
 	}
 	insertMissing()
 	return repaired
 }
 
-func assistantToolCalls(message sigma.Message) []sigma.ContentBlock {
-	var calls []sigma.ContentBlock
-	for _, block := range message.Content {
-		if isClientToolCall(block) {
-			calls = append(calls, block)
+// Walk backwards so a delayed result answers only the nearest preceding call
+// with its ID. Keep fully answered turns in the map for developer message ordering.
+func missingToolResultsByTurn(messages []sigma.Message) map[int][]sigma.Message {
+	byTurn := make(map[int][]sigma.Message)
+	results := make(map[string]bool)
+	for i := len(messages) - 1; i >= 0; i-- {
+		message := messages[i]
+		switch message.Role {
+		case sigma.RoleUser, sigma.RoleDeveloper:
+			continue
+		case sigma.RoleTool:
+			results[message.ToolCallID] = true
+		case sigma.RoleAssistant:
+			var missing []sigma.Message
+			var hasCalls bool
+			for _, call := range message.Content {
+				if !isClientToolCall(call) {
+					continue
+				}
+				hasCalls = true
+				if results[call.ToolCallID] {
+					delete(results, call.ToolCallID)
+				} else {
+					missing = append(missing, syntheticToolResult(call))
+				}
+			}
+			if hasCalls {
+				byTurn[i] = missing
+			}
 		}
 	}
-	return calls
-}
-
-func hasPendingToolCall(calls []sigma.ContentBlock, id string) bool {
-	for _, call := range calls {
-		if call.ToolCallID == id {
-			return true
-		}
-	}
-	return false
+	return byTurn
 }
 
 func syntheticToolResult(call sigma.ContentBlock) sigma.Message {

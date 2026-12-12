@@ -352,6 +352,18 @@ func TestResponsesRetainsEarlierToolNameUntilIDIsReused(t *testing.T) {
 		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("a", "read", map[string]any{})}},
 		sigma.ToolResult("a", "ok"), sigma.ToolResult("a|ctc_1", "parsed"),
 	}}
+	req.Tools = []sigma.Tool{
+		{
+			Name: "parse",
+			InputSchema: sigma.Schema{
+				"type":       "object",
+				"properties": sigma.Schema{"command": sigma.Schema{"type": "string"}},
+				"required":   []any{"command"},
+			},
+			OpenAIGrammar: &sigma.OpenAIGrammar{Syntax: sigma.OpenAIGrammarRegex, Definition: ".+"},
+		},
+		{Name: "read", InputSchema: sigma.Schema{"type": "object"}},
+	}
 	data, err := sigma.MarshalRequest(req)
 	if err != nil {
 		t.Fatal(err)
@@ -360,8 +372,20 @@ func TestResponsesRetainsEarlierToolNameUntilIDIsReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _, err := responsesInput(sigma.Model{}, restored, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, responsesStorage{})
-	if err != nil || len(items) != 4 || items[3]["type"] != "custom_tool_call_output" || items[3]["call_id"] != items[0]["call_id"] || items[3]["call_id"] == items[2]["call_id"] {
-		t.Fatalf("lost distinct results: %v, %v", items, err)
+	model := sigma.Model{
+		Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "test",
+		OpenAIResponsesCompat: &sigma.OpenAIResponsesCompat{SupportsGrammarTools: true},
+	}
+	payload, err := responsesPayload(model, restored, sigma.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := payload["input"].([]map[string]any)
+	if len(items) != 4 || items[0]["type"] != "custom_tool_call" || items[1]["type"] != "function_call" || items[0]["call_id"] == items[1]["call_id"] {
+		t.Fatalf("want two distinct calls and one result per call, got %v", items)
+	}
+	if items[2]["type"] != "function_call_output" || items[2]["call_id"] != items[1]["call_id"] || items[2]["output"] != "ok" ||
+		items[3]["type"] != "custom_tool_call_output" || items[3]["call_id"] != items[0]["call_id"] || items[3]["output"] != "parsed" {
+		t.Fatalf("lost distinct results: %v", items)
 	}
 }
