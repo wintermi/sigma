@@ -91,7 +91,7 @@ func validateMessage(message Message, index int, toolCalls map[string]string) er
 	// earlier ID, as some providers do; its results then match the newer call.
 	turnCalls := make(map[string]struct{})
 	for contentIndex, block := range message.Content {
-		if err := validateContentBlock(message.Role, block, index, contentIndex); err != nil {
+		if err := validateContentBlock(message, block, index, contentIndex); err != nil {
 			return err
 		}
 		if block.Type != ContentBlockToolCall {
@@ -122,7 +122,8 @@ func validateAssistantMetadata(message Message, index int) error {
 	}
 }
 
-func validateContentBlock(role Role, block ContentBlock, messageIndex int, contentIndex int) error {
+func validateContentBlock(message Message, block ContentBlock, messageIndex int, contentIndex int) error {
+	role := message.Role
 	if !roleAllowsContentBlock(role, block.Type) {
 		if block.Type == "" {
 			return invalidRequestError("message %d content %d: content block type is required", messageIndex, contentIndex)
@@ -137,7 +138,10 @@ func validateContentBlock(role Role, block ContentBlock, messageIndex int, conte
 			return invalidRequestError("message %d content %d: text block is empty", messageIndex, contentIndex)
 		}
 	case ContentBlockThinking:
-		if block.ThinkingText == "" && block.Signature == "" && block.ProviderSignature == "" && !block.Redacted {
+		// Stored reasoning can be replayed by item ID alone on the originating model.
+		id, _ := block.ProviderMetadata["id"].(string)
+		storedItem := id != "" && message.Model != "" && (message.API == APIOpenAIResponses || message.API == APIAzureOpenAIResponses)
+		if block.ThinkingText == "" && block.Signature == "" && block.ProviderSignature == "" && !block.Redacted && !storedItem {
 			return invalidRequestError("message %d content %d: thinking block has no thinking text or signature", messageIndex, contentIndex)
 		}
 	case ContentBlockImage:

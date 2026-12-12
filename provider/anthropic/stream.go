@@ -498,6 +498,9 @@ func (p *streamParser) emitToolCall(ctx context.Context, index int, argumentsDel
 func (p *streamParser) finalize(ctx context.Context) sigma.AssistantMessage {
 	contentByIndex := make(map[int]sigma.ContentBlock)
 	for _, state := range p.sortedText() {
+		if state.String() == "" && state.ProviderMetadata[hostedReplayKey] == nil && len(p.hostedResults[state.ContentIndex]) == 0 {
+			continue
+		}
 		block := sigma.Text(state.String())
 		block.ProviderMetadata = copyAnyMap(state.ProviderMetadata)
 		contentByIndex[state.ContentIndex] = block

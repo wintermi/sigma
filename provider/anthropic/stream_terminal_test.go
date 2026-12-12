@@ -122,3 +122,19 @@ func TestMessagesStreamUnknownStopReasonsAreTypedErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMessagesStreamDropsEmptyTextPlaceholder(t *testing.T) {
+	t.Parallel()
+	final, err := parseTestMessagesStream(t, anthropicTestEvents(
+		anthropicTestMessageStart,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"Answer"}}`,
+		`{"type":"content_block_stop","index":1}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}`,
+		`{"type":"message_stop"}`,
+	))
+	if err != nil || len(final.Content) != 1 || final.Content[0].Text != "Answer" {
+		t.Fatalf("content %v, error %v", final.Content, err)
+	}
+}

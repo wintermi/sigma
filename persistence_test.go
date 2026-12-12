@@ -601,3 +601,22 @@ func TestValidateRequestAllowsToolCallIDsReusedAcrossTurns(t *testing.T) {
 		t.Fatalf("UnmarshalRequest returned error: %v", err)
 	}
 }
+
+func TestPersistReasoningItemWithoutSummary(t *testing.T) {
+	t.Parallel()
+	block := sigma.Thinking("", "")
+	block.ProviderMetadata = map[string]any{"id": "rs_1"}
+	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, Model: "test", Content: []sigma.ContentBlock{block}}}}
+	data, err := sigma.MarshalRequest(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := sigma.UnmarshalRequest(data)
+	if err != nil || saved.Messages[0].Content[0].ProviderMetadata["id"] != "rs_1" {
+		t.Fatalf("lost reasoning item: %s, %v", data, err)
+	}
+	req.Messages[0].API = sigma.APIOpenAICompletions
+	if err := sigma.ValidateRequest(req); err == nil {
+		t.Fatal("accepted empty thinking for a different API")
+	}
+}
