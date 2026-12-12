@@ -8,6 +8,8 @@ package sigma
 import "context"
 
 // TextProvider adapts a provider API into sigma's streaming text interface.
+// A provider that routes by Model.API can implement AdditionalTextAPIs() []API.
+// The registry records these routes alongside the primary API at registration.
 type TextProvider interface {
 	API() API
 	Stream(context.Context, Model, Request, Options) *Stream

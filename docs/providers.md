@@ -27,8 +27,11 @@ application uses. Use `sigma.NewRegistry` for tests, local endpoints, and
 applications that need explicit provider control.
 
 Each registry supports one text adapter per provider ID. Streaming and
-deferred requests use the registered model's API. If an explicit caller API
-or the registered adapter's API differs from it, the client returns
+deferred requests use the registered model's API. An adapter can declare
+additional routes with `AdditionalTextAPIs() []API` at registration. Its
+`API()` and the registry's `ProviderInfo.TextAPI` report the primary API.
+If the caller selects a different API or the adapter does not support
+the registered model's API, the client returns
 `ErrInvalidOptions` before sending a request. For example, register
 `xai.RegisterResponses` for `grok-4.5`. Use separate registries when an
 application needs both text APIs for the same provider.

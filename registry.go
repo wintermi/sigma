@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -125,15 +126,20 @@ type RegistrySnapshot struct {
 }
 
 type providerRegistration struct {
-	text         TextProvider
-	textAPI      API
-	image        ImageProvider
-	imageAPI     ImageAPI
-	embedding    EmbeddingProvider
-	embeddingAPI EmbeddingAPI
-	textSet      bool
-	imageSet     bool
-	embeddingSet bool
+	text               TextProvider
+	textAPI            API
+	additionalTextAPIs []API
+	image              ImageProvider
+	imageAPI           ImageAPI
+	embedding          EmbeddingProvider
+	embeddingAPI       EmbeddingAPI
+	textSet            bool
+	imageSet           bool
+	embeddingSet       bool
+}
+
+func (p providerRegistration) supportsTextAPI(api API) bool {
+	return api == p.textAPI || slices.Contains(p.additionalTextAPIs, api)
 }
 
 type textModelSourceRegistration struct {
@@ -312,6 +318,13 @@ func (r *Registry) RegisterTextProvider(id ProviderID, provider TextProvider, op
 	if api == "" {
 		return registryError("text provider api is required")
 	}
+	var additional []API
+	if router, ok := provider.(interface{ AdditionalTextAPIs() []API }); ok {
+		additional = slices.Clone(router.AdditionalTextAPIs())
+		if slices.Contains(additional, "") {
+			return registryError("additional text provider api is required")
+		}
+	}
 
 	options := applyRegisterOptions(opts)
 	r.ensure()
@@ -328,6 +341,7 @@ func (r *Registry) RegisterTextProvider(id ProviderID, provider TextProvider, op
 	}
 	registration.text = provider
 	registration.textAPI = api
+	registration.additionalTextAPIs = additional
 	registration.textSet = true
 	r.providers[id] = registration
 	return nil
@@ -719,11 +733,14 @@ func (r *Registry) RefreshEmbeddingModels(ctx context.Context, providers ...Prov
 
 // TextProvider returns the registered text provider for id.
 func (r *Registry) TextProvider(id ProviderID) (TextProvider, bool) {
+	registration := r.textRegistration(id)
+	return registration.text, registration.textSet
+}
+
+func (r *Registry) textRegistration(id ProviderID) providerRegistration {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-
-	registration, ok := r.providers[id]
-	return registration.text, ok && registration.textSet
+	return r.providers[id]
 }
 
 // ImageProvider returns the registered image provider for id.
@@ -1445,7 +1462,7 @@ func (r *Registry) validateTextModelProviderLocked(model Model, metadataOnly boo
 	if !ok || !registration.textSet {
 		return registryError("text provider must be registered before model")
 	}
-	if registration.textAPI != model.API {
+	if !registration.supportsTextAPI(model.API) {
 		return registryError("text model api does not match registered provider")
 	}
 	return nil

@@ -178,15 +178,15 @@ func (c *Client) resolveTextRoute(model Model) (Model, TextProvider, error) {
 	if model.API != "" && model.API != registered.API {
 		return Model{}, nil, invalidOptionsError(model, fmt.Sprintf("requested API %q does not match registered model API %q", model.API, registered.API))
 	}
-	provider, ok := c.registry.TextProvider(model.Provider)
-	if !ok {
+	registration := c.registry.textRegistration(model.Provider)
+	if !registration.textSet {
 		return Model{}, nil, providerNotFoundError(model.Provider, model.ID)
 	}
 	// Built-in model metadata may have been loaded before the adapter.
-	if api := provider.API(); registered.API != api {
-		return Model{}, nil, invalidOptionsError(model, fmt.Sprintf("model API %q does not match registered text provider API %q", registered.API, api))
+	if !registration.supportsTextAPI(registered.API) {
+		return Model{}, nil, invalidOptionsError(model, fmt.Sprintf("model API %q does not match registered text provider API %q", registered.API, registration.textAPI))
 	}
-	return registered, provider, nil
+	return registered, registration.text, nil
 }
 
 // Stream starts a provider stream for model.

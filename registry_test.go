@@ -7,6 +7,7 @@ package sigma_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,47 @@ func (p testTextProvider) Stream(ctx context.Context, model sigma.Model, req sig
 		})
 	}()
 	return stream
+}
+
+type multiAPIProvider struct {
+	testTextProvider
+	apis []sigma.API
+}
+
+func (p multiAPIProvider) AdditionalTextAPIs() []sigma.API { return p.apis }
+
+func TestMultiAPIProviderUsesRegisteredRoutes(t *testing.T) {
+	t.Parallel()
+	registry := sigma.NewRegistry()
+	model := sigma.Model{Provider: "gateway", ID: "model", API: sigma.APIOpenAIResponses}
+	primary := testTextProvider{api: sigma.APIOpenAICompletions}
+	gateway := multiAPIProvider{primary, []sigma.API{model.API}}
+	if err := registry.RegisterTextProvider(model.Provider, gateway); err != nil {
+		t.Fatal(err)
+	}
+	gateway.apis[0] = sigma.APIAnthropicMessages
+	if err := registry.RegisterModel(model); err != nil {
+		t.Fatal(err)
+	}
+	unsupported := sigma.Model{Provider: model.Provider, ID: "other", API: sigma.APIAnthropicMessages}
+	if err := registry.RegisterModel(unsupported); err == nil {
+		t.Fatal("accepted undeclared route")
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	if _, err := client.Complete(t.Context(), model, sigma.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	override := model
+	override.API = primary.API()
+	if _, err := client.Complete(t.Context(), override, sigma.Request{}); !errors.Is(err, sigma.ErrInvalidOptions) {
+		t.Fatalf("caller changed the registered API: %v", err)
+	}
+	if err := registry.RegisterTextProvider(model.Provider, primary, sigma.WithOverride()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Complete(t.Context(), model, sigma.Request{}); !errors.Is(err, sigma.ErrInvalidOptions) {
+		t.Fatalf("stale route after replacement: %v", err)
+	}
 }
 
 type testImageProvider struct {
