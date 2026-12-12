@@ -6,10 +6,11 @@
 package sigma
 
 import (
+	"cmp"
 	"errors"
 	"math"
 	"math/big"
-	"sort"
+	"slices"
 )
 
 var (
@@ -30,50 +31,97 @@ func DotProduct(a, b []float32) (float64, error) {
 	if len(a) != len(b) {
 		return 0, ErrEmbeddingVectorDimensionMismatch
 	}
-	if !finiteEmbeddingVector(a) || !finiteEmbeddingVector(b) {
+	if len(a) == 0 {
+		return 0, nil
+	}
+	// Finite float32 products cannot overflow float64, while any NaN or Inf
+	// element makes the accumulator non-finite irreversibly.
+	score := dotProduct(a, b)
+	if math.IsNaN(score) || math.IsInf(score, 0) {
 		return 0, ErrEmbeddingVectorNonFinite
 	}
-	return dotProduct(a, b), nil
+	return score, nil
 }
 
 // dotProduct is DotProduct for vectors of equal length already known to be
 // finite.
 func dotProduct(a, b []float32) float64 {
+	if len(a) == 0 {
+		return 0
+	}
+	_ = b[len(a)-1]
 	var score float64
-	for i := range a {
-		score += float64(a[i]) * float64(b[i])
+	for i, av := range a {
+		score += float64(av) * float64(b[i])
 	}
 	return score
 }
 
 // CosineSimilarity calculates cosine similarity for two embedding vectors.
 func CosineSimilarity(a, b []float32) (float64, error) {
-	dot, err := DotProduct(a, b)
-	if err != nil {
-		return 0, err
+	if len(a) != len(b) {
+		return 0, ErrEmbeddingVectorDimensionMismatch
 	}
-	normA := embeddingVectorNorm(a)
-	normB := embeddingVectorNorm(b)
-	if normA == 0 || normB == 0 {
+	if len(a) == 0 {
 		return 0, ErrEmbeddingVectorZeroNorm
 	}
-	return dot / (normA * normB), nil
+	_ = b[len(a)-1]
+	var dot, sumA, sumB float64
+	for i, av := range a {
+		fa := float64(av)
+		fb := float64(b[i])
+		dot += fa * fb
+		sumA += fa * fa
+		sumB += fb * fb
+	}
+	if math.IsNaN(sumA) || math.IsInf(sumA, 0) || math.IsNaN(sumB) || math.IsInf(sumB, 0) {
+		return 0, ErrEmbeddingVectorNonFinite
+	}
+	if sumA == 0 || sumB == 0 {
+		return 0, ErrEmbeddingVectorZeroNorm
+	}
+	return dot / (math.Sqrt(sumA) * math.Sqrt(sumB)), nil
 }
 
 // NormalizeEmbeddingVector returns a unit-length copy of vector.
 func NormalizeEmbeddingVector(vector []float32) ([]float32, error) {
-	if !finiteEmbeddingVector(vector) {
-		return nil, ErrEmbeddingVectorNonFinite
-	}
-	norm := embeddingVectorNorm(vector)
-	if norm == 0 {
-		return nil, ErrEmbeddingVectorZeroNorm
+	norm, err := checkedEmbeddingVectorNorm(vector)
+	if err != nil {
+		return nil, err
 	}
 	normalized := make([]float32, len(vector))
 	for i, value := range vector {
 		normalized[i] = float32(float64(value) / norm)
 	}
 	return normalized, nil
+}
+
+// normalizeEmbeddingVectorInPlace normalizes a caller-owned vector without
+// allocating a second slice.
+func normalizeEmbeddingVectorInPlace(vector []float32) error {
+	norm, err := checkedEmbeddingVectorNorm(vector)
+	if err != nil {
+		return err
+	}
+	for i, value := range vector {
+		vector[i] = float32(float64(value) / norm)
+	}
+	return nil
+}
+
+func checkedEmbeddingVectorNorm(vector []float32) (float64, error) {
+	var sumSq float64
+	for _, value := range vector {
+		fv := float64(value)
+		sumSq += fv * fv
+	}
+	if math.IsNaN(sumSq) || math.IsInf(sumSq, 0) {
+		return 0, ErrEmbeddingVectorNonFinite
+	}
+	if sumSq == 0 {
+		return 0, ErrEmbeddingVectorZeroNorm
+	}
+	return math.Sqrt(sumSq), nil
 }
 
 // CombineEmbeddingVectors returns a normalized weighted average of embedding vectors.
@@ -86,35 +134,92 @@ func CombineEmbeddingVectors(vectors [][]float32, weights []int) ([]float32, err
 	}
 	dimensions := len(vectors[0])
 	combined := make([]float64, dimensions)
-	var totalWeight, weightValue big.Int
+	var weightSum int64
+	var bigTotal, bigWeight big.Int
+	useBigWeight := false
+
 	for i, vector := range vectors {
 		if len(vector) != dimensions {
 			return nil, ErrEmbeddingVectorDimensionMismatch
 		}
-		if !finiteEmbeddingVector(vector) {
-			return nil, ErrEmbeddingVectorNonFinite
-		}
 		weight := weights[i]
-		totalWeight.Add(&totalWeight, weightValue.SetInt64(int64(weight)))
+		fw := float64(weight)
 		for j, value := range vector {
-			combined[j] += float64(value) * float64(weight)
+			if value-value != 0 {
+				return nil, ErrEmbeddingVectorNonFinite
+			}
+			combined[j] += float64(value) * fw
 		}
+		weightSum, useBigWeight = accumulateWeight(weightSum, useBigWeight, &bigTotal, &bigWeight, int64(weight))
 	}
-	if totalWeight.Sign() == 0 {
+
+	weightSign := combinedWeightSign(weightSum, useBigWeight, &bigTotal)
+	if weightSign == 0 {
 		return nil, ErrEmbeddingVectorZeroWeight
 	}
-	var norm float64
-	for _, value := range combined {
-		norm = math.Hypot(norm, value)
+	return normalizeCombinedVector(combined, weightSign)
+}
+
+func accumulateWeight(weightSum int64, useBig bool, bigTotal *big.Int, bigWeight *big.Int, w int64) (int64, bool) {
+	if useBig {
+		bigTotal.Add(bigTotal, bigWeight.SetInt64(w))
+		return weightSum, true
 	}
-	if norm == 0 {
+	if sum, ok := addInt64(weightSum, w); ok {
+		return sum, false
+	}
+	bigTotal.SetInt64(weightSum)
+	bigTotal.Add(bigTotal, bigWeight.SetInt64(w))
+	return weightSum, true
+}
+
+func combinedWeightSign(weightSum int64, useBig bool, bigTotal *big.Int) int {
+	if useBig {
+		return bigTotal.Sign()
+	}
+	switch {
+	case weightSum > 0:
+		return 1
+	case weightSum < 0:
+		return -1
+	default:
+		return 0
+	}
+}
+
+func normalizeCombinedVector(combined []float64, weightSign int) ([]float32, error) {
+	var maxAbs float64
+	for _, value := range combined {
+		if abs := math.Abs(value); abs > maxAbs {
+			maxAbs = abs
+		}
+	}
+	if maxAbs == 0 {
 		return nil, ErrEmbeddingVectorZeroNorm
 	}
 	// Normalization cancels the magnitude of the total weight. Its sign still
 	// determines the direction of an average with signed weights.
-	result := make([]float32, dimensions)
+	result := make([]float32, len(combined))
+	sign := float64(weightSign)
+	if maxAbs >= 1e-140 && maxAbs <= 1e140 {
+		var sumSq float64
+		for _, value := range combined {
+			sumSq += value * value
+		}
+		norm := math.Sqrt(sumSq)
+		for i, value := range combined {
+			result[i] = float32(value / norm * sign)
+		}
+		return result, nil
+	}
+	var sumSq float64
+	for _, value := range combined {
+		scaled := value / maxAbs
+		sumSq += scaled * scaled
+	}
+	scaledNorm := math.Sqrt(sumSq)
 	for i, value := range combined {
-		result[i] = float32(value / norm * float64(totalWeight.Sign()))
+		result[i] = float32((value / maxAbs) / scaledNorm * sign)
 	}
 	return result, nil
 }
@@ -124,23 +229,42 @@ func RankEmbeddingsByCosine(query []float32, candidates []Embedding) ([]Embeddin
 	scores := make([]EmbeddingScore, 0, len(candidates))
 	// The query is checked and measured once rather than per candidate. Each
 	// candidate still reports the error CosineSimilarity would.
-	queryFinite, queryNorm := false, 0.0
+	queryFinite, querySumSq, queryNorm := false, 0.0, 0.0
 	if len(candidates) > 0 {
-		queryFinite = finiteEmbeddingVector(query)
-		queryNorm = embeddingVectorNorm(query)
+		for _, value := range query {
+			fv := float64(value)
+			querySumSq += fv * fv
+		}
+		queryFinite = !math.IsNaN(querySumSq) && !math.IsInf(querySumSq, 0)
+		if queryFinite {
+			queryNorm = math.Sqrt(querySumSq)
+		}
 	}
 	for _, candidate := range candidates {
 		if len(candidate.Vector) != len(query) {
 			return nil, ErrEmbeddingVectorDimensionMismatch
 		}
-		if !queryFinite || !finiteEmbeddingVector(candidate.Vector) {
+		if !queryFinite {
 			return nil, ErrEmbeddingVectorNonFinite
 		}
-		candidateNorm := embeddingVectorNorm(candidate.Vector)
-		if queryNorm == 0 || candidateNorm == 0 {
+		var dot, candidateSumSq float64
+		if len(query) > 0 {
+			vec := candidate.Vector
+			_ = vec[len(query)-1]
+			for i, qv := range query {
+				fq := float64(qv)
+				fc := float64(vec[i])
+				dot += fq * fc
+				candidateSumSq += fc * fc
+			}
+		}
+		if math.IsNaN(candidateSumSq) || math.IsInf(candidateSumSq, 0) {
+			return nil, ErrEmbeddingVectorNonFinite
+		}
+		if querySumSq == 0 || candidateSumSq == 0 {
 			return nil, ErrEmbeddingVectorZeroNorm
 		}
-		score := dotProduct(query, candidate.Vector) / (queryNorm * candidateNorm)
+		score := dot / (queryNorm * math.Sqrt(candidateSumSq))
 		scores = append(scores, EmbeddingScore{
 			Embedding: Embedding{
 				Index:  candidate.Index,
@@ -149,28 +273,14 @@ func RankEmbeddingsByCosine(query []float32, candidates []Embedding) ([]Embeddin
 			Score: score,
 		})
 	}
-	sort.SliceStable(scores, func(i, j int) bool {
-		if scores[i].Score == scores[j].Score {
-			return scores[i].Embedding.Index < scores[j].Embedding.Index
+	slices.SortStableFunc(scores, func(a, b EmbeddingScore) int {
+		if a.Score == b.Score {
+			return cmp.Compare(a.Embedding.Index, b.Embedding.Index)
 		}
-		return scores[i].Score > scores[j].Score
+		if a.Score > b.Score {
+			return -1
+		}
+		return 1
 	})
 	return scores, nil
-}
-
-func finiteEmbeddingVector(vector []float32) bool {
-	for _, value := range vector {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
-			return false
-		}
-	}
-	return true
-}
-
-func embeddingVectorNorm(vector []float32) float64 {
-	var sum float64
-	for _, value := range vector {
-		sum += float64(value) * float64(value)
-	}
-	return math.Sqrt(sum)
 }
