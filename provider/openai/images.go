@@ -766,9 +766,13 @@ func decodeImagesResponse(body []byte, model sigma.ImageModel, req sigma.ImageRe
 	images, err := decoded.images(body, model, req)
 	if err == nil && len(images.Images) == 0 {
 		images.StopReason = sigma.StopReasonError
-		err = sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenAIImages), model.ID, http.StatusOK, "", 0, body, fmt.Errorf("openai images: response has no images: %w", sigma.ErrProviderResponse))
+		err = emptyImagesError(model, body)
 	}
 	return images, err
+}
+
+func emptyImagesError(model sigma.ImageModel, body []byte) error {
+	return sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenAIImages), model.ID, http.StatusOK, "", 0, body, fmt.Errorf("openai images: response has no images: %w", sigma.ErrProviderResponse))
 }
 
 // images converts a decoded response. body is the raw response for provider
@@ -892,6 +896,10 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 	}
 	if err == nil && !completed {
 		err = errors.New("openai images: stream ended without completion event")
+	}
+	if err == nil && len(final.Images) == 0 {
+		final.StopReason = sigma.StopReasonError
+		err = emptyImagesError(model, nil)
 	}
 	return final, err
 }
