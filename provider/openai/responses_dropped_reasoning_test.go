@@ -146,3 +146,50 @@ func TestResponsesPayloadReplacesMessageIDWithoutItsReasoning(t *testing.T) {
 		})
 	}
 }
+
+func TestResponsesStoredReasoningRequiresUnchangedID(t *testing.T) {
+	t.Parallel()
+	model := sigma.Model{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "test"}
+	for _, tt := range []struct {
+		name, id, encrypted string
+		wantReplay          bool
+	}{
+		{name: "punctuation", id: "rs:1"},
+		{name: "oversized", id: "rs_" + strings.Repeat("x", 62)},
+		{name: "maximum length", id: "rs_" + strings.Repeat("x", 61), wantReplay: true},
+		{name: "encrypted content can replay independently", id: "rs:1", encrypted: "enc", wantReplay: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			reasoning := sigma.Thinking("summary", "")
+			reasoning.ProviderMetadata = map[string]any{"id": tt.id, "responses_stored": true}
+			reasoning.ProviderSignature = tt.encrypted
+			answer := sigma.Text("answer")
+			answer.ProviderMetadata = map[string]any{"id": "msg_original"}
+			req := sigma.Request{Messages: []sigma.Message{{
+				Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID,
+				Content: []sigma.ContentBlock{reasoning, answer},
+			}}}
+			payload, _, err := responsesPayloadWithReplay(model, req, sigma.Options{}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			items := payload["input"].([]map[string]any)
+			if tt.wantReplay {
+				if len(items) != 2 || items[0]["type"] != "reasoning" {
+					t.Fatalf("missing reasoning: %v", items)
+				}
+				if tt.encrypted == "" && items[0]["id"] != tt.id {
+					t.Fatalf("stored ID changed: %v", items[0])
+				}
+				if tt.encrypted != "" && items[0]["encrypted_content"] != tt.encrypted {
+					t.Fatalf("lost encrypted content: %v", items[0])
+				}
+				items = items[1:]
+			}
+			if len(items) != 1 || items[0]["type"] != "message" || (items[0]["id"] == "msg_original") != tt.wantReplay {
+				t.Fatalf("unexpected replay after reasoning: %v", items)
+			}
+		})
+	}
+}

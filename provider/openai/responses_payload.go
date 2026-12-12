@@ -533,11 +533,12 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			}
 		case sigma.ContentBlockThinking:
 			flushMessage()
-			// A reasoning item resolves only through its encrypted content, or
-			// through its provider ID when the provider stores response items.
+			// Without encrypted content, the provider can only resolve a stored
+			// item by its exact ID. A normalized or hashed ID would point elsewhere.
 			encrypted := replaySignatures && block.ProviderSignature != ""
 			itemID := providertext.ResponsesItemID(block.ProviderMetadata)
-			stored := storage.enabled && replaySignatures && itemID != "" && providertext.ResponsesStored(block.ProviderMetadata, storage.explicit)
+			stored := storage.enabled && replaySignatures && validResponsesCallID(itemID) &&
+				providertext.ResponsesStored(block.ProviderMetadata, storage.explicit)
 			if !encrypted && !stored {
 				reasoningDropped = true
 				continue
