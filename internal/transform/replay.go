@@ -66,6 +66,9 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 			if _, hosted := block.ProviderMetadata["anthropic_hosted_replay"]; hosted && !compatible {
 				block = block.Clone()
 				delete(block.ProviderMetadata, "anthropic_hosted_replay")
+				if block.Type == sigma.ContentBlockText && block.Text == "" && block.Signature == "" && block.ProviderSignature == "" {
+					continue
+				}
 			}
 			content = append(content, block)
 		}

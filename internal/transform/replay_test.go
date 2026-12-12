@@ -166,3 +166,33 @@ func TestPrepareReplayReplacesGeneratedImages(t *testing.T) {
 		t.Fatalf("failed turn content = %#v, want only its text", got)
 	}
 }
+
+func TestPrepareReplayDropsEmptyHostedTextAnchorsForIncompatibleTarget(t *testing.T) {
+	t.Parallel()
+
+	source := sigma.Model{Provider: sigma.ProviderAnthropic, API: sigma.APIAnthropicMessages, ID: "claude"}
+	target := sigma.Model{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "gpt"}
+	anchor := sigma.ContentBlock{
+		Type: sigma.ContentBlockText,
+		ProviderMetadata: map[string]any{
+			"anthropic_hosted_replay": map[string]any{"results_after": []any{map[string]any{"type": "web_search_tool_result"}}},
+		},
+	}
+	req := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("search"),
+		{Role: sigma.RoleAssistant, Provider: source.Provider, API: source.API, Model: source.ID, Content: []sigma.ContentBlock{anchor}},
+		{Role: sigma.RoleAssistant, Provider: source.Provider, API: source.API, Model: source.ID, Content: []sigma.ContentBlock{anchor, sigma.Text("summary")}},
+		sigma.UserText("thanks"),
+	}}
+
+	prepared := PrepareReplay(target, req)
+	if err := sigma.ValidateRequest(prepared); err != nil {
+		t.Fatalf("prepared request failed ValidateRequest: %v", err)
+	}
+	if got, want := len(prepared.Messages), 3; got != want {
+		t.Fatalf("message count = %d, want %d: %#v", got, want, prepared.Messages)
+	}
+	if got, want := prepared.Messages[1].Content, []sigma.ContentBlock{sigma.Text("summary")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("retained assistant content = %#v, want %#v", got, want)
+	}
+}
