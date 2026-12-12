@@ -17,8 +17,8 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 		return err
 	}
 	if array, ok := value.([]any); ok {
-		itemSchema, _ := schema["items"].(map[string]any)
 		for i, item := range array {
+			itemSchema, _ := schemaPosition{}.arrayItem(schema, i)
 			if err := context.normalizeOptionalNulls(item, itemSchema, fmt.Sprintf("%s[%d]", path, i), toolName); err != nil {
 				return err
 			}

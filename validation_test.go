@@ -1628,3 +1628,24 @@ func TestValidateToolCallNestedNumericEquality(t *testing.T) {
 		})
 	}
 }
+
+func TestCoercionRespectsTuplePositions(t *testing.T) {
+	t.Parallel()
+	prefix := []any{sigma.Schema{"type": "string"}}
+	tail := sigma.Schema{"type": "integer"}
+	for _, row := range []sigma.Schema{
+		{"type": "array", "prefixItems": prefix, "items": tail},
+		{"type": "array", "items": prefix, "additionalItems": tail},
+	} {
+		tool := sigma.Tool{Name: "pair", InputSchema: sigma.Schema{"type": "object", "properties": sigma.Schema{"row": row}}}
+		for _, args := range []string{`{"row":["007",42]}`, `{"row":["007","42"]}`, `{"row":"007"}`} {
+			got, err := sigma.ValidateToolCallWithOptions([]sigma.Tool{tool}, sigma.ToolCall{Name: "pair", Arguments: args}, sigma.ToolValidationOptions{CoercePrimitives: true})
+			if err != nil {
+				t.Fatalf("%s: %v", args, err)
+			}
+			if got["row"].([]any)[0] != "007" {
+				t.Fatalf("changed prefix in %v", got)
+			}
+		}
+	}
+}
