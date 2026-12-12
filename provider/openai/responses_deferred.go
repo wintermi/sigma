@@ -47,17 +47,12 @@ func (p *ResponsesProvider) SubmitDeferred(ctx context.Context, model sigma.Mode
 		if err != nil {
 			return nil, err
 		}
-		payload, err := responsesPayload(model, req, attempt)
+		payload, _, err := responsesPayloadWithReplay(model, req, attempt, true)
 		if err != nil {
 			return nil, err
 		}
 		payload["background"] = true
 		payload["stream"] = false
-		// OpenAI rejects background requests that are not stored, and
-		// FetchDeferred reads the stored response.
-		if _, ok := boolOption(providerOptions(attempt, model.Provider), providerOptionStore); !ok {
-			payload["store"] = true
-		}
 		handle, err = deferredHandle(model, "", req, attempt, payload)
 		if err != nil {
 			return nil, err

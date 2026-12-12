@@ -41,7 +41,7 @@ const (
 )
 
 func responsesPayload(model sigma.Model, req sigma.Request, opts sigma.Options) (map[string]any, error) {
-	payload, _, err := responsesPayloadWithReplay(model, req, opts)
+	payload, _, err := responsesPayloadWithReplay(model, req, opts, false)
 	return payload, err
 }
 
@@ -54,7 +54,7 @@ type responsesReplay struct {
 
 // responsesPayloadWithReplay builds a Responses payload and returns the
 // history it replays.
-func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options) (map[string]any, responsesReplay, error) {
+func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options, deferred bool) (map[string]any, responsesReplay, error) {
 	if err := validateReasoningLevel(model, opts, completionsCompat{}); err != nil {
 		return nil, responsesReplay{}, err
 	}
@@ -68,7 +68,8 @@ func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
-	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, responsesStoresItems(model, opts))
+	stored := responsesStoresItems(model, opts, deferred)
+	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, stored)
 	if err != nil {
 		return nil, responsesReplay{}, err
 	}
@@ -79,7 +80,7 @@ func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma
 	payload := openAIPayloadWithModelSamplingDefaults(model)
 	payload["model"] = string(model.ID)
 	payload["input"] = input
-	payload["store"] = false
+	payload["store"] = stored
 	payload["stream"] = true
 	if cleaned.SystemPrompt != "" {
 		payload["instructions"] = providerText(cleaned.SystemPrompt)
@@ -309,12 +310,15 @@ func responsesSupportsMaxOutputTokens(model sigma.Model) bool {
 
 // responsesStoresItems reports whether the request asks the provider to store
 // response items, letting replay reference them by ID. Codex never stores.
-func responsesStoresItems(model sigma.Model, opts sigma.Options) bool {
+func responsesStoresItems(model sigma.Model, opts sigma.Options, deferred bool) bool {
 	if model.API == sigma.APIOpenAICodexResponses {
 		return false
 	}
 	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
-	return ok && stored
+	if !ok {
+		return deferred
+	}
+	return stored
 }
 
 // responsesInput converts the request's messages into input items and returns
@@ -921,9 +925,6 @@ func addResponsesPreviousResponseID(payload map[string]any, provider sigma.Provi
 
 func addResponsesProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options) {
 	options := providerOptions(opts, provider)
-	if value, ok := boolOption(options, providerOptionStore); ok {
-		payload["store"] = value
-	}
 	if value, ok := options[providerOptionInclude]; ok {
 		payload["include"] = value
 	}

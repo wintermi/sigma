@@ -392,3 +392,34 @@ func (b *deferredTrackingBody) Close() error {
 	b.closed.Store(true)
 	return nil
 }
+
+func TestResponsesDeferredStorageControlsReplay(t *testing.T) {
+	t.Parallel()
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"resp_background","status":"queued"}`)
+	}))
+	t.Cleanup(server.Close)
+	model := responsesTestModel(sigma.ProviderOpenAI)
+	client := responsesTestClient(t, model.Provider, model, server.URL)
+	past := sigma.Thinking("summary", "")
+	past.ProviderMetadata = map[string]any{"id": "rs_test"}
+	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, Content: []sigma.ContentBlock{past, sigma.Text("ok")}}, sigma.UserText("next")}}
+	for _, store := range []any{nil, true, false} {
+		var options []sigma.Option
+		if store != nil {
+			options = append(options, sigma.WithProviderOption(model.Provider, "store", store))
+		}
+		if _, err := client.SubmitDeferred(t.Context(), model, req, options...); err != nil {
+			t.Fatal(err)
+		}
+		payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
+		first := payload["input"].([]any)[0].(map[string]any)
+		want := store != false
+		if payload["store"] != want || (first["id"] == "rs_test") != want {
+			t.Fatalf("store option %v: %v", store, payload)
+		}
+	}
+}

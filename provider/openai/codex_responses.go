@@ -248,7 +248,7 @@ func (p *CodexResponsesProvider) requestBody(model sigma.Model, req sigma.Reques
 // requestBodyWithReplay encodes the request and returns the history it
 // replays, from which a WebSocket continuation numbers the reply.
 func (p *CodexResponsesProvider) requestBodyWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options) ([]byte, responsesReplay, error) {
-	payload, replay, err := responsesPayloadWithReplay(model, codexSystemPromptAsDeveloperMessage(req), opts)
+	payload, replay, err := responsesPayloadWithReplay(model, codexSystemPromptAsDeveloperMessage(req), opts, false)
 	if err != nil {
 		return nil, responsesReplay{}, err
 	}
