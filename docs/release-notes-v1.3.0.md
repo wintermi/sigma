@@ -1,43 +1,55 @@
-# Release notes: sigma v1.3.0
+# Sigma v1.3.0 release notes
 
-This is the maintainer-facing development note for the next `sigma` tag. Add
-the v1.3.0 summary and scope as changes land. For the itemized change list see
-[CHANGELOG.md](../CHANGELOG.md); for the validation commands and pre-tag
-checklist see [RELEASING.md](../RELEASING.md).
+**Unreleased.** This update lets a single Copilot or Cloudflare AI Gateway
+client use several text APIs. It also changes how Sigma validates model
+routes, replays saved conversations, and handles incomplete provider output.
+See the [changelog](../CHANGELOG.md) for the full list.
 
-## Release summary
+## Upgrade notes
 
-`sigma` v1.3.0 is open for development. As a minor release it may add features
-and change behavior, but it must not break the stable API defined in
-[Versioning and compatibility](../README.md#versioning-and-compatibility).
+### Check model registration
 
-## Added
+Use [`githubcopilot.Register`](providers.md#github-copilot) or
+[`cloudflare.RegisterAIGateway`](providers.md#cloudflare-ai-gateway) to route
+Chat Completions, Responses, and Anthropic Messages by model API. Existing
+single-protocol registrations remain available. Direct Workers AI is unchanged.
 
-- GitHub Copilot now routes Chat Completions, Responses and Anthropic
-  Messages models through one `githubcopilot.Register` call. The explicit
-  single-protocol registrations remain available.
+If you see `ErrInvalidOptions` before a request reaches the provider, compare
+the model's API with the registered adapter. Pass the model returned by
+`client.GetModel` or supply only its provider and ID. Custom OpenCode models
+use [`opencodeAPI` metadata](providers.md#opencode-zen-and-go) to select the
+wire protocol. See [matching models to adapters](providers.md#matching-models-to-adapters).
 
-- Cloudflare AI Gateway now selects the model's text protocol through
-  `cloudflare.RegisterAIGateway`. Direct Workers AI registration is unchanged.
+### Keep replay metadata with the conversation
 
-## Compatibility
+The [request JSON format](../README.md#versioning-and-compatibility) still
+uses the same fields. Keep the assistant's provider, API, model, and content
+blocks when saving a turn. For background requests, save the latest handle
+returned by each poll.
 
-- Chat Completions streams that end with `tool_calls` after a visible answer
-  with no tool invocation now return `StopReasonEndTurn`. The original finish
-  reason remains in provider metadata. Empty tool finishes, incomplete call
-  identities and unsupported legacy function calls return a provider error.
+- [Responses](persistence.md#responses-reasoning) can replay encrypted
+  reasoning without storage. If older history has only an ID and no
+  storage flag, replay by ID requires an explicit `store: true`. Use this
+  option only if the original item was stored.
+- [Tool results](tools.md#replaying-tool-results) belong to the nearest
+  preceding call with their ID. Repair duplicate IDs within a single
+  assistant message. Later turns may reuse an ID.
+- Supply [raw tool schemas](persistence.md#validation) as JSON objects.
+  Remove any extra layer of quoting or base64 encoding before saving.
+- With [Anthropic OAuth](providers.md#anthropic-messages), rename client tools
+  whose names map to the same canonical spelling.
 
-- Empty OpenRouter turns with a native filter or guardrail stop now return
-  `StopReasonContentFilter` with the native reason in provider metadata.
-  Native output limits return `StopReasonMaxTokens`. A native context-window
-  overflow now lets routing select a model with a larger context window.
-  Malformed generation still receives transient retry advice.
+### Handle provider results
 
-## Deferred work
+| If your application uses | What to check |
+| --- | --- |
+| [Chat Completions](streaming.md#chat-completions-finish-reasons) | A visible answer with a stray `tool_calls` finish returns `StopReasonEndTurn`. Inspect actual calls before running tools. Empty tool finishes and incomplete calls return errors. |
+| [OpenRouter](streaming.md#chat-completions-finish-reasons) | Handle `StopReasonContentFilter` and `StopReasonMaxTokens` separately. On context overflow, choose a model with a larger context window. Malformed generation still receives transient retry advice. |
+| [Image streaming](images.md#streaming-and-cancellation) | Display previews separately from final images. Check for an error even if a completion event arrived. |
+| [Embeddings](embeddings.md#batch-processing) | Check the batch error before using vectors. Recovery reuses cached inputs and validates the final count and indexes. |
+| [Reasoning](reasoning.md#model-metadata) | Use `SupportsThinkingLevel` to check extended levels. A partial map can coexist with explicit `ThinkingLevels`. |
 
-- Deferred work continues to be tracked in [TODO.md](../TODO.md).
+## Release preparation
 
-## Validation status
-
-Validate this release with the process in [RELEASING.md](../RELEASING.md),
-including the local CI-equivalent `mise run ci` gate before tagging.
+Follow the [release checklist](../RELEASING.md) before tagging. See
+[deferred work](../TODO.md) for items outside this release.

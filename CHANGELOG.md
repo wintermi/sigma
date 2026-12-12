@@ -10,7 +10,51 @@ out in release notes.
 
 ## [1.3.0] - Unreleased
 
-See [release notes](docs/release-notes-v1.3.0.md).
+See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
+
+### Added
+
+- `githubcopilot.Register` and `cloudflare.RegisterAIGateway` each support
+  Chat Completions, Responses, and Anthropic Messages in one registry.
+- Custom text adapters can declare additional supported APIs with
+  `AdditionalTextAPIs() []sigma.API`. The primary API stays visible through
+  `ProviderInfo.TextAPI`.
+
+### Changed
+
+- Text and deferred requests return `ErrInvalidOptions` before dispatch when
+  the requested API conflicts with the registered model or the adapter cannot
+  serve that model's API.
+- Anthropic OAuth rejects ambiguous client tool names before dispatch.
+  Declarations and forced choices use consistent casing, streamed calls
+  restore the caller's spelling, and provider-defined names stay intact.
+
+### Fixed
+
+- Responses replay respects the original and current storage settings.
+  Deferred polls retain storage changes. Unstored or unverified reasoning
+  IDs no longer become references just because a deferred request defaults
+  to storage.
+- Chat Completions preserves visible answers with a stray `tool_calls` finish.
+  It ignores empty legacy placeholders and rejects incomplete calls, conflicting
+  identities, and unsupported legacy invocations.
+- Empty OpenRouter stops distinguish filtering, output limits, context
+  overflow, and generation failures.
+- Replayed tool results match the correct turn even when delayed or when a
+  later call reuses an ID. Google preserves parallel call order on routes
+  without IDs. Anthropic stream indexes match retained content blocks.
+- Request persistence writes byte-backed tool schemas as JSON objects,
+  rejects invalid raw schemas, and retains valid reasoning references and
+  hosted-result metadata.
+- Tool validation, coercion, and strict normalization use the schema for
+  each tuple position. Coercion bounds recursive array wrapping.
+- Partial thinking-level maps preserve explicitly listed extended and custom
+  levels. Qwen models with toggle controls honor explicit off settings and
+  bound supported thinking budgets.
+- OpenAI image streams require a final image and preserve it across later
+  updates. Partial previews alone cannot complete a request.
+- Embedding batch recovery retains cache hits and discards vectors from
+  failed attempts. Successful batches require exactly one vector per input.
 
 ## [1.2.0] - 2026-12-04
 
