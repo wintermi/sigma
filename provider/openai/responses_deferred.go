@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/redact"
 )
 
@@ -247,7 +248,7 @@ func (p *ResponsesProvider) decodeDeferredResponse(
 		handle.API = model.API
 		handle.ID = response.ID
 		if response.Store != nil && !*response.Store {
-			handle.ProviderMetadata[responsesStoredKey] = false
+			handle.ProviderMetadata[providertext.ResponsesStoredKey] = false
 		}
 		deferred.Handle = handle
 	}
@@ -275,7 +276,7 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 	if err != nil {
 		return sigma.DeferredResponseHandle{}, err
 	}
-	metadata := map[string]any{responsesStoredKey: payload[providerOptionStore]}
+	metadata := map[string]any{providertext.ResponsesStoredKey: payload[providerOptionStore]}
 	if len(properties) > 0 {
 		copied := make(map[string]string, len(properties))
 		for name, property := range properties {
@@ -297,7 +298,7 @@ func deferredHandle(model sigma.Model, responseID string, req sigma.Request, opt
 
 func deferredResponsesStreamOptions(handle sigma.DeferredResponseHandle, opts sigma.Options) responsesStreamOptions {
 	options := responsesStreamOptions{
-		storedItems:           handle.ProviderMetadata[responsesStoredKey] != false,
+		storedItems:           providertext.ResponsesStored(handle.ProviderMetadata),
 		requestServiceTier:    openAIRequestServiceTier(opts),
 		applyServiceTierCosts: true,
 	}

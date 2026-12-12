@@ -31,6 +31,15 @@ func ToolArgumentsText(arguments any) (string, error) {
 	return string(data), nil
 }
 
+// ResponsesStoredKey records whether the originating request stored response items.
+const ResponsesStoredKey = "responses_stored"
+
+// ResponsesStored preserves ID replay for histories and deferred handles
+// saved before storage tracking. Only an explicit false disables it.
+func ResponsesStored(metadata map[string]any) bool {
+	return metadata[ResponsesStoredKey] != false
+}
+
 // ResponsesItemID returns the provider item identifier, preferring id when
 // both supported metadata keys are present.
 func ResponsesItemID(metadata map[string]any) string {

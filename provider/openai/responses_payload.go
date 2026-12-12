@@ -21,7 +21,6 @@ import (
 const (
 	responsesMinOutputTokens           = 16
 	providerOptionStore                = "store"
-	responsesStoredKey                 = "responses_stored"
 	providerOptionPreviousID           = "previous_response_id"
 	providerOptionPreviousIDGo         = "previousResponseID"
 	providerOptionInclude              = "include"
@@ -56,7 +55,7 @@ type responsesReplay struct {
 
 // responsesPayloadWithReplay builds a Responses payload and returns the
 // history it replays.
-func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options, deferred bool) (map[string]any, responsesReplay, error) {
+func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options, defaultStore bool) (map[string]any, responsesReplay, error) {
 	if err := validateReasoningLevel(model, opts, completionsCompat{}); err != nil {
 		return nil, responsesReplay{}, err
 	}
@@ -70,7 +69,7 @@ func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma
 	// The requested effort follows the conversation, and each earlier turn of
 	// this model is preceded by the effort it ran with, so the input grows as
 	// a stable prefix and a change of thinking level keeps the prompt cache.
-	stored := responsesStoresItems(model, opts, deferred)
+	stored := responsesStoresItems(model, opts, defaultStore)
 	items, slots, err := responsesInput(model, cleaned, deferredToolsMode, deferredTools.Deferred, grammarToolInputProperties, stored)
 	if err != nil {
 		return nil, responsesReplay{}, err
@@ -312,13 +311,13 @@ func responsesSupportsMaxOutputTokens(model sigma.Model) bool {
 
 // responsesStoresItems reports whether the request asks the provider to store
 // response items, letting replay reference them by ID. Codex never stores.
-func responsesStoresItems(model sigma.Model, opts sigma.Options, deferred bool) bool {
+func responsesStoresItems(model sigma.Model, opts sigma.Options, defaultStore bool) bool {
 	if model.API == sigma.APIOpenAICodexResponses {
 		return false
 	}
 	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
 	if !ok {
-		return deferred
+		return defaultStore
 	}
 	return stored
 }
@@ -523,8 +522,7 @@ func responsesAssistantItems(model sigma.Model, message sigma.Message, messageIn
 			// through its provider ID when the provider stores response items.
 			encrypted := replaySignatures && block.ProviderSignature != ""
 			itemID := providertext.ResponsesItemID(block.ProviderMetadata)
-			// Histories saved before storage tracking retain their ID replay behavior.
-			stored := storedItems && replaySignatures && itemID != "" && block.ProviderMetadata[responsesStoredKey] != false
+			stored := storedItems && replaySignatures && itemID != "" && providertext.ResponsesStored(block.ProviderMetadata)
 			if !encrypted && !stored {
 				reasoningDropped = true
 				continue

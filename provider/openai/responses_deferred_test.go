@@ -516,4 +516,14 @@ func TestDeferredReplayKeepsStorageAcrossHandleRoundTrip(t *testing.T) {
 	if fetched.Message == nil || len(fetched.Message.Content) != 1 || fetched.Message.Content[0].ProviderMetadata["responses_stored"] != false {
 		t.Fatalf("fetch lost original storage state: %#v", fetched.Message)
 	}
+
+	// Older handles predate storage tracking and default to stored.
+	delete(handle.ProviderMetadata, "responses_stored")
+	fetched, err = client.FetchDeferred(t.Context(), handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fetched.Message == nil || len(fetched.Message.Content) != 1 || fetched.Message.Content[0].ProviderMetadata["responses_stored"] != true {
+		t.Fatalf("legacy handle lost ID replay: %#v", fetched.Message)
+	}
 }

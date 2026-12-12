@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/internal/providertext"
 	"github.com/wintermi/sigma/internal/sse"
 	"github.com/wintermi/sigma/internal/streamblocks"
 )
@@ -1019,7 +1020,7 @@ func (p *responsesStreamParser) finalize(ctx context.Context) sigma.AssistantMes
 		block.ProviderSignature = state.ProviderSignature
 		block.ProviderMetadata = responsesMetadata(state.itemID, "", "")
 		if state.itemID != "" {
-			block.ProviderMetadata[responsesStoredKey] = p.options.storedItems
+			block.ProviderMetadata[providertext.ResponsesStoredKey] = p.options.storedItems
 		}
 		contentByIndex[state.ContentIndex] = block
 	}
