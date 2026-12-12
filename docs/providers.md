@@ -599,6 +599,12 @@ narrower DeepSeek V4, GLM-5.2 and 5.3, and Qwen3.6 to Qwen3.8 subset. Built-in
 metadata preserves each model's text and image inputs, tool support, limits,
 and Qwen thinking controls.
 
+On Qwen3.8 Max and Flash, `ThinkingLevelOff` disables thinking with
+`enable_thinking: false`. On Qwen3.6 Flash and Plus and Qwen3.7 Max and
+Plus, an enabled reasoning level and `WithThinkingBudgetTokens` set
+`thinking_budget` within the output limit. Models that send
+`reasoning_effort` omit the budget field.
+
 ### Xiaomi MiMo
 
 ```go
