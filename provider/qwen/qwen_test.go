@@ -257,6 +257,9 @@ func TestCompleteUsesQwenThinkingControls(t *testing.T) {
 		wantEffort string
 		register   func(*sigma.Registry) error
 	}{
+		{name: "explicit off", provider: sigma.ProviderQwenTokenPlan, modelID: "qwen3.8-max", level: sigma.ThinkingLevelOff, register: func(r *sigma.Registry) error { return qwen.Register(r) }},
+		{name: "omitted level", provider: sigma.ProviderQwenTokenPlan, modelID: "qwen3.8-max", register: func(r *sigma.Registry) error { return qwen.Register(r) }},
+		{name: "flash budget", provider: sigma.ProviderQwenTokenPlanIndividual, modelID: "qwen3.6-flash", level: sigma.ThinkingLevelMedium, register: func(r *sigma.Registry) error { return qwen.RegisterIndividual(r) }},
 		{
 			name:       "international qwen3.8 sends effort",
 			provider:   sigma.ProviderQwenTokenPlan,
@@ -375,6 +378,7 @@ func TestCompleteUsesQwenThinkingControls(t *testing.T) {
 				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
 				sigma.WithAPIKey("request-key"),
 				sigma.WithReasoningLevel(tt.level),
+				sigma.WithThinkingBudgetTokens(8192), sigma.WithMaxTokens(4096),
 				sigma.WithProviderOption(tt.provider, "baseURL", server.URL+"/v1"),
 			); err != nil {
 				t.Fatalf("Complete returned error: %v", err)
@@ -384,8 +388,16 @@ func TestCompleteUsesQwenThinkingControls(t *testing.T) {
 			if err := json.Unmarshal(receiveRequest(t, requests).Body, &body); err != nil {
 				t.Fatalf("decode request body: %v", err)
 			}
-			if got := body["enable_thinking"]; got != true {
-				t.Fatalf("enable_thinking = %#v, want true", got)
+			enabled := tt.level != "" && tt.level != sigma.ThinkingLevelOff
+			if got := body["enable_thinking"]; got != enabled {
+				t.Fatalf("enable_thinking = %#v, want %t", got, enabled)
+			}
+			if enabled && tt.wantEffort == "" {
+				if body["thinking_budget"] != float64(3072) {
+					t.Fatalf("expected bounded budget: %v", body)
+				}
+			} else if _, ok := body["thinking_budget"]; ok {
+				t.Fatalf("unexpected budget: %v", body)
 			}
 			if tt.wantEffort == "" {
 				if _, ok := body["reasoning_effort"]; ok {

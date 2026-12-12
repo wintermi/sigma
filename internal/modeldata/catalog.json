@@ -18164,6 +18164,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -18201,7 +18202,6 @@
         "modelFamily": "qwen"
       },
       "unsupportedThinkingLevels": [
-        "off",
         "minimal",
         "high"
       ],
@@ -18465,6 +18465,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -18499,6 +18500,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -18534,6 +18536,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -18571,7 +18574,6 @@
         "modelFamily": "qwen"
       },
       "unsupportedThinkingLevels": [
-        "off",
         "minimal",
         "high",
         "max"
@@ -18659,6 +18661,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -18696,7 +18699,6 @@
         "modelFamily": "qwen"
       },
       "unsupportedThinkingLevels": [
-        "off",
         "minimal",
         "high"
       ],
@@ -24788,6 +24790,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -24823,6 +24826,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -24858,6 +24862,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -25361,6 +25366,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -25396,6 +25402,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -25431,6 +25438,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -25998,6 +26006,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -26032,6 +26041,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -26067,6 +26077,7 @@
         "supportsStore": "unsupported",
         "supportsDeveloperRole": "unsupported",
         "supportsReasoningEffort": "unsupported",
+        "thinkingTokenBudgetField": "thinking_budget",
         "reasoningFormat": "qwen"
       }
     },
@@ -26148,7 +26159,6 @@
         "modelFamily": "qwen"
       },
       "unsupportedThinkingLevels": [
-        "off",
         "minimal",
         "high"
       ],

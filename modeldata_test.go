@@ -1659,7 +1659,10 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 				t.Fatalf("%s qwen3.8-max reasoning level %q = %q, %t, want %q, true", tt.provider, level, got, ok, want)
 			}
 		}
-		for _, level := range []ThinkingLevel{ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelHigh} {
+		if !qwen38.SupportsThinkingLevel(ThinkingLevelOff) {
+			t.Fatalf("%s qwen3.8-max must support turning thinking off", tt.provider)
+		}
+		for _, level := range []ThinkingLevel{ThinkingLevelMinimal, ThinkingLevelHigh} {
 			if qwen38.SupportsThinkingLevel(level) {
 				t.Fatalf("%s qwen3.8-max unexpectedly supports reasoning level %q", tt.provider, level)
 			}
@@ -1671,7 +1674,6 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 		maxOutputTokens int
 		images          bool
 		efforts         map[ThinkingLevel]string
-		offUnsupported  bool
 	}{
 		"deepseek-v4-flash-0731":   {family: "deepseek-flash", maxOutputTokens: 384000, efforts: map[ThinkingLevel]string{ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
 		"deepseek-v4-pro":          {family: "deepseek-thinking", maxOutputTokens: 384000, efforts: map[ThinkingLevel]string{ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
@@ -1680,7 +1682,7 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 		"qwen3.6-flash":            {family: "qwen3.6", maxOutputTokens: 65536, images: true},
 		"qwen3.7-max":              {family: "qwen", maxOutputTokens: 131072},
 		"qwen3.7-plus":             {family: "qwen", maxOutputTokens: 65536, images: true},
-		"qwen3.8-max":              {family: "qwen", maxOutputTokens: 131072, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelMedium: "medium", ThinkingLevelXHigh: "xhigh"}, offUnsupported: true},
+		"qwen3.8-max":              {family: "qwen", maxOutputTokens: 131072, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelMedium: "medium", ThinkingLevelXHigh: "xhigh"}},
 		"deepseek-v4.1-flash":      {family: "deepseek-flash", maxOutputTokens: 384000, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
 		"deepseek-v4.1-flash-1017": {family: "deepseek-flash", maxOutputTokens: 384000, images: true, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
 		"glm-5.3":                  {family: "glm", maxOutputTokens: 131072, efforts: map[ThinkingLevel]string{ThinkingLevelLow: "low", ThinkingLevelHigh: "high", ThinkingLevel("max"): "max"}},
@@ -1731,8 +1733,8 @@ func assertGeneratedOpenAICompatibleProviderMetadata(t *testing.T, registry *Reg
 				t.Fatalf("Qwen Token Plan Individual model %s level %q = %q, %t, want %q, true", model.ID, level, got, supported, effort)
 			}
 		}
-		if model.SupportsThinkingLevel(ThinkingLevelOff) == want.offUnsupported {
-			t.Fatalf("Qwen Token Plan Individual model %s off support = %t, want %t", model.ID, model.SupportsThinkingLevel(ThinkingLevelOff), !want.offUnsupported)
+		if !model.SupportsThinkingLevel(ThinkingLevelOff) {
+			t.Fatalf("Qwen Token Plan Individual model %s must support turning thinking off", model.ID)
 		}
 	}
 	if individualCount != len(individualModels) {
