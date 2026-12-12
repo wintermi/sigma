@@ -1910,6 +1910,7 @@ var openCodeGoRejectedProbeCases = map[sigma.ModelID][]string{
 	"beam-contributor":           {"logprobs"},
 	"deepseek-v4.1-flash":        {"logprobs"},
 	"iceman-contributor-free":    {jsonSchemaType, "tool_required_file_read"},
+	"muse-ember-1.1-free":        {"tool_required_file_read"},
 	"muse-spark-1.2-contributor": {"tool_required_file_read"},
 	"muse-spark-1.3-contributor": {"tool_required_file_read"},
 }
