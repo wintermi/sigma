@@ -424,6 +424,61 @@ func TestProbeCasesCheckReasoningEffortNoneWhereSigmaSendsIt(t *testing.T) {
 	}
 }
 
+// OpenAI-compatible reasoning effort probes follow each model's supported
+// thinking levels so models like OpenCode Go GLM-5.4 are not sent unsupported
+// levels such as medium, while max-capable models probe reasoning_effort_max.
+func TestOpenAICompatibleProbeCasesFollowSupportedReasoningEffortLevels(t *testing.T) {
+	t.Parallel()
+
+	route := routes["go"]
+	allLevels := []string{
+		"reasoning_effort_low",
+		"reasoning_effort_medium",
+		"reasoning_effort_high",
+		"reasoning_effort_max",
+	}
+	for _, tt := range []struct {
+		id   string
+		want map[string]bool
+	}{
+		{
+			id: "glm-5.4",
+			want: map[string]bool{
+				"reasoning_effort_low":  true,
+				"reasoning_effort_high": true,
+				"reasoning_effort_max":  true,
+			},
+		},
+		{
+			id: "kimi-k3",
+			want: map[string]bool{
+				"reasoning_effort_max": true,
+			},
+		},
+		{
+			id: "longcat-2.5",
+			want: map[string]bool{
+				"reasoning_effort_low":    true,
+				"reasoning_effort_medium": true,
+				"reasoning_effort_high":   true,
+			},
+		},
+		{
+			id: "hy4-flash",
+			want: map[string]bool{
+				"reasoning_effort_high": true,
+			},
+		},
+	} {
+		cases := route.Cases(route, route.Model(route, tt.id))
+		for _, name := range allLevels {
+			if got := hasRepairVariant(cases, name); got != tt.want[name] {
+				t.Errorf("%s probes %s = %v, want %v", tt.id, name, got, tt.want[name])
+			}
+		}
+	}
+}
+
 // OpenCode Go rejects some cases for specific models whatever sigma sends, so
 // the probe drops only those cases and keeps them for other models.
 func TestOpenCodeGoProbeCasesSkipRejectedModelCases(t *testing.T) {
@@ -545,8 +600,11 @@ func TestOpenCodeGoKimiProbeCasesMatchReasoningFormat(t *testing.T) {
 			t.Fatalf("OpenCode Go Kimi K3 should not probe raw thinking control %q", name)
 		}
 	}
-	if !hasRepairVariant(k3Cases, "reasoning_effort_high") {
-		t.Fatal("OpenCode Go Kimi K3 should probe reasoning_effort")
+	if !hasRepairVariant(k3Cases, "reasoning_effort_max") {
+		t.Fatal("OpenCode Go Kimi K3 should probe reasoning_effort_max")
+	}
+	if hasRepairVariant(k3Cases, "reasoning_effort_high") {
+		t.Fatal("OpenCode Go Kimi K3 should skip unsupported reasoning_effort_high")
 	}
 	if hasRepairVariant(k3Cases, "logprobs") {
 		t.Fatal("OpenCode Go Kimi K3 should skip unsupported logprobs")
@@ -2363,6 +2421,7 @@ func TestRepairVariantsCoverTargetedFallbacks(t *testing.T) {
 		{name: "image_input", want: "image_url_fallback"},
 		{name: "thinking_string_none", want: "thinking_object_disabled_repair"},
 		{name: "reasoning_effort_high", want: "typed_reasoning_effort_high"},
+		{name: "reasoning_effort_max", want: "typed_reasoning_effort_max"},
 		{name: "json_schema", want: "json_object_fallback"},
 		{name: "logprobs", want: "logprobs_more_tokens"},
 		{name: "tool_required_file_read", want: "tool_auto_more_turns"},

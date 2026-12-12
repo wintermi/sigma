@@ -319,6 +319,7 @@ enable_thinking_false
 reasoning_effort_low
 reasoning_effort_medium
 reasoning_effort_high
+reasoning_effort_max
 tool_auto_file_read
 tool_required_file_read
 strict_tool_required_write

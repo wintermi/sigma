@@ -1988,10 +1988,22 @@ func openAICompatibleProbeCases(route routeSpec, model sigma.Model) []probeCase 
 			singleTurnCase("thinking_object_disabled", "raw thinking object disabled", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"thinking": map[string]any{jsonTypeKey: "disabled"}})),
 			singleTurnCase("thinking_bool_false", "raw thinking false", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"thinking": false})),
 			singleTurnCase("enable_thinking_false", "raw enable_thinking false", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"enable_thinking": false})),
-			singleTurnCase("reasoning_effort_low", "raw reasoning effort low", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "low"})),
-			singleTurnCase("reasoning_effort_medium", "raw reasoning effort medium", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "medium"})),
-			singleTurnCase("reasoning_effort_high", "raw reasoning effort high", basicRequest("Reply with exactly: 5."), rawBodyOptions(route, map[string]any{"reasoning_effort": "high"})),
 		)
+		for _, level := range []sigma.ThinkingLevel{
+			sigma.ThinkingLevelLow,
+			sigma.ThinkingLevelMedium,
+			sigma.ThinkingLevelHigh,
+			sigma.ThinkingLevelMax,
+		} {
+			if model.SupportsThinkingLevel(level) {
+				cases = append(cases, singleTurnCase(
+					"reasoning_effort_"+string(level),
+					"raw reasoning effort "+string(level),
+					basicRequest("Reply with exactly: 5."),
+					rawBodyOptions(route, map[string]any{"reasoning_effort": string(level)}),
+				))
+			}
+		}
 		// Where the catalog maps thinking off to "none", that is the value
 		// sigma sends to turn thinking off, so the upstream must accept it.
 		if model.ThinkingLevelMap[sigma.ThinkingLevelOff] == "none" {
@@ -2273,11 +2285,12 @@ func repairVariants(route routeSpec, failure probeCase) []probeCase {
 			singleTurnCase("no_thinking_control", "omit thinking control", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithMaxTokens(256)}),
 			singleTurnCase("no_thinking_control_more_tokens", "omit thinking control and larger cap", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithMaxTokens(1024)}),
 		)
-	case "reasoning_effort_low", "reasoning_effort_medium", "reasoning_effort_high":
+	case "reasoning_effort_low", "reasoning_effort_medium", "reasoning_effort_high", "reasoning_effort_max":
 		variants = append(variants,
 			singleTurnCase("typed_reasoning_effort_low", "typed reasoning low", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelLow}), sigma.WithMaxTokens(512)}),
 			singleTurnCase("typed_reasoning_effort_medium", "typed reasoning medium", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelMedium}), sigma.WithMaxTokens(512)}),
 			singleTurnCase("typed_reasoning_effort_high", "typed reasoning high", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelHigh}), sigma.WithMaxTokens(512)}),
+			singleTurnCase("typed_reasoning_effort_max", "typed reasoning max", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithOpenAIOptions(sigma.OpenAIOptions{ReasoningEffort: sigma.ThinkingLevelMax}), sigma.WithMaxTokens(512)}),
 			singleTurnCase("no_reasoning_control", "omit reasoning control", basicRequest("Reply with exactly: 5."), []sigma.Option{sigma.WithMaxTokens(512)}),
 		)
 	case jsonSchemaType:
@@ -2319,7 +2332,7 @@ func repairPreservesCapability(caseName string, attempt string) bool {
 		return attempt == "image_more_tokens" || attempt == "image_url_fallback"
 	case "thinking_string_none", "thinking_bool_false", "thinking_object_disabled", "enable_thinking_false":
 		return attempt == "thinking_object_disabled_repair"
-	case "reasoning_effort_low", "reasoning_effort_medium", "reasoning_effort_high":
+	case "reasoning_effort_low", "reasoning_effort_medium", "reasoning_effort_high", "reasoning_effort_max":
 		return attempt == "typed_"+caseName
 	case jsonSchemaType:
 		return attempt == "json_schema_more_tokens"
