@@ -10,66 +10,97 @@ import (
 	"testing"
 )
 
-func TestTextAndThinkingAppendAndReplace(t *testing.T) {
+func TestToolCallPartialMetadata(t *testing.T) {
 	t.Parallel()
 
-	text := &Text{ContentIndex: 3}
-	if got, want := text.Append("hel"), "hel"; got != want {
-		t.Fatalf("text after first append = %q, want %q", got, want)
-	}
-	if got, want := text.Append("lo"), "hello"; got != want {
-		t.Fatalf("text after second append = %q, want %q", got, want)
-	}
-	text.Set("done")
-	if got, want := text.String(), "done"; got != want {
-		t.Fatalf("text after set = %q, want %q", got, want)
+	tests := []struct {
+		name     string
+		mode     ToolPartialMode
+		input    string
+		delta    string
+		wantArgs any
+		hasArgs  bool
+	}{
+		{
+			name:  "arguments text mode omits incomplete value",
+			mode:  ToolPartialArgumentsText,
+			input: `{"city":`,
+			delta: `{"city":`,
+		},
+		{
+			name:     "arguments text mode decodes partial string value",
+			mode:     ToolPartialArgumentsText,
+			input:    `{"city":"Par`,
+			delta:    `"Par`,
+			wantArgs: map[string]any{"city": "Par"},
+			hasArgs:  true,
+		},
+		{
+			name:     "arguments text mode decodes complete object",
+			mode:     ToolPartialArgumentsText,
+			input:    `{"city":"Paris"}`,
+			delta:    `"Paris"}`,
+			wantArgs: map[string]any{"city": "Paris"},
+			hasArgs:  true,
+		},
+		{
+			name:  "arguments text mode omits scalar fragment",
+			mode:  ToolPartialArgumentsText,
+			input: `"scalar`,
+			delta: `"scalar`,
+		},
+		{
+			name:  "arguments text mode omits trailing comma",
+			mode:  ToolPartialArgumentsText,
+			input: `{"city":"Mel",`,
+			delta: `{"city":"Mel",`,
+		},
+		{
+			name:  "arguments text mode omits mismatched closing bracket",
+			mode:  ToolPartialArgumentsText,
+			input: `{"city":"Mel"]`,
+			delta: `{"city":"Mel"]`,
+		},
+		{
+			name:     "arguments mode uses best-effort decode",
+			mode:     ToolPartialArguments,
+			input:    `{"city":"Mel`,
+			delta:    `"Mel`,
+			wantArgs: map[string]any{"city": "Mel"},
+			hasArgs:  true,
+		},
+		{
+			name:  "arguments mode omits unsafe fragment",
+			mode:  ToolPartialArguments,
+			input: `{"city":`,
+			delta: `{"city":`,
+		},
 	}
 
-	thinking := &Thinking{}
-	thinking.Signature = "sig"
-	if got, want := thinking.Append("a"), "a"; got != want {
-		t.Fatalf("thinking after first append = %q, want %q", got, want)
-	}
-	if got, want := thinking.Append("b"), "ab"; got != want {
-		t.Fatalf("thinking after second append = %q, want %q", got, want)
-	}
-	if got, want := thinking.Signature, "sig"; got != want {
-		t.Fatalf("signature = %q, want %q", got, want)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestToolCallPartialMetadataModes(t *testing.T) {
-	t.Parallel()
+			call := &ToolCall{ContentIndex: 1}
+			call.SetID("call_1")
+			call.SetName("lookup")
+			call.AppendArguments(tt.input)
 
-	call := &ToolCall{ContentIndex: 1}
-	call.SetID("call_1")
-	call.SetName("lookup")
-	call.AppendArguments(`{"city":`)
-
-	partial := call.Partial(`{"city":`, ToolPartialArgumentsText)
-	if partial.ProviderMetadata == nil {
-		t.Fatal("partial metadata missing")
-	}
-	if got, want := partial.ProviderMetadata["argumentsText"], `{"city":`; got != want {
-		t.Fatalf("argumentsText = %v, want %v", got, want)
-	}
-	if _, ok := partial.ProviderMetadata["arguments"]; ok {
-		t.Fatal("partial metadata decoded incomplete JSON")
-	}
-
-	call.SetArguments(`{"city":"Par`)
-	partial = call.Partial(`"Par`, ToolPartialArgumentsText)
-	if got, want := partial.ProviderMetadata["arguments"], map[string]any{"city": "Par"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("partial arguments = %#v, want %#v", got, want)
-	}
-
-	call.SetArguments(`{"city":"Paris"}`)
-	partial = call.Partial(`"Paris"}`, ToolPartialArgumentsText)
-	if got, want := partial.ProviderMetadata["argumentsText"], `{"city":"Paris"}`; got != want {
-		t.Fatalf("argumentsText = %v, want %v", got, want)
-	}
-	if got, want := partial.ProviderMetadata["arguments"], map[string]any{"city": "Paris"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("arguments = %#v, want %#v", got, want)
+			partial := call.Partial(tt.delta, tt.mode)
+			if partial.ProviderMetadata == nil {
+				t.Fatal("partial metadata missing")
+			}
+			if got := partial.ProviderMetadata["argumentsText"]; got != tt.input {
+				t.Fatalf("argumentsText = %v, want %q", got, tt.input)
+			}
+			got, ok := partial.ProviderMetadata["arguments"]
+			if ok != tt.hasArgs {
+				t.Fatalf("has arguments = %v (%#v), want %v", ok, got, tt.hasArgs)
+			}
+			if tt.hasArgs && !reflect.DeepEqual(got, tt.wantArgs) {
+				t.Fatalf("arguments = %#v, want %#v", got, tt.wantArgs)
+			}
+		})
 	}
 }
 
@@ -86,57 +117,6 @@ func TestToolCallPartialMetadataRepairsStringFragments(t *testing.T) {
 	}
 	if got["path"] != `A\H` || got["text"] != "col1\tcol2" {
 		t.Fatalf("arguments = %#v, want repaired string values", got)
-	}
-}
-
-func TestToolCallPartialMetadataOmitsUnsafeFragments(t *testing.T) {
-	t.Parallel()
-
-	tests := []string{
-		`"scalar`,
-		`{"city":`,
-		`{"city":"Mel",`,
-		`{"city":"Mel"]`,
-	}
-	for _, input := range tests {
-		t.Run(input, func(t *testing.T) {
-			t.Parallel()
-
-			call := &ToolCall{}
-			call.AppendArguments(input)
-
-			partial := call.Partial(input, ToolPartialArgumentsText)
-			if _, ok := partial.ProviderMetadata["arguments"]; ok {
-				t.Fatalf("partial decoded unsafe fragment %q: %#v", input, partial.ProviderMetadata["arguments"])
-			}
-			if got, want := partial.ProviderMetadata["argumentsText"], input; got != want {
-				t.Fatalf("argumentsText = %v, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestToolCallPartialMetadataArgumentsModeUsesBestEffortDecode(t *testing.T) {
-	t.Parallel()
-
-	call := &ToolCall{}
-	call.AppendArguments(`{"city":"Mel`)
-
-	partial := call.Partial(`"Mel`, ToolPartialArguments)
-	if got, want := partial.ProviderMetadata["argumentsText"], `{"city":"Mel`; got != want {
-		t.Fatalf("argumentsText = %v, want %q", got, want)
-	}
-	if got, want := partial.ProviderMetadata["arguments"], map[string]any{"city": "Mel"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("arguments = %#v, want %#v", got, want)
-	}
-
-	call.SetArguments(`{"city":`)
-	partial = call.Partial(`{"city":`, ToolPartialArguments)
-	if _, ok := partial.ProviderMetadata["arguments"]; ok {
-		t.Fatalf("arguments = %#v, want omitted for unsafe fragment", partial.ProviderMetadata["arguments"])
-	}
-	if got, want := partial.ProviderMetadata["argumentsText"], `{"city":`; got != want {
-		t.Fatalf("argumentsText = %v, want %q", got, want)
 	}
 }
 

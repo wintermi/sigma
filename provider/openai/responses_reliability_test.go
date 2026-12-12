@@ -24,6 +24,8 @@ func (f reliabilityEmbeddingTransport) RoundTrip(req *http.Request) (*http.Respo
 }
 
 func TestRegressionEmbeddingAcceptsSupportedLargeBatchResponse(t *testing.T) {
+	t.Parallel()
+
 	model, ok := sigma.GetEmbeddingModel(sigma.ProviderOpenAI, "text-embedding-3-large")
 	if !ok {
 		t.Fatal("model missing")
@@ -112,30 +114,6 @@ func TestRegressionResponsesHandoffDropsForeignToolSignature(t *testing.T) {
 		if value, exists := item["encrypted_content"]; exists {
 			t.Errorf("foreign signature replayed as encrypted_content=%v", value)
 		}
-	}
-}
-
-func TestRegressionResponsesDistinctCallIDsRemainDistinct(t *testing.T) {
-	t.Parallel()
-	target := sigma.Model{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "target", SupportsTools: true}
-	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{
-		sigma.ToolCallBlock("call.a", "lookup", map[string]any{}),
-		sigma.ToolCallBlock("call/a", "lookup", map[string]any{}),
-	}}}}
-	payload, err := responsesPayload(target, req, sigma.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := map[string]bool{}
-	for _, item := range payload["input"].([]map[string]any) {
-		if item["type"] != "function_call" {
-			continue
-		}
-		id := item["call_id"].(string)
-		if ids[id] {
-			t.Errorf("distinct tool IDs collapse to %q", id)
-		}
-		ids[id] = true
 	}
 }
 

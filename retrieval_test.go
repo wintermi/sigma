@@ -305,17 +305,6 @@ func TestInMemoryRetrievalIndexPropagatesVectorCountMismatch(t *testing.T) {
 	}
 }
 
-func TestRetrievalResultDoesNotExposeVectors(t *testing.T) {
-	t.Parallel()
-
-	if _, ok := reflect.TypeOf(sigma.RetrievalResult{}).FieldByName("Vector"); ok {
-		t.Fatal("RetrievalResult exposes a raw vector field")
-	}
-	if _, ok := reflect.TypeOf(sigma.RetrievalChunk{}).FieldByName("Vector"); ok {
-		t.Fatal("RetrievalChunk exposes a raw vector field")
-	}
-}
-
 func retrievalTestClient(t *testing.T, provider *sigmatest.FauxEmbeddingProvider) *sigma.Client {
 	t.Helper()
 

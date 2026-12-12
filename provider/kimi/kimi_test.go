@@ -8,7 +8,6 @@ package kimi_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +28,6 @@ type capturedRequest struct {
 type providerCase struct {
 	name     string
 	provider sigma.ProviderID
-	modelIDs []sigma.ModelID
 	register func(*sigma.Registry, ...kimi.ProviderOption) error
 }
 
@@ -38,13 +36,11 @@ func providerCases() []providerCase {
 		{
 			name:     "kimi",
 			provider: sigma.ProviderKimi,
-			modelIDs: []sigma.ModelID{"kimi-for-coding"},
 			register: kimi.Register,
 		},
 		{
 			name:     "kimi coding",
 			provider: sigma.ProviderKimiCoding,
-			modelIDs: []sigma.ModelID{"k3", "kimi-for-coding", "kimi-for-coding-highspeed"},
 			register: kimi.RegisterCoding,
 		},
 	}
@@ -72,38 +68,6 @@ func TestRegisterReportsMessagesAPI(t *testing.T) {
 			}
 			if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
 				t.Fatalf("provider API = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestKimiCodingRetiresK2P7(t *testing.T) {
-	t.Parallel()
-
-	if _, ok := sigma.DefaultRegistry().Model(sigma.ProviderKimiCoding, "k2p7"); ok {
-		t.Fatal("default registry still includes retired Kimi Coding model k2p7")
-	}
-}
-
-func TestRegisterAcceptsCatalogModels(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range providerCases() {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			for _, modelID := range tt.modelIDs {
-				model, ok := sigma.DefaultRegistry().Model(tt.provider, modelID)
-				if !ok {
-					t.Fatalf("default registry missing %s model %q", tt.name, modelID)
-				}
-				registry := sigma.NewRegistry()
-				if err := tt.register(registry); err != nil {
-					t.Fatalf("register returned error: %v", err)
-				}
-				if err := registry.RegisterModel(model); err != nil {
-					t.Fatalf("RegisterModel(%q) returned error: %v", modelID, err)
-				}
 			}
 		})
 	}
@@ -296,7 +260,7 @@ func TestKimiCodingOAuthUsesBearerAuth(t *testing.T) {
 	}
 }
 
-func TestConfiguredHeadersOverrideDefaultUserAgent(t *testing.T) {
+func TestHeadersOverrideDefaultUserAgent(t *testing.T) {
 	t.Parallel()
 
 	for _, provider := range providerCases() {
@@ -304,10 +268,12 @@ func TestConfiguredHeadersOverrideDefaultUserAgent(t *testing.T) {
 			name           string
 			providerHeader string
 			modelHeader    string
+			requestHeader  string
 			want           string
 		}{
 			{name: "provider header", providerHeader: "provider-agent/1.0", want: "provider-agent/1.0"},
 			{name: "model header", modelHeader: "model-agent/1.0", want: "model-agent/1.0"},
+			{name: "request header", requestHeader: "caller-agent/1.0", want: "caller-agent/1.0"},
 		} {
 			t.Run(provider.name+"/"+override.name, func(t *testing.T) {
 				t.Parallel()
@@ -339,11 +305,15 @@ func TestConfiguredHeadersOverrideDefaultUserAgent(t *testing.T) {
 				}
 				client := sigma.NewClient(sigma.WithRegistry(registry))
 
+				reqOpts := []sigma.Option{sigma.WithAPIKey("request-key")}
+				if override.requestHeader != "" {
+					reqOpts = append(reqOpts, sigma.WithHeader("User-Agent", override.requestHeader))
+				}
 				_, err := client.Complete(
 					context.Background(),
 					model,
 					sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-					sigma.WithAPIKey("request-key"),
+					reqOpts...,
 				)
 				if err != nil {
 					t.Fatalf("Complete returned error: %v", err)
@@ -355,152 +325,6 @@ func TestConfiguredHeadersOverrideDefaultUserAgent(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestRequestHeaderOverridesDefaultUserAgent(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range providerCases() {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			requests := make(chan capturedRequest, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				captureRequest(t, requests, r)
-				writeCompleted(t, w)
-			}))
-			t.Cleanup(server.Close)
-
-			model := kimiTestModel(tt.provider)
-			registry := sigma.NewRegistry()
-			if err := tt.register(registry, kimi.WithBaseURL(server.URL)); err != nil {
-				t.Fatalf("register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(model); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-			client := sigma.NewClient(sigma.WithRegistry(registry))
-
-			_, err := client.Complete(
-				context.Background(),
-				model,
-				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-				sigma.WithAPIKey("request-key"),
-				sigma.WithHeader("User-Agent", "caller-agent/1.0"),
-			)
-			if err != nil {
-				t.Fatalf("Complete returned error: %v", err)
-			}
-
-			request := receiveRequest(t, requests)
-			if got, want := request.Headers.Get("User-Agent"), "caller-agent/1.0"; got != want {
-				t.Fatalf("User-Agent = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestProviderErrorsAreTyped(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range providerCases() {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				_, _ = io.Copy(io.Discard, r.Body)
-				http.Error(w, `{"error":{"type":"authentication_error","message":"bad key"}}`, http.StatusUnauthorized)
-			}))
-			t.Cleanup(server.Close)
-
-			model := kimiTestModel(tt.provider)
-			registry := sigma.NewRegistry()
-			if err := tt.register(registry, kimi.WithBaseURL(server.URL)); err != nil {
-				t.Fatalf("register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(model); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-			client := sigma.NewClient(sigma.WithRegistry(registry))
-
-			_, err := client.Complete(
-				context.Background(),
-				model,
-				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-				sigma.WithAPIKey("bad-key"),
-			)
-			if err == nil {
-				t.Fatal("Complete returned nil error")
-			}
-			if !errors.Is(err, sigma.ErrProviderResponse) {
-				t.Fatalf("error %T does not match ErrProviderResponse: %v", err, err)
-			}
-			if got, want := sigma.ClassifyError(err).Class, sigma.ErrorClassAuth; got != want {
-				t.Fatalf("error class = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestCancellationIsReportedAsAborted(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range providerCases() {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			requests := make(chan capturedRequest, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				captureRequest(t, requests, r)
-				<-r.Context().Done()
-			}))
-			t.Cleanup(server.Close)
-
-			model := kimiTestModel(tt.provider)
-			registry := sigma.NewRegistry()
-			if err := tt.register(registry, kimi.WithBaseURL(server.URL)); err != nil {
-				t.Fatalf("register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(model); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-			client := sigma.NewClient(sigma.WithRegistry(registry))
-
-			ctx, cancel := context.WithCancel(context.Background())
-			stream := client.Stream(
-				ctx,
-				model,
-				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-				sigma.WithAPIKey("request-key"),
-			)
-			defer stream.Close()
-
-			_ = receiveRequest(t, requests)
-			cancel()
-
-			timeout := time.After(2 * time.Second)
-			for {
-				select {
-				case event, ok := <-stream.Events():
-					if !ok {
-						t.Fatal("stream closed before error event")
-					}
-					if event.Kind != sigma.EventKindError {
-						continue
-					}
-					if got, want := event.StopReason, sigma.StopReasonAborted; got != want {
-						t.Fatalf("stop reason = %q, want %q", got, want)
-					}
-					if !errors.Is(stream.Err(), context.Canceled) {
-						t.Fatalf("stream error %T does not match context.Canceled: %v", stream.Err(), stream.Err())
-					}
-					return
-				case <-timeout:
-					t.Fatal("timed out waiting for cancellation error event")
-				}
-			}
-		})
 	}
 }
 

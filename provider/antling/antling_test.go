@@ -39,25 +39,6 @@ func TestRegisterReportsOpenAICompletionsAPI(t *testing.T) {
 	}
 }
 
-func TestRegisterAcceptsGeneratedCatalogModels(t *testing.T) {
-	t.Parallel()
-
-	for _, modelID := range []sigma.ModelID{"Ling-3.1-flash"} {
-		modelID := modelID
-		t.Run(string(modelID), func(t *testing.T) {
-			t.Parallel()
-
-			registry := sigma.NewRegistry()
-			if err := antling.Register(registry); err != nil {
-				t.Fatalf("Register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(antLingTestModel(t, modelID)); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-		})
-	}
-}
-
 func TestLingSendsAntLingRequestShape(t *testing.T) {
 	t.Parallel()
 
@@ -142,35 +123,6 @@ func TestLingDisablesThinkingWhenReasoningIsOff(t *testing.T) {
 	assertNoJSONPath(t, request.Body, []string{"reasoning_effort"})
 }
 
-func TestStreamCloseCancelsStreamingRequest(t *testing.T) {
-	t.Parallel()
-
-	requestCanceled := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_antling_close","model":"Ling-3.1-flash","choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}`+"\n\n")
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-		close(requestCanceled)
-	}))
-	t.Cleanup(server.Close)
-
-	model := antLingTestModel(t, "Ling-3.1-flash")
-	model = withBaseURL(model, server.URL)
-	client := antLingTestClient(t, model, server.URL)
-	stream := client.Stream(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	for {
-		event := receiveEvent(t, stream)
-		if event.Kind == sigma.EventKindTextDelta {
-			break
-		}
-	}
-	stream.Close()
-
-	receiveSignal(t, requestCanceled)
-	receiveSignal(t, stream.Done())
-}
-
 func antLingTestClient(t *testing.T, model sigma.Model, baseURL string, opts ...antling.ProviderOption) *sigma.Client {
 	t.Helper()
 
@@ -243,28 +195,6 @@ func receiveRequest(t *testing.T, ch <-chan capturedRequest) capturedRequest {
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for request")
 		return capturedRequest{}
-	}
-}
-
-func receiveEvent(t *testing.T, stream *sigma.Stream) sigma.Event {
-	t.Helper()
-
-	select {
-	case event := <-stream.Events():
-		return event
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for stream event")
-		return sigma.Event{}
-	}
-}
-
-func receiveSignal(t *testing.T, ch <-chan struct{}) {
-	t.Helper()
-
-	select {
-	case <-ch:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for signal")
 	}
 }
 

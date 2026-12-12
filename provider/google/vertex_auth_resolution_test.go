@@ -32,6 +32,8 @@ func TestRegressionVertexHonorsRichAuthRouting(t *testing.T) {
 	model := sigma.Model{Provider: sigma.ProviderGoogleVertex, API: sigma.APIGoogleVertex, ID: "gemini-test"}
 	for _, surface := range []string{"text", "images", "embeddings"} {
 		t.Run(surface, func(t *testing.T) {
+			t.Parallel()
+
 			var req *http.Request
 			var err error
 			switch surface {

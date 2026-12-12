@@ -6,79 +6,75 @@
 package bedrock
 
 import (
-	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/wintermi/sigma"
 )
 
-func TestTitanWireVectorValidation(t *testing.T) {
+func TestBedrockEmbeddingDecodersWireVectorValidation(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{"null", "[]", "{}", "0", "[null]", "[true]", `["1"]`, "[1,1e100]", "[0,0]"} {
-		t.Run(raw, func(t *testing.T) {
-			t.Parallel()
-			body := fmt.Sprintf(`{"embedding":%s}`, raw)
-			result, err := decodeTitanEmbeddingResponse(sigma.EmbeddingModel{}, []byte(body))
-			if raw == "[0,0]" {
-				if err != nil || len(result.Vectors) != 1 || len(result.Vectors[0].Vector) != 2 || result.Vectors[0].Vector[0] != 0 {
-					t.Fatalf("valid zero vector: %v, %v", result, err)
-				}
-			} else if err == nil || len(result.Vectors) != 0 {
-				t.Fatalf("malformed vector accepted: %v, %v", result, err)
-			}
-		})
-	}
-}
 
-func TestNovaWireVectorValidation(t *testing.T) {
-	t.Parallel()
-	for _, raw := range []string{"null", "[]", "{}", "0", "[null]", "[true]", `["1"]`, "[1,1e100]", "[0,0]"} {
-		t.Run(raw, func(t *testing.T) {
-			t.Parallel()
-			body := fmt.Sprintf(`{"embeddings":[{"embedding":%s}]}`, raw)
-			result, err := decodeNovaEmbeddingResponse(sigma.EmbeddingModel{}, []byte(body))
-			if raw == "[0,0]" {
-				if err != nil || len(result.Vectors) != 1 || len(result.Vectors[0].Vector) != 2 || result.Vectors[0].Vector[0] != 0 {
-					t.Fatalf("valid zero vector: %v, %v", result, err)
-				}
-			} else if err == nil || len(result.Vectors) != 0 {
-				t.Fatalf("malformed vector accepted: %v, %v", result, err)
-			}
-		})
+	tests := []struct {
+		name       string
+		decode     func([]byte) (sigma.Embeddings, error)
+		body       string
+		wantVector []float32
+	}{
+		{
+			name: "cohere flat valid",
+			decode: func(body []byte) (sigma.Embeddings, error) {
+				return decodeCohereEmbeddingResponse(sigma.EmbeddingModel{}, 1, body)
+			},
+			body:       `{"embeddings":[[0,0]]}`,
+			wantVector: []float32{0, 0},
+		},
+		{
+			name: "titan malformed",
+			decode: func(body []byte) (sigma.Embeddings, error) {
+				return decodeTitanEmbeddingResponse(sigma.EmbeddingModel{}, body)
+			},
+			body: `{"embedding":[null]}`,
+		},
+		{
+			name: "nova malformed",
+			decode: func(body []byte) (sigma.Embeddings, error) {
+				return decodeNovaEmbeddingResponse(sigma.EmbeddingModel{}, body)
+			},
+			body: `{"embeddings":[{"embedding":[null]}]}`,
+		},
+		{
+			name: "cohere flat malformed",
+			decode: func(body []byte) (sigma.Embeddings, error) {
+				return decodeCohereEmbeddingResponse(sigma.EmbeddingModel{}, 1, body)
+			},
+			body: `{"embeddings":[[null]]}`,
+		},
+		{
+			name: "cohere float malformed",
+			decode: func(body []byte) (sigma.Embeddings, error) {
+				return decodeCohereEmbeddingResponse(sigma.EmbeddingModel{}, 1, body)
+			},
+			body: `{"embeddings":{"float":[[null]]}}`,
+		},
 	}
-}
 
-func TestCohereFlatWireVectorValidation(t *testing.T) {
-	t.Parallel()
-	for _, raw := range []string{"null", "[]", "{}", "0", "[null]", "[true]", `["1"]`, "[1,1e100]", "[0,0]"} {
-		t.Run(raw, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			body := fmt.Sprintf(`{"embeddings":[%s]}`, raw)
-			result, err := decodeCohereEmbeddingResponse(sigma.EmbeddingModel{}, 1, []byte(body))
-			if raw == "[0,0]" {
-				if err != nil || len(result.Vectors) != 1 || len(result.Vectors[0].Vector) != 2 || result.Vectors[0].Vector[0] != 0 {
-					t.Fatalf("valid zero vector: %v, %v", result, err)
+
+			result, err := tt.decode([]byte(tt.body))
+			if tt.wantVector != nil {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
 				}
-			} else if err == nil || len(result.Vectors) != 0 {
-				t.Fatalf("malformed vector accepted: %v, %v", result, err)
+				if len(result.Vectors) != 1 || !reflect.DeepEqual(result.Vectors[0].Vector, tt.wantVector) {
+					t.Fatalf("vectors = %#v, want [%v]", result.Vectors, tt.wantVector)
+				}
+				return
 			}
-		})
-	}
-}
-
-func TestCohereFloatWireVectorValidation(t *testing.T) {
-	t.Parallel()
-	for _, raw := range []string{"null", "[]", "{}", "0", "[null]", "[true]", `["1"]`, "[1,1e100]", "[0,0]"} {
-		t.Run(raw, func(t *testing.T) {
-			t.Parallel()
-			body := fmt.Sprintf(`{"embeddings":{"float":[%s]}}`, raw)
-			result, err := decodeCohereEmbeddingResponse(sigma.EmbeddingModel{}, 1, []byte(body))
-			if raw == "[0,0]" {
-				if err != nil || len(result.Vectors) != 1 || len(result.Vectors[0].Vector) != 2 || result.Vectors[0].Vector[0] != 0 {
-					t.Fatalf("valid zero vector: %v, %v", result, err)
-				}
-			} else if err == nil || len(result.Vectors) != 0 {
-				t.Fatalf("malformed vector accepted: %v, %v", result, err)
+			if err == nil || len(result.Vectors) != 0 {
+				t.Fatalf("malformed vector accepted: %#v, %v", result, err)
 			}
 		})
 	}

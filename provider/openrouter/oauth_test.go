@@ -50,6 +50,8 @@ func TestOpenRouterAuthorizationURL(t *testing.T) {
 }
 
 func TestLoginOpenRouterBrowserCallbackSuccess(t *testing.T) {
+	t.Parallel()
+
 	callbackHTML := make(chan string, 1)
 	var authChallenge string
 	client := openRouterOAuthTestClient(t, func(req *http.Request) *http.Response {
@@ -136,7 +138,11 @@ func TestLoginOpenRouterBrowserCallbackSuccess(t *testing.T) {
 }
 
 func TestLoginOpenRouterBrowserRejectsInvalidAndRepeatedCallbacks(t *testing.T) {
+	t.Parallel()
+
 	t.Run("missing code", func(t *testing.T) {
+		t.Parallel()
+
 		callbackResult := make(chan openRouterOAuthHTTPResult, 1)
 		_, err := LoginOpenRouterBrowser(context.Background(), OpenRouterBrowserLoginOptions{
 			OnAuth: func(info OpenRouterBrowserAuthInfo) {
@@ -160,6 +166,8 @@ func TestLoginOpenRouterBrowserRejectsInvalidAndRepeatedCallbacks(t *testing.T) 
 	})
 
 	t.Run("denied", func(t *testing.T) {
+		t.Parallel()
+
 		callbackResult := make(chan openRouterOAuthHTTPResult, 1)
 		_, err := LoginOpenRouterBrowser(context.Background(), OpenRouterBrowserLoginOptions{
 			OnAuth: func(info OpenRouterBrowserAuthInfo) {
@@ -180,6 +188,8 @@ func TestLoginOpenRouterBrowserRejectsInvalidAndRepeatedCallbacks(t *testing.T) 
 	})
 
 	t.Run("one time", func(t *testing.T) {
+		t.Parallel()
+
 		exchangeStarted := make(chan struct{})
 		releaseExchange := make(chan struct{})
 		client := openRouterOAuthTestClient(t, func(*http.Request) *http.Response {
@@ -220,6 +230,8 @@ func TestLoginOpenRouterBrowserRejectsInvalidAndRepeatedCallbacks(t *testing.T) 
 }
 
 func TestLoginOpenRouterBrowserCancellationClosesCallbackServer(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	callbackURL := make(chan string, 1)
 	manualCanceled := make(chan struct{}, 1)
@@ -245,6 +257,8 @@ func TestLoginOpenRouterBrowserCancellationClosesCallbackServer(t *testing.T) {
 }
 
 func TestLoginOpenRouterBrowserManualFallback(t *testing.T) {
+	t.Parallel()
+
 	for _, tt := range []struct {
 		name  string
 		input func(string) string
@@ -273,6 +287,8 @@ func TestLoginOpenRouterBrowserManualFallback(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			var challenge string
 			var callbackURL string
 			exchanges := 0
@@ -333,6 +349,8 @@ func TestLoginOpenRouterBrowserManualFallback(t *testing.T) {
 }
 
 func TestLoginOpenRouterBrowserManualFallbackRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
+
 	for _, tt := range []struct {
 		name   string
 		manual func(context.Context, OpenRouterBrowserManualPrompt) (string, error)
@@ -361,6 +379,8 @@ func TestLoginOpenRouterBrowserManualFallbackRejectsInvalidInput(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			exchanges := 0
 			client := openRouterOAuthTestClient(t, func(*http.Request) *http.Response {
 				exchanges++
@@ -381,6 +401,8 @@ func TestLoginOpenRouterBrowserManualFallbackRejectsInvalidInput(t *testing.T) {
 }
 
 func TestLoginOpenRouterBrowserCallbackWinsOverManualFallback(t *testing.T) {
+	t.Parallel()
+
 	callbackURL := make(chan string, 1)
 	manualCanceled := make(chan struct{}, 1)
 	exchanges := 0
@@ -426,6 +448,8 @@ func TestLoginOpenRouterBrowserCallbackWinsOverManualFallback(t *testing.T) {
 }
 
 func TestExchangeOpenRouterAuthorizationCodeRejectsInvalidResponses(t *testing.T) {
+	t.Parallel()
+
 	for _, tt := range []struct {
 		name   string
 		status int
@@ -437,6 +461,8 @@ func TestExchangeOpenRouterAuthorizationCodeRejectsInvalidResponses(t *testing.T
 		{name: "missing key", status: http.StatusOK, body: `{}`, want: "response missing key"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			client := openRouterOAuthTestClient(t, func(*http.Request) *http.Response {
 				return &http.Response{
 					StatusCode: tt.status,
@@ -456,6 +482,8 @@ func TestExchangeOpenRouterAuthorizationCodeRejectsInvalidResponses(t *testing.T
 }
 
 func TestStoreOpenRouterOAuthCredentialsResolvesForTextAndImages(t *testing.T) {
+	t.Parallel()
+
 	store := sigma.NewInMemoryCredentialStore()
 	_, _, err := store.ModifyCredential(context.Background(), sigma.ProviderOpenRouter, func(sigma.StoredCredential, bool) (sigma.StoredCredential, bool, error) {
 		return sigma.StoredCredential{

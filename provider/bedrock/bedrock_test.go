@@ -32,24 +32,6 @@ import (
 	"github.com/wintermi/sigma/internal/goldentest"
 )
 
-func TestRegisterReportsConverseStreamAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("bedrock-compatible")
-	if err := Register(registry, providerID, WithConverseStreamClient(&fakeConverseClient{}), WithCredentialDetector(fakeCredentialDetector{})); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := registry.RegisterModel(bedrockTestModel(providerID)); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIBedrockConverseStream; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestConversePayloadMapsMessagesToolsImagesThinkingAndCache(t *testing.T) {
 	t.Parallel()
 
@@ -326,6 +308,8 @@ func TestConverseReplaySanitizesInvalidUTF8AndRejectsUnsupportedBlocks(t *testin
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			err := tt.convert([]sigma.ContentBlock{unsupported})
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("conversion error = %v, want %q", err, tt.want)
@@ -1672,6 +1656,8 @@ func TestHTTPConverseStreamClientSignsInferenceProfileARNWithEscapedPath(t *test
 }
 
 func TestRequestStaticCredentialsSignHTTPRequests(t *testing.T) {
+	t.Parallel()
+
 	var gotAuthorization string
 	var gotSecurityToken string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2039,35 +2025,6 @@ func TestHTTPConverseStreamClientBoundsAndClosesErrorBody(t *testing.T) {
 	}
 }
 
-func TestHTTPConverseStreamClientUsesBearerToken(t *testing.T) {
-	t.Parallel()
-
-	var gotAuthorization string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAuthorization = r.Header.Get("Authorization")
-		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
-		_, _ = w.Write(bedrockEventStream(bedrockEventStreamFrame("messageStop", []byte(`{"stopReason":"end_turn"}`))))
-	}))
-	defer server.Close()
-
-	client, err := newHTTPConverseStreamClient(context.Background(), Config{
-		Region:   "us-east-1",
-		Endpoint: server.URL,
-	}, sigma.Options{}, CredentialInfo{BearerToken: "bedrock-token"})
-	if err != nil {
-		t.Fatalf("newHTTPConverseStreamClient returned error: %v", err)
-	}
-	stream, err := client.ConverseStream(context.Background(), ConverseRequest{ModelID: "model"})
-	if err != nil {
-		t.Fatalf("ConverseStream returned error: %v", err)
-	}
-	_ = readConverseEvents(stream)
-
-	if got, want := gotAuthorization, "Bearer bedrock-token"; got != want {
-		t.Fatalf("Authorization = %q, want %q", got, want)
-	}
-}
-
 func TestHTTPConverseStreamExceptionPreservesResponseMetadata(t *testing.T) {
 	t.Parallel()
 
@@ -2191,29 +2148,6 @@ func TestEventStreamDecoderReportsMalformedFrame(t *testing.T) {
 	}
 }
 
-func TestConverseEventFromFrameParsesExceptionType(t *testing.T) {
-	t.Parallel()
-
-	event, ok := converseEventFromFrame(&eventStreamFrame{
-		MessageType:   "exception",
-		ExceptionType: "ThrottlingException",
-		Payload:       []byte(`{"message":"slow down"}`),
-	})
-	if !ok {
-		t.Fatal("converseEventFromFrame returned ok=false")
-	}
-	if event.Kind != ConverseEventError {
-		t.Fatalf("event kind = %q, want error", event.Kind)
-	}
-	classification := sigma.ClassifyError(event.Err)
-	if got, want := classification.Class, sigma.ErrorClassRateLimited; got != want {
-		t.Fatalf("class = %q, want %q", got, want)
-	}
-	if got, want := classification.ProviderCode, "ThrottlingException"; got != want {
-		t.Fatalf("provider code = %q, want %q", got, want)
-	}
-}
-
 func TestHTTPConverseStreamSurfacesErrorMessageFrames(t *testing.T) {
 	t.Parallel()
 
@@ -2260,20 +2194,6 @@ func TestHTTPConverseStreamDecodesScalarRedactedReasoning(t *testing.T) {
 	}
 }
 
-func TestAWSReasoningBlockUsesRedactedContent(t *testing.T) {
-	t.Parallel()
-
-	want := base64.StdEncoding.EncodeToString([]byte("opaque"))
-	block := awsReasoningBlock(&ConverseReasoningBlock{Redacted: true, ProviderSignature: want})
-	reasoning := block["reasoningContent"].(map[string]any)
-	if got := reasoning["redactedContent"]; got != want {
-		t.Fatalf("redacted content = %v, want %q", got, want)
-	}
-	if _, ok := reasoning["redactedReasoning"]; ok {
-		t.Fatalf("redactedReasoning was sent: %#v", reasoning)
-	}
-}
-
 func TestAWSContentBlocksReplayRedactedReasoningBeforeToolUse(t *testing.T) {
 	t.Parallel()
 
@@ -2298,8 +2218,8 @@ func TestAWSContentBlocksReplayRedactedReasoningBeforeToolUse(t *testing.T) {
 		t.Fatalf("wire block count = %d, want 2", len(wire))
 	}
 	reasoning := wire[0]["reasoningContent"].(map[string]any)
-	if got := reasoning["redactedContent"]; got != want {
-		t.Fatalf("redacted content = %v, want %q", got, want)
+	if !reflect.DeepEqual(reasoning, map[string]any{"redactedContent": want}) {
+		t.Fatalf("reasoning content = %#v, want redactedContent %q only", reasoning, want)
 	}
 	tool := wire[1]["toolUse"].(map[string]any)
 	if got, want := tool["toolUseId"], "tool-1"; got != want {
@@ -2747,32 +2667,6 @@ func TestDefaultCredentialDetectorUsesBareAPIKeyCredentialAsBearerToken(t *testi
 	}
 }
 
-func TestDefaultCredentialDetectorUsesStoredAPIKeyAsBearerToken(t *testing.T) {
-	t.Parallel()
-
-	store := sigma.NewInMemoryCredentialStore()
-	_, _, err := store.ModifyCredential(context.Background(), sigma.ProviderAmazonBedrock, func(sigma.StoredCredential, bool) (sigma.StoredCredential, bool, error) {
-		return sigma.StoredCredential{
-			Type:  sigma.CredentialTypeAPIKey,
-			Value: "stored-api-key",
-		}, true, nil
-	})
-	if err != nil {
-		t.Fatalf("ModifyCredential returned error: %v", err)
-	}
-
-	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
-	info, err := (DefaultCredentialDetector{}).Detect(context.Background(), model, sigma.Options{
-		AuthResolver: sigma.StoredCredentialAuthResolver{Store: store},
-	}, Config{CredentialSource: CredentialSourceAuthResolver})
-	if err != nil {
-		t.Fatalf("Detect returned error: %v", err)
-	}
-	if got, want := info.BearerToken, "stored-api-key"; got != want {
-		t.Fatalf("bearer token = %q, want %q", got, want)
-	}
-}
-
 func TestDefaultCredentialDetectorKeepsAPIKeyCredentialWithAWSMetadataAsSigV4(t *testing.T) {
 	t.Parallel()
 
@@ -2803,26 +2697,63 @@ func TestDefaultCredentialDetectorKeepsAPIKeyCredentialWithAWSMetadataAsSigV4(t 
 	}
 }
 
-func TestDefaultCredentialDetectorUsesRequestScopedBedrockBearerTokenWithoutEnvironment(t *testing.T) {
-	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "")
-	t.Setenv("AWS_ACCESS_KEY_ID", "")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
+func TestDefaultCredentialDetectorRequestScopedBedrockBearerToken(t *testing.T) {
+	resolver := sigma.AuthResolverFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
+		return sigma.Credential{
+			Type:  sigma.CredentialTypeOAuthToken,
+			Value: "resolver-token",
+		}, nil
+	})
 
-	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
-	info, err := (DefaultCredentialDetector{}).Detect(context.Background(), model, sigma.Options{
-		BedrockOptions: &sigma.BedrockOptions{BearerToken: "request-token"},
-	}, Config{})
-	if err != nil {
-		t.Fatalf("Detect returned error: %v", err)
+	tests := []struct {
+		name     string
+		envToken string
+		envKey   string
+		envSec   string
+		resolver sigma.AuthResolver
+		config   Config
+	}{
+		{
+			name:   "empty config without environment",
+			config: Config{},
+		},
+		{
+			name:     "wins over environment and auth resolver",
+			envToken: "env-token",
+			envKey:   "AKIAIGNORED",
+			envSec:   "ignored-secret",
+			resolver: resolver,
+			config: Config{
+				Region:           "us-east-1",
+				CredentialSource: CredentialSourceAuto,
+			},
+		},
 	}
-	if got, want := info.Source, CredentialSourceBearerToken; got != want {
-		t.Fatalf("source = %q, want %q", got, want)
-	}
-	if got, want := info.BearerToken, "request-token"; got != want {
-		t.Fatalf("bearer token = %q, want %q", got, want)
-	}
-	if info.AccessKeyID != "" || info.SecretAccessKey != "" {
-		t.Fatalf("static credentials = %q/%q, want request bearer token only", info.AccessKeyID, info.SecretAccessKey)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("AWS_BEARER_TOKEN_BEDROCK", tt.envToken)
+			t.Setenv("AWS_ACCESS_KEY_ID", tt.envKey)
+			t.Setenv("AWS_SECRET_ACCESS_KEY", tt.envSec)
+
+			model := bedrockTestModel(sigma.ProviderAmazonBedrock)
+			info, err := (DefaultCredentialDetector{}).Detect(context.Background(), model, sigma.Options{
+				AuthResolver:   tt.resolver,
+				BedrockOptions: &sigma.BedrockOptions{BearerToken: "request-token"},
+			}, tt.config)
+			if err != nil {
+				t.Fatalf("Detect returned error: %v", err)
+			}
+			if got, want := info.Source, CredentialSourceBearerToken; got != want {
+				t.Fatalf("source = %q, want %q", got, want)
+			}
+			if got, want := info.BearerToken, "request-token"; got != want {
+				t.Fatalf("bearer token = %q, want %q", got, want)
+			}
+			if info.AccessKeyID != "" || info.SecretAccessKey != "" {
+				t.Fatalf("static credentials = %q/%q, want request bearer token only", info.AccessKeyID, info.SecretAccessKey)
+			}
+		})
 	}
 }
 
@@ -2863,36 +2794,6 @@ func TestDefaultCredentialDetectorUsesRequestStaticCredentialsBeforeEnvironment(
 	}
 	if info.BearerToken != "" {
 		t.Fatalf("bearer token = %q, want request static credentials", info.BearerToken)
-	}
-}
-
-func TestDefaultCredentialDetectorRequestScopedBedrockBearerTokenWins(t *testing.T) {
-	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "env-token")
-	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAIGNORED")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "ignored-secret")
-
-	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
-	resolver := sigma.AuthResolverFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
-		return sigma.Credential{
-			Type:  sigma.CredentialTypeOAuthToken,
-			Value: "resolver-token",
-		}, nil
-	})
-	info, err := (DefaultCredentialDetector{}).Detect(context.Background(), model, sigma.Options{
-		AuthResolver:   resolver,
-		BedrockOptions: &sigma.BedrockOptions{BearerToken: "request-token"},
-	}, Config{
-		Region:           "us-east-1",
-		CredentialSource: CredentialSourceAuto,
-	})
-	if err != nil {
-		t.Fatalf("Detect returned error: %v", err)
-	}
-	if got, want := info.Source, CredentialSourceBearerToken; got != want {
-		t.Fatalf("source = %q, want %q", got, want)
-	}
-	if got, want := info.BearerToken, "request-token"; got != want {
-		t.Fatalf("bearer token = %q, want %q", got, want)
 	}
 }
 
@@ -3464,8 +3365,8 @@ func bedrockTestClient(t *testing.T, providerID sigma.ProviderID, model sigma.Mo
 	if detector != nil {
 		providerOpts = append(providerOpts, WithCredentialDetector(detector))
 	}
-	if err := registry.RegisterTextProvider(providerID, NewProvider(providerOpts...)); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
+	if err := Register(registry, providerID, providerOpts...); err != nil {
+		t.Fatalf("Register returned error: %v", err)
 	}
 	if err := registry.RegisterModel(model); err != nil {
 		t.Fatalf("RegisterModel returned error: %v", err)

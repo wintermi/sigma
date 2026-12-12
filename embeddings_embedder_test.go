@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/wintermi/sigma"
@@ -121,45 +120,6 @@ func TestEmbeddingEmbedderPropagatesProviderError(t *testing.T) {
 	_, err := embedder.EmbedDocuments(context.Background(), []string{"alpha"})
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("error = %v, want provider failure", err)
-	}
-}
-
-func TestEmbeddingEmbedderRejectsUnexpectedQueryVectorCount(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		vectors  []sigma.Embedding
-		wantText string
-	}{
-		{
-			name:     "zero",
-			wantText: "returned 0 vectors for 1 inputs",
-		},
-		{
-			name: "multiple",
-			vectors: []sigma.Embedding{
-				{Index: 0, Vector: []float32{1}},
-				{Index: 1, Vector: []float32{2}},
-			},
-			wantText: "returned 2 vectors for 1 inputs",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			provider := sigmatest.NewFauxEmbeddingProvider(sigmatest.EmbeddingScript{
-				Response: sigma.Embeddings{Vectors: tt.vectors},
-			})
-			client := embeddingEmbedderTestClient(t, provider)
-			embedder := sigma.NewEmbeddingEmbedder(client, sigmatest.EmbeddingModel(), sigma.EmbeddingEmbedderConfig{})
-
-			_, err := embedder.EmbedQuery(context.Background(), "find me")
-			if err == nil || !strings.Contains(err.Error(), tt.wantText) {
-				t.Fatalf("error = %v, want %q", err, tt.wantText)
-			}
-		})
 	}
 }
 

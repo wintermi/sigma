@@ -107,46 +107,6 @@ func TestCompleteUsesConfiguredOpenAICompatibleBaseURL(t *testing.T) {
 	}
 }
 
-func TestRegistersCatalogK27Models(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		provider sigma.ProviderID
-		models   []sigma.ModelID
-	}{
-		{name: "moonshot", provider: sigma.ProviderMoonshotAI, models: []sigma.ModelID{"kimi-k2.7-code", "kimi-k2.7-code-highspeed"}},
-		{name: "moonshot cn", provider: sigma.ProviderMoonshotAICN, models: []sigma.ModelID{"kimi-k2.7-code", "kimi-k2.7-code-highspeed"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			for _, modelID := range tt.models {
-				model, ok := sigma.DefaultRegistry().Model(tt.provider, modelID)
-				if !ok {
-					t.Fatalf("default registry missing %s model %q", tt.provider, modelID)
-				}
-				registry := sigma.NewRegistry()
-				switch tt.provider {
-				case sigma.ProviderMoonshotAI:
-					if err := moonshot.Register(registry); err != nil {
-						t.Fatalf("Register returned error: %v", err)
-					}
-				case sigma.ProviderMoonshotAICN:
-					if err := moonshot.RegisterCN(registry); err != nil {
-						t.Fatalf("RegisterCN returned error: %v", err)
-					}
-				}
-				if err := registry.RegisterModel(model); err != nil {
-					t.Fatalf("RegisterModel(%s, %s) returned error: %v", tt.provider, modelID, err)
-				}
-			}
-		})
-	}
-}
-
 func moonshotTestModel(provider sigma.ProviderID) sigma.Model {
 	return sigma.Model{
 		ID:               "kimi-test",

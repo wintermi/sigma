@@ -149,6 +149,8 @@ func TestRadiusDeviceCodeRejectsUnsafeVerificationURI(t *testing.T) {
 }
 
 func TestLoginRadiusBrowserCallbackAndManualFallback(t *testing.T) {
+	t.Parallel()
+
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -432,6 +434,8 @@ func equalRadiusDurations(got, want []time.Duration) bool {
 }
 
 func TestRadiusBrowserManualStateMismatch(t *testing.T) {
+	t.Parallel()
+
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/oauth" {

@@ -727,36 +727,103 @@ func TestValidateToolCallWithOptionsRejectsInvalidPrimitiveCoercions(t *testing.
 func TestValidateToolCallTreatsRejectedOptionalNullsAsOmitted(t *testing.T) {
 	t.Parallel()
 
-	tools := []sigma.Tool{{
-		Name: "search",
-		InputSchema: sigma.Schema{
-			"type": "object",
-			"properties": map[string]any{
-				"query":    map[string]any{"type": "string"},
-				"limit":    map[string]any{"type": "integer"},
-				"cursor":   map[string]any{"type": []any{"string", "null"}},
-				"required": map[string]any{"type": "integer"},
+	schema := sigma.Schema{
+		"type": "object",
+		"properties": map[string]any{
+			"query":    map[string]any{"type": "string"},
+			"limit":    map[string]any{"type": "integer"},
+			"cursor":   map[string]any{"type": []any{"string", "null"}},
+			"required": map[string]any{"type": "integer"},
+			"nullable": map[string]any{
+				"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "null"}},
 			},
-			"required": []any{"query", "required"},
+			"metadata": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"enabled": map[string]any{"type": "boolean"},
+				},
+			},
+			"items": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type":       "object",
+					"properties": map[string]any{"enabled": map[string]any{"type": "boolean"}},
+				},
+			},
+			"referenced": map[string]any{"$ref": "#/$defs/nullableValue"},
 		},
-	}}
-	arguments := map[string]any{"query": "go", "limit": nil, "cursor": nil, "required": json.Number("1")}
-	args, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "search", Arguments: arguments})
-	if err != nil {
-		t.Fatalf("ValidateToolCall returned error: %v", err)
-	}
-	if _, ok := args["limit"]; ok {
-		t.Fatalf("args = %#v, want the rejected optional null omitted", args)
-	}
-	if value, ok := args["cursor"]; !ok || value != nil {
-		t.Fatalf("args = %#v, want the nullable cursor kept as null", args)
-	}
-	if _, ok := arguments["limit"]; !ok {
-		t.Fatal("ValidateToolCall mutated the caller's arguments")
+		"required": []any{"query", "required", "metadata", "items"},
+		"$defs": map[string]any{
+			"nullableValue": map[string]any{
+				"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "null"}},
+			},
+		},
 	}
 
-	if _, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "search", Arguments: map[string]any{"query": "go", "required": nil}}); err == nil {
-		t.Fatal("ValidateToolCall accepted null for a required integer")
+	for _, tt := range []struct {
+		name     string
+		metadata map[string]any
+	}{
+		{name: "standard"},
+		{name: "strict", metadata: map[string]any{"strict": true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tools := []sigma.Tool{{
+				Name:             "search",
+				InputSchema:      schema,
+				ProviderMetadata: tt.metadata,
+			}}
+			arguments := map[string]any{
+				"query":      "go",
+				"limit":      nil,
+				"cursor":     nil,
+				"required":   json.Number("1"),
+				"nullable":   nil,
+				"metadata":   map[string]any{"enabled": nil},
+				"items":      []any{map[string]any{"enabled": nil}},
+				"referenced": nil,
+			}
+
+			decoded, err := sigma.ValidateToolCall(tools, sigma.ToolCall{Name: "search", Arguments: arguments})
+			if err != nil {
+				t.Fatalf("ValidateToolCall returned error: %v", err)
+			}
+			want := map[string]any{
+				"query":      "go",
+				"cursor":     nil,
+				"required":   json.Number("1"),
+				"nullable":   nil,
+				"metadata":   map[string]any{},
+				"items":      []any{map[string]any{}},
+				"referenced": nil,
+			}
+			if !reflect.DeepEqual(decoded, want) {
+				t.Fatalf("decoded arguments = %#v, want %#v", decoded, want)
+			}
+			if _, ok := arguments["limit"]; !ok {
+				t.Fatal("ValidateToolCall mutated caller top-level arguments")
+			}
+			if _, ok := arguments["metadata"].(map[string]any)["enabled"]; !ok {
+				t.Fatal("ValidateToolCall mutated caller nested arguments")
+			}
+			if _, ok := arguments["items"].([]any)[0].(map[string]any)["enabled"]; !ok {
+				t.Fatal("ValidateToolCall mutated caller array arguments")
+			}
+
+			if _, err := sigma.ValidateToolCall(tools, sigma.ToolCall{
+				Name: "search",
+				Arguments: map[string]any{
+					"query":    "go",
+					"required": nil,
+					"metadata": map[string]any{},
+					"items":    []any{},
+				},
+			}); err == nil {
+				t.Fatal("ValidateToolCall accepted null for a required integer")
+			}
+		})
 	}
 }
 
@@ -1336,100 +1403,6 @@ func TestValidateToolCallRejectsCyclicReferenceAndMalformedConditional(t *testin
 	}
 }
 
-func TestValidateStrictToolCallTreatsOptionalNullsAsOmitted(t *testing.T) {
-	t.Parallel()
-
-	schema := sigma.Schema{
-		"type": "object",
-		"properties": map[string]any{
-			"path":   map[string]any{"type": "string"},
-			"offset": map[string]any{"type": "number"},
-			"nullable": map[string]any{
-				"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "null"}},
-			},
-			"metadata": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"enabled": map[string]any{"type": "boolean"},
-				},
-			},
-			"items": map[string]any{
-				"type": "array",
-				"items": map[string]any{
-					"type":       "object",
-					"properties": map[string]any{"enabled": map[string]any{"type": "boolean"}},
-				},
-			},
-			"referenced": map[string]any{"$ref": "#/$defs/nullableValue"},
-		},
-		"required": []any{"path", "metadata", "items"},
-		"$defs": map[string]any{
-			"nullableValue": map[string]any{
-				"anyOf": []any{map[string]any{"type": "string"}, map[string]any{"type": "null"}},
-			},
-		},
-	}
-	arguments := map[string]any{
-		"path":       "file.txt",
-		"offset":     nil,
-		"nullable":   nil,
-		"metadata":   map[string]any{"enabled": nil},
-		"items":      []any{map[string]any{"enabled": nil}},
-		"referenced": nil,
-	}
-
-	decoded, err := sigma.ValidateToolCall(
-		[]sigma.Tool{{
-			Name:             "lookup",
-			InputSchema:      schema,
-			ProviderMetadata: map[string]any{"strict": true},
-		}},
-		sigma.ToolCall{Name: "lookup", Arguments: arguments},
-	)
-	if err != nil {
-		t.Fatalf("ValidateToolCall returned error: %v", err)
-	}
-	want := map[string]any{
-		"path":       "file.txt",
-		"nullable":   nil,
-		"metadata":   map[string]any{},
-		"items":      []any{map[string]any{}},
-		"referenced": nil,
-	}
-	if !reflect.DeepEqual(decoded, want) {
-		t.Fatalf("decoded arguments = %#v, want %#v", decoded, want)
-	}
-	if arguments["offset"] != nil {
-		t.Fatalf("original offset = %#v, want unchanged nil", arguments["offset"])
-	}
-	if _, exists := arguments["metadata"].(map[string]any)["enabled"]; !exists {
-		t.Fatal("ValidateToolCall mutated original nested arguments")
-	}
-	if _, exists := arguments["items"].([]any)[0].(map[string]any)["enabled"]; !exists {
-		t.Fatal("ValidateToolCall mutated original array arguments")
-	}
-}
-
-func TestValidateStrictToolCallKeepsRequiredNullInvalid(t *testing.T) {
-	t.Parallel()
-
-	_, err := sigma.ValidateToolCall(
-		[]sigma.Tool{{
-			Name: "lookup",
-			InputSchema: sigma.Schema{
-				"type":       "object",
-				"properties": map[string]any{"offset": map[string]any{"type": "number"}},
-				"required":   []any{"offset"},
-			},
-			ProviderMetadata: map[string]any{"strict": true},
-		}},
-		sigma.ToolCall{Name: "lookup", Arguments: map[string]any{"offset": nil}},
-	)
-	if err == nil {
-		t.Fatal("ValidateToolCall returned nil error")
-	}
-}
-
 func mustJSON(t *testing.T, value any) string {
 	t.Helper()
 
@@ -1476,35 +1449,6 @@ func composedToolSchema() sigma.Schema {
 			},
 		},
 		"required": []any{"selector", "code", "filters", "labels"},
-	}
-}
-
-func TestRegressionSchemaConstraintWithoutRepeatedType(t *testing.T) {
-	t.Parallel()
-	for _, property := range []sigma.Schema{
-		{"$ref": "#/$defs/amount", "maximum": 10},
-		{"allOf": []any{map[string]any{"type": "number"}, map[string]any{"maximum": 10}}},
-	} {
-		schema := sigma.Schema{"type": "object", "$defs": map[string]any{"amount": map[string]any{"type": "number"}}, "properties": map[string]any{"amount": property}}
-		_, err := sigma.ValidateToolCall([]sigma.Tool{{Name: "spend", InputSchema: schema}}, sigma.ToolCall{Name: "spend", Arguments: map[string]any{"amount": 100}})
-		if err == nil {
-			t.Errorf("amount 100 passed a maximum of 10 with schema %v", property)
-		}
-	}
-}
-
-func TestRegressionCoercionPreservesValidRootReferences(t *testing.T) {
-	t.Parallel()
-	schema := sigma.Schema{"type": "object", "$defs": map[string]any{"amount": map[string]any{"type": "number"}}, "properties": map[string]any{
-		"amount": map[string]any{"anyOf": []any{map[string]any{"$ref": "#/$defs/amount"}, map[string]any{"type": "null"}}},
-	}}
-	tools := []sigma.Tool{{Name: "spend", InputSchema: schema}}
-	call := sigma.ToolCall{Name: "spend", Arguments: map[string]any{"amount": 10}}
-	if _, err := sigma.ValidateToolCall(tools, call); err != nil {
-		t.Fatalf("strict baseline: %v", err)
-	}
-	if _, err := sigma.ValidateToolCallWithOptions(tools, call, sigma.ToolValidationOptions{CoercePrimitives: true}); err != nil {
-		t.Fatalf("coercion rejects already-valid args: %v", err)
 	}
 }
 

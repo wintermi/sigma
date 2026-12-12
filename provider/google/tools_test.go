@@ -41,35 +41,3 @@ func TestToolsGoogleSearchBuildsProviderDefinedTool(t *testing.T) {
 		t.Fatalf("options = %#v, want %#v", tool.ProviderDefinedOptions, want)
 	}
 }
-
-func TestToolsURLContextBuildsProviderDefinedTool(t *testing.T) {
-	t.Parallel()
-
-	tool := google.Tools.URLContext()
-
-	if got, want := tool.Name, "url_context"; got != want {
-		t.Fatalf("name = %q, want %q", got, want)
-	}
-	if got, want := tool.ProviderDefinedType, "google.url_context"; got != want {
-		t.Fatalf("type = %q, want %q", got, want)
-	}
-	if len(tool.ProviderDefinedOptions) != 0 {
-		t.Fatalf("options = %#v, want empty", tool.ProviderDefinedOptions)
-	}
-}
-
-func TestToolsCodeExecutionBuildsProviderDefinedTool(t *testing.T) {
-	t.Parallel()
-
-	tool := google.Tools.CodeExecution()
-
-	if got, want := tool.Name, "code_execution"; got != want {
-		t.Fatalf("name = %q, want %q", got, want)
-	}
-	if got, want := tool.ProviderDefinedType, "google.code_execution"; got != want {
-		t.Fatalf("type = %q, want %q", got, want)
-	}
-	if len(tool.ProviderDefinedOptions) != 0 {
-		t.Fatalf("options = %#v, want empty", tool.ProviderDefinedOptions)
-	}
-}

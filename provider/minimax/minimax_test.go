@@ -23,61 +23,42 @@ type capturedRequest struct {
 	Headers http.Header
 }
 
-func TestRegisterReportsMessagesAPI(t *testing.T) {
+func TestRegistersReportMessagesAPI(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	if err := minimax.Register(registry); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	model := minimaxTestModel(sigma.ProviderMiniMax)
-	if err := registry.RegisterModel(model); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].ID, sigma.ProviderMiniMax; got != want {
-		t.Fatalf("provider ID = %q, want %q", got, want)
-	}
-	if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
-func TestRegisterCNReportsMessagesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := minimax.RegisterCN(registry); err != nil {
-		t.Fatalf("RegisterCN returned error: %v", err)
-	}
-	model := minimaxTestModel(sigma.ProviderMiniMaxCN)
-	if err := registry.RegisterModel(model); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
+	tests := []struct {
+		name     string
+		provider sigma.ProviderID
+		register func(*sigma.Registry) error
+	}{
+		{name: "minimax", provider: sigma.ProviderMiniMax, register: func(registry *sigma.Registry) error {
+			return minimax.Register(registry)
+		}},
+		{name: "minimax cn", provider: sigma.ProviderMiniMaxCN, register: func(registry *sigma.Registry) error {
+			return minimax.RegisterCN(registry)
+		}},
 	}
 
-	providers := registry.ListProviders()
-	if got, want := providers[0].ID, sigma.ProviderMiniMaxCN; got != want {
-		t.Fatalf("provider ID = %q, want %q", got, want)
-	}
-	if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestRegisterAcceptsCatalogMiniMaxModel(t *testing.T) {
-	t.Parallel()
+			registry := sigma.NewRegistry()
+			if err := tt.register(registry); err != nil {
+				t.Fatalf("register returned error: %v", err)
+			}
+			if err := registry.RegisterModel(minimaxTestModel(tt.provider)); err != nil {
+				t.Fatalf("RegisterModel returned error: %v", err)
+			}
 
-	model, ok := sigma.DefaultRegistry().Model(sigma.ProviderMiniMax, "MiniMax-M3")
-	if !ok {
-		t.Fatal("default registry missing MiniMax-M3")
-	}
-	registry := sigma.NewRegistry()
-	if err := minimax.Register(registry); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := registry.RegisterModel(model); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
+			providers := registry.ListProviders()
+			if got, want := providers[0].ID, tt.provider; got != want {
+				t.Fatalf("provider ID = %q, want %q", got, want)
+			}
+			if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
+				t.Fatalf("provider API = %q, want %q", got, want)
+			}
+		})
 	}
 }
 

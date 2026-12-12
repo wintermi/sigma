@@ -196,56 +196,6 @@ func TestCompleteUsesRegionalDefaultBaseURLs(t *testing.T) {
 	}
 }
 
-func TestRegistersCatalogTokenPlanModels(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		provider sigma.ProviderID
-		modelIDs []sigma.ModelID
-		register func(*sigma.Registry) error
-	}{
-		{name: "international", provider: sigma.ProviderQwenTokenPlan, modelIDs: []sigma.ModelID{"qwen3.7-max", "qwen3.8-max"}, register: func(registry *sigma.Registry) error {
-			return qwen.Register(registry)
-		}},
-		{name: "individual", provider: sigma.ProviderQwenTokenPlanIndividual, modelIDs: []sigma.ModelID{
-			"deepseek-v4-flash-0731",
-			"deepseek-v4-pro",
-			"deepseek-v4-pro-0813",
-			"glm-5.2",
-			"qwen3.6-flash",
-			"qwen3.7-max",
-			"qwen3.7-plus",
-			"qwen3.8-max",
-		}, register: func(registry *sigma.Registry) error {
-			return qwen.RegisterIndividual(registry)
-		}},
-		{name: "china", provider: sigma.ProviderQwenTokenPlanCN, modelIDs: []sigma.ModelID{"qwen3.7-max", "qwen3.8-max"}, register: func(registry *sigma.Registry) error {
-			return qwen.RegisterCN(registry)
-		}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			for _, modelID := range tt.modelIDs {
-				model, ok := sigma.DefaultRegistry().Model(tt.provider, modelID)
-				if !ok {
-					t.Fatalf("default registry missing %s model %q", tt.provider, modelID)
-				}
-				registry := sigma.NewRegistry()
-				if err := tt.register(registry); err != nil {
-					t.Fatalf("register returned error: %v", err)
-				}
-				if err := registry.RegisterModel(model); err != nil {
-					t.Fatalf("RegisterModel(%s, %s) returned error: %v", tt.provider, modelID, err)
-				}
-			}
-		})
-	}
-}
-
 func TestCompleteUsesQwenThinkingControls(t *testing.T) {
 	t.Parallel()
 

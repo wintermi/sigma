@@ -96,21 +96,115 @@ func TestCheckedInGeneratedFilesMatchCatalog(t *testing.T) {
 	}
 }
 
-func TestRenderTextModelsIncludesGrammarToolCompatibility(t *testing.T) {
+func TestRenderTextModelsIncludesCompatibilityFields(t *testing.T) {
 	t.Parallel()
 
-	catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
-		ID:       "grammar-compatible",
-		Provider: "custom",
-		API:      "openai-completions",
-		OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
-			SupportsGrammarTools: "supported",
+	tests := []struct {
+		name    string
+		model   modeldata.TextModel
+		want    []string
+		notWant []string
+	}{
+		{
+			name: "grammar tool compatibility",
+			model: modeldata.TextModel{
+				ID:       "grammar-compatible",
+				Provider: "custom",
+				API:      "openai-completions",
+				OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
+					SupportsGrammarTools: "supported",
+				},
+			},
+			want: []string{`SupportsGrammarTools: OpenAICompatSupport("supported")`},
 		},
-	}}}
+		{
+			name: "finish reason compatibility",
+			model: modeldata.TextModel{
+				ID:       "finish-reason-compatible",
+				Provider: "custom",
+				API:      "openai-completions",
+				OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
+					SupportsFinishReason: "unsupported",
+				},
+			},
+			want: []string{`SupportsFinishReason: OpenAICompatSupport("unsupported")`},
+		},
+		{
+			name: "thinking token budget compatibility",
+			model: modeldata.TextModel{
+				ID:       "thinking-budget-compatible",
+				Provider: "custom",
+				API:      "openai-completions",
+				OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
+					SupportsThinkingTokenBudget: "supported",
+					ThinkingTokenBudgetField:    "thinking_budget_tokens",
+				},
+			},
+			want: []string{
+				`SupportsThinkingTokenBudget: OpenAICompatSupport("supported")`,
+				`ThinkingTokenBudgetField: OpenAICompletionsThinkingTokenBudgetField("thinking_budget_tokens")`,
+			},
+		},
+		{
+			name: "explicit prompt cache compatibility",
+			model: modeldata.TextModel{
+				ID:       "explicit-prompt-cache-compatible",
+				Provider: "openai",
+				API:      "openai-responses",
+				OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{
+					SupportsExplicitPromptCacheMode: true,
+				},
+			},
+			want: []string{"SupportsExplicitPromptCacheMode: true"},
+		},
+		{
+			name: "responses output token support unspecified",
+			model: modeldata.TextModel{
+				ID:                    "custom",
+				Provider:              "custom",
+				API:                   "openai-responses",
+				OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{},
+			},
+			notWant: []string{"SupportsMaxOutputTokens"},
+		},
+		{
+			name: "responses output token support supported",
+			model: modeldata.TextModel{
+				ID:                    "custom",
+				Provider:              "custom",
+				API:                   "openai-responses",
+				OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{SupportsMaxOutputTokens: "supported"},
+			},
+			want: []string{`SupportsMaxOutputTokens: OpenAICompatSupport("supported")`},
+		},
+		{
+			name: "responses output token support unsupported",
+			model: modeldata.TextModel{
+				ID:                    "custom",
+				Provider:              "custom",
+				API:                   "openai-responses",
+				OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{SupportsMaxOutputTokens: "unsupported"},
+			},
+			want: []string{`SupportsMaxOutputTokens: OpenAICompatSupport("unsupported")`},
+		},
+	}
 
-	rendered := string(renderTextModels(catalog))
-	if !strings.Contains(rendered, "SupportsGrammarTools: OpenAICompatSupport(\"supported\")") {
-		t.Fatalf("generated text models omitted grammar compatibility: %s", rendered)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rendered := string(renderTextModels(modeldata.Catalog{TextModels: []modeldata.TextModel{tt.model}}))
+			for _, want := range tt.want {
+				if !strings.Contains(rendered, want) {
+					t.Fatalf("generated text models omitted %q: %s", want, rendered)
+				}
+			}
+			for _, notWant := range tt.notWant {
+				if strings.Contains(rendered, notWant) {
+					t.Fatalf("generated text models unexpectedly emitted %q: %s", notWant, rendered)
+				}
+			}
+		})
 	}
 }
 
@@ -160,64 +254,6 @@ func TestRenderTextModelsIncludesAnthropicFallbackPricing(t *testing.T) {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("generated fallback metadata omitted %q: %s", want, rendered)
 		}
-	}
-}
-
-func TestRenderTextModelsIncludesFinishReasonCompatibility(t *testing.T) {
-	t.Parallel()
-
-	catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
-		ID:       "finish-reason-compatible",
-		Provider: "custom",
-		API:      "openai-completions",
-		OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
-			SupportsFinishReason: "unsupported",
-		},
-	}}}
-
-	rendered := string(renderTextModels(catalog))
-	if !strings.Contains(rendered, "SupportsFinishReason: OpenAICompatSupport(\"unsupported\")") {
-		t.Fatalf("generated text models omitted finish-reason compatibility: %s", rendered)
-	}
-}
-
-func TestRenderTextModelsIncludesThinkingTokenBudgetCompatibility(t *testing.T) {
-	t.Parallel()
-
-	catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
-		ID:       "thinking-budget-compatible",
-		Provider: "custom",
-		API:      "openai-completions",
-		OpenAICompletionsCompat: &modeldata.OpenAICompletionsCompat{
-			SupportsThinkingTokenBudget: "supported",
-			ThinkingTokenBudgetField:    "thinking_budget_tokens",
-		},
-	}}}
-
-	rendered := string(renderTextModels(catalog))
-	if !strings.Contains(rendered, "SupportsThinkingTokenBudget: OpenAICompatSupport(\"supported\")") {
-		t.Fatalf("generated text models omitted thinking-token-budget compatibility: %s", rendered)
-	}
-	if !strings.Contains(rendered, "ThinkingTokenBudgetField: OpenAICompletionsThinkingTokenBudgetField(\"thinking_budget_tokens\")") {
-		t.Fatalf("generated text models omitted thinking-token-budget field: %s", rendered)
-	}
-}
-
-func TestRenderTextModelsIncludesExplicitPromptCacheCompatibility(t *testing.T) {
-	t.Parallel()
-
-	catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
-		ID:       "explicit-prompt-cache-compatible",
-		Provider: "openai",
-		API:      "openai-responses",
-		OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{
-			SupportsExplicitPromptCacheMode: true,
-		},
-	}}}
-
-	rendered := string(renderTextModels(catalog))
-	if !strings.Contains(rendered, "SupportsExplicitPromptCacheMode: true") {
-		t.Fatalf("generated text models omitted explicit prompt-cache compatibility: %s", rendered)
 	}
 }
 
@@ -455,30 +491,5 @@ func assertBefore(t *testing.T, value, before, after string) {
 	}
 	if beforeIndex > afterIndex {
 		t.Fatalf("%q appeared after %q:\n%s", before, after, value)
-	}
-}
-
-func TestRenderTextModelsPreservesResponsesOutputTokenSupport(t *testing.T) {
-	t.Parallel()
-	for _, support := range []string{"", "supported", "unsupported"} {
-		name := support
-		if name == "" {
-			name = "unspecified"
-		}
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			catalog := modeldata.Catalog{TextModels: []modeldata.TextModel{{
-				ID: "custom", Provider: "custom", API: "openai-responses",
-				OpenAIResponsesCompat: &modeldata.OpenAIResponsesCompat{SupportsMaxOutputTokens: support},
-			}}}
-			rendered := string(renderTextModels(catalog))
-			if support == "" {
-				if strings.Contains(rendered, "SupportsMaxOutputTokens") {
-					t.Fatal("unspecified support was emitted")
-				}
-			} else if !strings.Contains(rendered, `SupportsMaxOutputTokens: OpenAICompatSupport("`+support+`")`) {
-				t.Fatalf("generated model lost output-token support: %s", rendered)
-			}
-		})
 	}
 }

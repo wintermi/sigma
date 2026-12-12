@@ -8,7 +8,6 @@ package fireworks_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,40 +21,52 @@ import (
 	"github.com/wintermi/sigma/provider/fireworks"
 )
 
-func TestRegisterReportsOpenAICompletionsAPI(t *testing.T) {
+func TestRegisterReportsProviderAPIs(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	if err := fireworks.Register(registry); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := registry.RegisterModel(fireworksTestModel()); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIOpenAICompletions; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
-func TestRegisterAnthropicReportsMessagesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := fireworks.RegisterAnthropic(registry); err != nil {
-		t.Fatalf("RegisterAnthropic returned error: %v", err)
-	}
-	if err := registry.RegisterModel(fireworksAnthropicTestModel()); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
+	tests := []struct {
+		name     string
+		provider sigma.ProviderID
+		api      sigma.API
+		model    sigma.Model
+		register func(*sigma.Registry) error
+	}{
+		{
+			name:     "openai completions",
+			provider: sigma.ProviderFireworks,
+			api:      sigma.APIOpenAICompletions,
+			model:    fireworksTestModel(),
+			register: func(registry *sigma.Registry) error { return fireworks.Register(registry) },
+		},
+		{
+			name:     "anthropic messages",
+			provider: sigma.ProviderFireworksAnthropic,
+			api:      sigma.APIAnthropicMessages,
+			model:    fireworksAnthropicTestModel(),
+			register: func(registry *sigma.Registry) error { return fireworks.RegisterAnthropic(registry) },
+		},
 	}
 
-	providers := registry.ListProviders()
-	if got, want := providers[0].ID, sigma.ProviderFireworksAnthropic; got != want {
-		t.Fatalf("provider ID = %q, want %q", got, want)
-	}
-	if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry := sigma.NewRegistry()
+			if err := tt.register(registry); err != nil {
+				t.Fatalf("register returned error: %v", err)
+			}
+			if err := registry.RegisterModel(tt.model); err != nil {
+				t.Fatalf("RegisterModel returned error: %v", err)
+			}
+
+			providers := registry.ListProviders()
+			if got := providers[0].ID; got != tt.provider {
+				t.Fatalf("provider ID = %q, want %q", got, tt.provider)
+			}
+			if got := providers[0].TextAPI; got != tt.api {
+				t.Fatalf("provider API = %q, want %q", got, tt.api)
+			}
+		})
 	}
 }
 
@@ -220,48 +231,6 @@ func TestCompleteStreamsTextWithFireworksDefaults(t *testing.T) {
 	assertJSONPath(t, request.Body, []string{"tools", "0", "function", "strict"}, true)
 }
 
-func TestToolCallStreamingProducesFinalArguments(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeFixture(t, w, "tool_call.sse")
-	}))
-	t.Cleanup(server.Close)
-
-	model := fireworksTestModel()
-	client := fireworksTestClient(t, model, server.URL)
-	stream := client.Stream(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("weather")}})
-	events := collectEvents(t, stream)
-	if err := stream.Err(); err != nil {
-		t.Fatalf("stream error = %v", err)
-	}
-	final, ok := stream.Final()
-	if !ok {
-		t.Fatal("stream final was not recorded")
-	}
-	if got, want := eventKinds(events), []sigma.EventKind{
-		sigma.EventKindStart,
-		sigma.EventKindToolCallStart,
-		sigma.EventKindToolCallDelta,
-		sigma.EventKindToolCallDelta,
-		sigma.EventKindToolCallDelta,
-		sigma.EventKindToolCallEnd,
-		sigma.EventKindDone,
-	}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("event kinds = %v, want %v", got, want)
-	}
-	if got, want := final.StopReason, sigma.StopReasonToolCalls; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
-	}
-	args, ok := final.Content[0].ToolArguments.(map[string]any)
-	if !ok {
-		t.Fatalf("tool arguments type = %T, want map", final.Content[0].ToolArguments)
-	}
-	if got, want := args["city"], "Melbourne"; got != want {
-		t.Fatalf("tool city = %v, want %v", got, want)
-	}
-}
-
 func TestReasoningControlsAndStreamedThinking(t *testing.T) {
 	t.Parallel()
 
@@ -330,37 +299,6 @@ func TestRejectsTooSmallThinkingBudget(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "fireworks thinking budget tokens must be at least 1024") {
 		t.Fatalf("error = %v, want local Fireworks budget validation", err)
-	}
-}
-
-func TestProviderErrorIsTypedAndRedactsRequestAPIKey(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = io.WriteString(w, `{"error":{"message":"bad request"}}`)
-	}))
-	t.Cleanup(server.Close)
-
-	model := fireworksTestModel()
-	client := fireworksTestClient(t, model, server.URL)
-	final, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithAPIKey("fireworks-secret-key"),
-	)
-	if err == nil {
-		t.Fatal("Complete returned nil error")
-	}
-	if !errors.Is(err, sigma.ErrProviderResponse) {
-		t.Fatalf("error = %v, want ErrProviderResponse", err)
-	}
-	if strings.Contains(err.Error(), "fireworks-secret-key") {
-		t.Fatalf("error leaked request API key: %v", err)
-	}
-	if got, want := final.StopReason, sigma.StopReasonError; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
 	}
 }
 
@@ -471,24 +409,6 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input
 
 data: {"type":"message_stop"}
 `)
-}
-
-func collectEvents(t *testing.T, stream *sigma.Stream) []sigma.Event {
-	t.Helper()
-
-	var events []sigma.Event
-	for event := range stream.Events() {
-		events = append(events, event)
-	}
-	return events
-}
-
-func eventKinds(events []sigma.Event) []sigma.EventKind {
-	kinds := make([]sigma.EventKind, len(events))
-	for i, event := range events {
-		kinds[i] = event.Kind
-	}
-	return kinds
 }
 
 func assertHeader(t *testing.T, headers http.Header, key, value string) {

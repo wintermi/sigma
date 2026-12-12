@@ -14,34 +14,28 @@ import (
 )
 
 func TestCleanupSessionResourcesPassesSessionID(t *testing.T) {
-	calls := make(chan string, 1)
-	unregister := sigma.RegisterSessionResourceCleanup(func(sessionID string) error {
-		calls <- sessionID
-		return nil
-	})
-	t.Cleanup(unregister)
+	for _, tt := range []struct {
+		name      string
+		sessionID string
+	}{
+		{name: "non-empty", sessionID: "session-1"},
+		{name: "empty", sessionID: ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := make(chan string, 1)
+			unregister := sigma.RegisterSessionResourceCleanup(func(sessionID string) error {
+				calls <- sessionID
+				return nil
+			})
+			t.Cleanup(unregister)
 
-	if err := sigma.CleanupSessionResources("session-1"); err != nil {
-		t.Fatalf("CleanupSessionResources returned error: %v", err)
-	}
-	if got, want := receiveCleanupCall(t, calls), "session-1"; got != want {
-		t.Fatalf("session id = %q, want %q", got, want)
-	}
-}
-
-func TestCleanupSessionResourcesPassesEmptySessionID(t *testing.T) {
-	calls := make(chan string, 1)
-	unregister := sigma.RegisterSessionResourceCleanup(func(sessionID string) error {
-		calls <- sessionID
-		return nil
-	})
-	t.Cleanup(unregister)
-
-	if err := sigma.CleanupSessionResources(""); err != nil {
-		t.Fatalf("CleanupSessionResources returned error: %v", err)
-	}
-	if got := receiveCleanupCall(t, calls); got != "" {
-		t.Fatalf("session id = %q, want empty", got)
+			if err := sigma.CleanupSessionResources(tt.sessionID); err != nil {
+				t.Fatalf("CleanupSessionResources returned error: %v", err)
+			}
+			if got := receiveCleanupCall(t, calls); got != tt.sessionID {
+				t.Fatalf("session id = %q, want %q", got, tt.sessionID)
+			}
+		})
 	}
 }
 

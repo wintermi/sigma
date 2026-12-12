@@ -50,6 +50,8 @@ func sendRadiusCallbacks(callbackURL string, requests ...[2]string) {
 // Requests without the login's state, such as a stale tab or a cross-site
 // page, must not end the login; only the matching callback may.
 func TestLoginRadiusBrowserIgnoresCallbacksWithoutMatchingState(t *testing.T) {
+	t.Parallel()
+
 	gateway := radiusCallbackGateway(t, func(values url.Values) {
 		if got := values.Get("code"); got != "browser-code" {
 			t.Errorf("exchanged code = %q, want the matching callback code", got)
@@ -78,6 +80,8 @@ func TestLoginRadiusBrowserIgnoresCallbacksWithoutMatchingState(t *testing.T) {
 }
 
 func TestLoginRadiusBrowserFailsOnMatchingStateError(t *testing.T) {
+	t.Parallel()
+
 	gateway := radiusCallbackGateway(t, func(url.Values) { t.Error("token endpoint should not be called") })
 	callbackURL := radiusOAuthTestCallbackURL(t)
 	client := radiusOAuthTestClientConfig(gateway.URL)

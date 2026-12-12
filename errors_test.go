@@ -15,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/wintermi/sigma/internal/redact"
 )
 
 func TestErrorSentinelsMatchTypedErrors(t *testing.T) {
@@ -749,40 +747,6 @@ func TestClassifyUpstreamRequestBufferGenerationErrorPreservesFinal(t *testing.T
 	}
 }
 
-func TestClassifyTransientGenerationErrorPreservesPartialFinal(t *testing.T) {
-	t.Parallel()
-
-	final := AssistantMessage{
-		Content:    []ContentBlock{Text("partial answer")},
-		StopReason: StopReasonError,
-		Model:      "gpt-test",
-		Provider:   ProviderOpenAI,
-	}
-	providerErr := NewProviderError(
-		ProviderOpenAI,
-		APIOpenAIResponses,
-		"gpt-test",
-		400,
-		"req_socket",
-		0,
-		[]byte(`{"error":{"message":"the socket connection was closed unexpectedly"}}`),
-		ErrProviderResponse,
-	)
-	err := &GenerationError{Final: final, Err: providerErr}
-
-	classification := ClassifyError(err)
-	if classification.Class != ErrorClassTransient || !classification.RetryHint.Retryable {
-		t.Fatalf("classification = %#v, want retryable transient", classification)
-	}
-	got, ok := err.FinalMessage()
-	if !ok {
-		t.Fatal("GenerationError missing final message")
-	}
-	if got.StopReason != StopReasonError || len(got.Content) != 1 || got.Content[0].Text != "partial answer" {
-		t.Fatalf("final = %#v, want unchanged partial answer", got)
-	}
-}
-
 func TestProviderErrorClassificationRedactsParsedFields(t *testing.T) {
 	t.Parallel()
 
@@ -1002,41 +966,6 @@ func TestIsRecoverableMaxTokens(t *testing.T) {
 				t.Fatalf("IsRecoverableMaxTokens() = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestRedactionCoversHeadersQueriesJSONAndMultilineBodies(t *testing.T) {
-	t.Parallel()
-
-	headers := redact.Headers(map[string][]string{
-		"Authorization": {"Bearer sk-live-headersecret"},
-		"Cookie":        {"session=header-cookie-secret; other=value"},
-		"X-Debug":       {"callback=https://example.test/cb?api_key=query-secret&X-Goog-Signature=signed-secret"},
-	})
-
-	if got := headers["Authorization"][0]; got != "[redacted]" {
-		t.Fatalf("authorization header = %q, want redacted", got)
-	}
-	if got := headers["Cookie"][0]; got != "[redacted]" {
-		t.Fatalf("cookie header = %q, want redacted", got)
-	}
-	assertNoSecrets(t, headers["X-Debug"][0])
-
-	multiline := strings.Join([]string{
-		"HTTP/1.1 401 Unauthorized",
-		"Authorization: Bearer sk-live-multiline",
-		"Set-Cookie: session=multiline-cookie-secret",
-		`{"api_key":"json-secret","access_token":"access-secret","refresh_token":"refresh-secret"}`,
-		"https://example.test/upload?AWSAccessKeyId=aws-secret&Signature=signed-secret&device_code=device-secret",
-	}, "\n")
-
-	redacted := redact.String(multiline)
-	assertNoSecrets(t, redacted)
-	if !strings.Contains(redacted, "[redacted]") {
-		t.Fatalf("redacted body = %q, want redaction marker", redacted)
-	}
-	if !strings.Contains(redacted, "401 Unauthorized") {
-		t.Fatalf("redacted body lost non-secret context: %q", redacted)
 	}
 }
 

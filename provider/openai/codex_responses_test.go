@@ -31,24 +31,6 @@ import (
 	"github.com/wintermi/sigma/provider/openai"
 )
 
-func TestRegisterCodexResponsesReportsCodexResponsesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("openai-codex-responses")
-	if err := openai.RegisterCodexResponses(registry, providerID); err != nil {
-		t.Fatalf("RegisterCodexResponses returned error: %v", err)
-	}
-	if err := registry.RegisterModel(codexResponsesTestModel(providerID)); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIOpenAICodexResponses; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestCodexResponsesInjectsBearerTokenAndUsesCodexModelName(t *testing.T) {
 	t.Parallel()
 
@@ -128,94 +110,56 @@ func TestCodexResponsesSendsProviderNeutralToolChoice(t *testing.T) {
 	}
 }
 
-func TestCodexResponsesFiltersFailedAssistantTurnsBeforeReplay(t *testing.T) {
+func TestCodexResponsesDeferredToolModes(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("codex-responses-failed-turn-replay-test")
-	model := codexResponsesTestModel(providerID)
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
-
-	if _, err := client.Complete(context.Background(), model, failedResponsesReplayRequest()); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+	tests := []struct {
+		name                    string
+		supportsToolSearch      bool
+		supportsAdditionalTools bool
+		assert                  func(*testing.T, []byte)
+	}{
+		{
+			name:               "tool search",
+			supportsToolSearch: true,
+			assert:             assertDeferredToolsPayload,
+		},
+		{
+			name:                    "additional tools",
+			supportsToolSearch:      true,
+			supportsAdditionalTools: true,
+			assert:                  assertAdditionalToolsPayload,
+		},
+		{
+			name:   "unsupported stays eager",
+			assert: assertDeferredToolsRemainEager,
+		},
 	}
 
-	assertFailedResponsesReplayFiltered(t, receiveRequest(t, requests).Body)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestCodexResponsesDefersMarkedClientTools(t *testing.T) {
-	t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeResponsesSSE(t, w, responsesCompletedEvent)
+			}))
+			t.Cleanup(server.Close)
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
+			providerID := sigma.ProviderID("codex-deferred-tools-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := codexResponsesTestModel(providerID)
+			model.OpenAICodexResponses.SupportsToolSearch = tt.supportsToolSearch
+			model.OpenAICodexResponses.SupportsAdditionalTools = tt.supportsAdditionalTools
+			client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
 
-	providerID := sigma.ProviderID("codex-deferred-tools")
-	model := codexResponsesTestModel(providerID)
-	model.OpenAICodexResponses.SupportsToolSearch = true
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
+			if _, err := client.Complete(context.Background(), model, deferredToolsRequest()); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
 
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+			tt.assert(t, receiveRequest(t, requests).Body)
+		})
 	}
-
-	assertDeferredToolsPayload(t, receiveRequest(t, requests).Body)
-}
-
-func TestCodexResponsesUsesAdditionalToolsWhenSupported(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("codex-additional-tools")
-	model := codexResponsesTestModel(providerID)
-	model.OpenAICodexResponses.SupportsAdditionalTools = true
-	model.OpenAICodexResponses.SupportsToolSearch = true
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
-
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	assertAdditionalToolsPayload(t, receiveRequest(t, requests).Body)
-}
-
-func TestCodexResponsesKeepsDeferredToolMarkersEagerWhenUnsupported(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("codex-no-deferred-tools")
-	model := codexResponsesTestModel(providerID)
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
-
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	assertDeferredToolsRemainEager(t, receiveRequest(t, requests).Body)
 }
 
 func TestCodexResponsesSendsSystemPromptAsLeadingDeveloperMessageAndForcesStoreFalse(t *testing.T) {
@@ -1766,63 +1710,69 @@ func TestCodexResponsesDoneTerminalStatus(t *testing.T) {
 	}
 }
 
-func TestCodexResponsesIncompletePreservesEndTurnAndMaxTokens(t *testing.T) {
+func TestCodexResponsesIncompleteResponses(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeResponsesSSE(t, w, `data: {"type":"response.incomplete","response":{"id":"codex_incomplete","status":"incomplete","end_turn":false,"incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","id":"msg_incomplete","role":"assistant","content":[{"type":"output_text","id":"txt_incomplete","text":"partial"}]}]}}
-`)
-	}))
-	t.Cleanup(server.Close)
+	tests := []struct {
+		name             string
+		sse              string
+		wantErr          error
+		wantStop         sigma.StopReason
+		wantReason       string
+		wantOutputTokens int
+	}{
+		{
+			name:       "max output tokens preserves end turn",
+			sse:        `data: {"type":"response.incomplete","response":{"id":"codex_incomplete","status":"incomplete","end_turn":false,"incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","id":"msg_incomplete","role":"assistant","content":[{"type":"output_text","id":"txt_incomplete","text":"partial"}]}]}}` + "\n",
+			wantStop:   sigma.StopReasonMaxTokens,
+			wantReason: "max_output_tokens",
+		},
+		{
+			name:             "unknown reason is provider error",
+			sse:              `data: {"type":"response.incomplete","response":{"id":"codex_incomplete_unknown","status":"incomplete","end_turn":false,"incomplete_details":{"reason":"max_time_limit"},"output":[{"type":"message","id":"msg_incomplete","role":"assistant","content":[{"type":"output_text","id":"txt_incomplete","text":"partial"}]}],"usage":{"input_tokens":20,"output_tokens":8,"total_tokens":28}}}` + "\n",
+			wantErr:          sigma.ErrProviderResponse,
+			wantStop:         sigma.StopReasonError,
+			wantReason:       "max_time_limit",
+			wantOutputTokens: 8,
+		},
+	}
 
-	providerID := sigma.ProviderID("codex-incomplete-end-turn")
-	model := codexResponsesTestModel(providerID)
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := final.StopReason, sigma.StopReasonMaxTokens; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
-	}
-	if got, want := final.ProviderMetadata["end_turn"], false; got != want {
-		t.Fatalf("end_turn = %v, want %v", got, want)
-	}
-	if got, want := final.ProviderMetadata["incomplete_reason"], "max_output_tokens"; got != want {
-		t.Fatalf("incomplete reason = %v, want %v", got, want)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestCodexResponsesUnknownIncompleteReasonIsProviderError(t *testing.T) {
-	t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				writeResponsesSSE(t, w, tt.sse)
+			}))
+			t.Cleanup(server.Close)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeResponsesSSE(t, w, `data: {"type":"response.incomplete","response":{"id":"codex_incomplete_unknown","status":"incomplete","end_turn":false,"incomplete_details":{"reason":"max_time_limit"},"output":[{"type":"message","id":"msg_incomplete","role":"assistant","content":[{"type":"output_text","id":"txt_incomplete","text":"partial"}]}],"usage":{"input_tokens":20,"output_tokens":8,"total_tokens":28}}}
-`)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("codex-incomplete-unknown")
-	model := codexResponsesTestModel(providerID)
-	client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if !errors.Is(err, sigma.ErrProviderResponse) {
-		t.Fatalf("Complete error = %v, want ErrProviderResponse", err)
-	}
-	if got, want := final.StopReason, sigma.StopReasonError; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
-	}
-	if len(final.Content) != 1 || final.Content[0].Text != "partial" {
-		t.Fatalf("content = %#v, want partial text", final.Content)
-	}
-	if final.Usage == nil || final.Usage.OutputTokens != 8 {
-		t.Fatalf("usage = %#v, want 8 output tokens", final.Usage)
-	}
-	if got, want := final.ProviderMetadata["end_turn"], false; got != want {
-		t.Fatalf("end_turn = %v, want %v", got, want)
-	}
-	if got, want := final.ProviderMetadata["incomplete_reason"], "max_time_limit"; got != want {
-		t.Fatalf("incomplete reason = %v, want %v", got, want)
+			providerID := sigma.ProviderID("codex-incomplete-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := codexResponsesTestModel(providerID)
+			client := codexResponsesTestClient(t, providerID, model, server.URL, codexTokenProvider("codex-oauth-token"))
+			final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("Complete error = %v, want %v", err, tt.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+			if got := final.StopReason; got != tt.wantStop {
+				t.Fatalf("stop reason = %q, want %q", got, tt.wantStop)
+			}
+			if len(final.Content) != 1 || final.Content[0].Text != "partial" {
+				t.Fatalf("content = %#v, want partial text", final.Content)
+			}
+			if tt.wantOutputTokens > 0 && (final.Usage == nil || final.Usage.OutputTokens != tt.wantOutputTokens) {
+				t.Fatalf("usage = %#v, want %d output tokens", final.Usage, tt.wantOutputTokens)
+			}
+			if got, want := final.ProviderMetadata["end_turn"], false; got != want {
+				t.Fatalf("end_turn = %v, want %v", got, want)
+			}
+			if got := final.ProviderMetadata["incomplete_reason"]; got != tt.wantReason {
+				t.Fatalf("incomplete reason = %v, want %v", got, tt.wantReason)
+			}
+		})
 	}
 }
 
@@ -2450,8 +2400,12 @@ func (a *codexRoutingAuth) ResolveAuthResolution(context.Context, sigma.Model, s
 }
 
 func TestCodexResponsesWebSocketHonorsResolvedAuth(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"base URL", "endpoint", "explicit override", "explicit token", "resolver failure", "caller camel auth snake", "caller snake auth camel"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
 			type capture struct {
 				name    string
 				headers http.Header

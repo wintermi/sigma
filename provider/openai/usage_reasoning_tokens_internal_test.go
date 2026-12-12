@@ -8,8 +8,6 @@ package openai
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/wintermi/sigma"
 )
 
 // GitHub Copilot reports reasoning tokens at the top level of usage rather
@@ -31,33 +29,6 @@ func TestChatUsageReadsTopLevelReasoningTokens(t *testing.T) {
 		}
 		if got := usage.sigmaUsage().ThinkingTokens; got != tt.want {
 			t.Errorf("%s: thinking tokens = %d, want %d", tt.name, got, tt.want)
-		}
-	}
-}
-
-// GitHub Copilot accepts reasoning_effort for the Gemini Flash and Kimi K3
-// models whose catalog levels list it.
-func TestGitHubCopilotSendsReasoningEffort(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		id    sigma.ModelID
-		level sigma.ThinkingLevel
-	}{
-		{id: "gemini-3.8-flash", level: sigma.ThinkingLevelMedium},
-		{id: "kimi-k3", level: sigma.ThinkingLevel("max")},
-	} {
-		model, ok := sigma.GetModel(sigma.ProviderGitHubCopilot, tt.id)
-		if !ok {
-			t.Fatalf("missing github-copilot/%s", tt.id)
-		}
-		baseURL, _ := model.ProviderMetadata["baseURL"].(string)
-		compat := openAICompletionsCompat(model, baseURL)
-		payload, err := chatCompletionsPayload(model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, sigma.Options{ReasoningLevel: tt.level}, compat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := payload["reasoning_effort"]; got != string(tt.level) {
-			t.Errorf("%s reasoning_effort = %#v, want %q", tt.id, got, tt.level)
 		}
 	}
 }

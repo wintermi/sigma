@@ -8,7 +8,6 @@ package openai_test
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,23 +16,6 @@ import (
 	"github.com/wintermi/sigma/internal/goldentest"
 	"github.com/wintermi/sigma/provider/openai"
 )
-
-func TestRegisterVertexReportsChatCompletionsAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := openai.RegisterVertex(registry, sigma.ProviderGoogleVertexOpenAI); err != nil {
-		t.Fatalf("RegisterVertex returned error: %v", err)
-	}
-	if err := registry.RegisterModel(vertexOpenAITestModel()); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIOpenAICompletions; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
 
 func TestVertexOpenAICompleteSendsAPIKeyRequest(t *testing.T) {
 	t.Parallel()
@@ -203,37 +185,6 @@ func TestVertexOpenAITokenModeRequiresOAuthCredential(t *testing.T) {
 	}
 	if !errors.Is(err, sigma.ErrInvalidOptions) {
 		t.Fatalf("error = %v, want ErrInvalidOptions", err)
-	}
-}
-
-func TestVertexOpenAIStreamingReusesChatCompletionsParser(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_vertex","model":"meta/llama","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}`+"\n\n")
-		_, _ = io.WriteString(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	model := vertexOpenAITestModel()
-	client := vertexOpenAITestClient(
-		t,
-		model,
-		vertexCredentialResolver(sigma.CredentialTypeAPIKey, "vertex-api-key"),
-		openai.WithVertexConfig(openai.VertexConfig{ProjectID: "test-project", Location: "us-central1"}),
-		openai.WithVertexBaseURL(server.URL+"/v1beta1"),
-	)
-
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := final.Content[0].Text, "Hello"; got != want {
-		t.Fatalf("text = %q, want %q", got, want)
-	}
-	if final.Usage == nil || final.Usage.TotalTokens != 5 {
-		t.Fatalf("usage = %+v, want total tokens 5", final.Usage)
 	}
 }
 

@@ -19,6 +19,9 @@ func TestExactNumericToolConstraints(t *testing.T) {
 		valid               bool
 	}{
 		{"negative minimum", `{"type":"integer","minimum":-9007199254740992}`, `-9007199254740993`, false},
+		{"maximum above safe integer", `{"type":"integer","maximum":9007199254740992}`, `9007199254740993`, false},
+		{"positive fraction", `{"type":"integer"}`, `9007199254740992.5`, false},
+		{"enum distinct", `{"type":"integer","enum":[9007199254740992]}`, `9007199254740993`, false},
 		{"const distinct", `{"const":9007199254740992}`, `9007199254740993`, false},
 		{"const equivalent", `{"const":9007199254740992}`, `900719925474099200e-2`, true},
 		{"negative fraction", `{"type":"integer"}`, `-9007199254740992.5`, false},
@@ -128,22 +131,5 @@ func TestStringCoercionPreservesJSONNumberPrecision(t *testing.T) {
 		if !ok || got != tc.want {
 			t.Fatalf("coerce %q = %v, %v; want %q", tc.input, got, ok, tc.want)
 		}
-	}
-}
-
-func TestRegressionNumericValidationBoundaries(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ name, property, input string }{
-		{"maximum", `{"type":"integer","maximum":9007199254740992}`, `9007199254740993`},
-		{"integer", `{"type":"integer"}`, `9007199254740992.5`},
-		{"enum", `{"type":"integer","enum":[9007199254740992]}`, `9007199254740993`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			schema := json.RawMessage(`{"type":"object","properties":{"n":` + tc.property + `},"required":["n"]}`)
-			args, err := ValidateToolCall([]Tool{{Name: "test", InputSchema: schema}}, ToolCall{Name: "test", Arguments: json.RawMessage(`{"n":` + tc.input + `}`)})
-			if err == nil {
-				t.Fatalf("invalid input accepted: %#v", args)
-			}
-		})
 	}
 }

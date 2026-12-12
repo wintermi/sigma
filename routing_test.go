@@ -237,6 +237,12 @@ func TestFallbackRateLimitedPrefersNextCandidate(t *testing.T) {
 	if advice.Action != sigma.RouteActionFallback || advice.Model != routeRef("fast-alt", "flash-2") {
 		t.Fatalf("advice = %+v, want fallback to fast-alt/flash-2", advice)
 	}
+	if advice.Classification.Class != sigma.ErrorClassRateLimited {
+		t.Fatalf("classification class = %q, want %q", advice.Classification.Class, sigma.ErrorClassRateLimited)
+	}
+	if advice.Reason == "" {
+		t.Fatal("advice reason is empty, want a routing explanation")
+	}
 }
 
 func TestFallbackRateLimitedExhaustedRetriesAfterDelay(t *testing.T) {
@@ -386,19 +392,5 @@ func TestFallbackContextOverflowWithoutLargerCandidateAborts(t *testing.T) {
 	advice := policy.Fallback(decision, nil, err, sigma.WithRouteModelLookup(lookup))
 	if advice.Action != sigma.RouteActionAbort {
 		t.Fatalf("advice = %+v, want abort when no larger-context candidate exists", advice)
-	}
-}
-
-func TestFallbackClassificationExposed(t *testing.T) {
-	t.Parallel()
-
-	policy := testRoutePolicy()
-	decision := sigma.RouteDecision{Model: routeRef("fast", "flash-1"), Tier: sigma.RouteTierSimple}
-	advice := policy.Fallback(decision, nil, rateLimitError(0))
-	if advice.Classification.Class != sigma.ErrorClassRateLimited {
-		t.Fatalf("classification class = %q, want %q", advice.Classification.Class, sigma.ErrorClassRateLimited)
-	}
-	if advice.Reason == "" {
-		t.Fatal("advice reason is empty, want a routing explanation")
 	}
 }

@@ -3,6 +3,7 @@ package sigma_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -551,6 +552,20 @@ func TestInMemoryCredentialStoreWaitHonorsCancellation(t *testing.T) {
 					t.Fatalf("canceled operation changed credential: %#v, %v", stored, err)
 				}
 			})
+		}
+	}
+}
+
+func TestCredentialFormattingRedactsSecrets(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []any{
+		sigma.StoredCredential{Value: "secret-value", RefreshToken: "secret-refresh"},
+	} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+			if got := fmt.Sprintf(verb, value); strings.Contains(got, "secret-") {
+				t.Fatalf("%T formatted with %s leaked a secret: %s", value, verb, got)
+			}
 		}
 	}
 }

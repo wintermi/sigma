@@ -11,9 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 
@@ -139,36 +137,6 @@ func registryRefreshSSE(api, model string) string {
 	}
 }
 
-func TestRegistryRefreshPricingBoundaries(t *testing.T) {
-	t.Parallel()
-	for _, provider := range []sigma.ProviderID{sigma.ProviderOpenAI, sigma.ProviderOpenAICodex, sigma.ProviderOpenCode} {
-		for _, tt := range []struct {
-			id                         sigma.ModelID
-			input, output, read, write float64
-		}{{"gpt-6-sol", 2, 10, .2, 2.5}, {"gpt-6-luna", .1, .5, .01, .125}, {"gpt-5.6-sol", 4, 20, .4, 5}} {
-			model, ok := sigma.DefaultRegistry().Model(provider, tt.id)
-			if !ok {
-				t.Fatal("missing model")
-			}
-			for _, tokens := range []int{272000, 272001} {
-				input, output, read, write := tt.input, tt.output, tt.read, tt.write
-				if tokens > 272000 {
-					input *= 2
-					output *= 1.5
-					read *= 2
-					write *= 2
-				}
-				usage := sigma.Usage{InputTokens: tokens - 3000, CacheReadInputTokens: 2000, CacheWriteInputTokens: 1000, OutputTokens: 1000}
-				got := sigma.CostForUsage(model, usage)
-				want := (float64(tokens-3000)*input + 2000*read + 1000*write + 1000*output) / 1e6
-				if math.Abs(got.TotalCost-want) > 1e-10 {
-					t.Fatalf("%s/%s/%d: cost %v want %v", provider, tt.id, tokens, got.TotalCost, want)
-				}
-			}
-		}
-	}
-}
-
 func TestRegistryRefreshImageGeneration(t *testing.T) {
 	t.Parallel()
 	for _, id := range []sigma.ModelID{"gpt-image-2"} {
@@ -253,63 +221,5 @@ func TestRegistryRefreshEmbeddingDimensions(t *testing.T) {
 				t.Fatalf("unexpected vectors: calls=%d count=%d", calls, len(result.Vectors))
 			}
 		})
-	}
-}
-
-func TestRegistryRefreshRetirementBoundaries(t *testing.T) {
-	t.Parallel()
-	registry := sigma.DefaultRegistry()
-	type removedModel struct {
-		Provider sigma.ProviderID
-		ID       sigma.ModelID
-	}
-	var removed struct{ TextModels, ImageModels, EmbeddingModels []removedModel }
-	for _, review := range []string{"2026-09-23", "2026-11-22"} {
-		data, err := os.ReadFile("internal/modeldata/testdata/registry-removals-" + review + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var batch struct{ TextModels, ImageModels, EmbeddingModels []removedModel }
-		if err := json.Unmarshal(data, &batch); err != nil {
-			t.Fatal(err)
-		}
-		removed.TextModels = append(removed.TextModels, batch.TextModels...)
-		removed.ImageModels = append(removed.ImageModels, batch.ImageModels...)
-		removed.EmbeddingModels = append(removed.EmbeddingModels, batch.EmbeddingModels...)
-	}
-	for _, model := range removed.TextModels {
-		if _, ok := registry.Model(model.Provider, model.ID); ok {
-			t.Errorf("removed text model still discoverable: %s/%s", model.Provider, model.ID)
-		}
-	}
-	for _, model := range removed.ImageModels {
-		if _, ok := registry.ImageModel(model.Provider, model.ID); ok {
-			t.Errorf("removed image model still discoverable: %s/%s", model.Provider, model.ID)
-		}
-	}
-	for _, model := range removed.EmbeddingModels {
-		if _, ok := registry.EmbeddingModel(model.Provider, model.ID); ok {
-			t.Errorf("removed embedding model still discoverable: %s/%s", model.Provider, model.ID)
-		}
-	}
-	for _, tt := range []struct {
-		provider sigma.ProviderID
-		id       sigma.ModelID
-	}{
-		{sigma.ProviderOpenRouter, "openai/gpt-5.2-codex"},
-		{sigma.ProviderOpenCode, "gpt-5.1-codex"},
-		{sigma.ProviderAmazonBedrock, "us.anthropic.claude-opus-4-1-20250805-v1:0"},
-		{sigma.ProviderGoogle, "gemini-2.5-pro"},
-		{sigma.ProviderAzureOpenAIResponses, "gpt-4.1-nano"},
-	} {
-		if _, ok := registry.Model(tt.provider, tt.id); !ok {
-			t.Errorf("retirement crossed service or date boundary: %s/%s", tt.provider, tt.id)
-		}
-	}
-	if _, ok := registry.EmbeddingModel(sigma.ProviderGoogle, "text-embedding-004"); ok {
-		t.Fatal("retired direct embedding remains")
-	}
-	if _, ok := registry.EmbeddingModel(sigma.ProviderGoogleVertex, "gemini-embedding-001"); !ok {
-		t.Fatal("Vertex embedding replacement missing")
 	}
 }

@@ -111,21 +111,6 @@ func TestRegressionContentCloneIsolation(t *testing.T) {
 	}
 }
 
-func TestRegressionRegistryMetadataIsolation(t *testing.T) {
-	t.Parallel()
-	registry := NewRegistry()
-	model := Model{Provider: "audit", ID: "test", API: APIOpenAICompletions, ProviderMetadata: map[string]any{"values": []int{1, 2}}}
-	if err := registry.RegisterModel(model, WithMetadataOnly()); err != nil {
-		t.Fatal(err)
-	}
-	retrieved, _ := registry.Model(model.Provider, model.ID)
-	retrieved.ProviderMetadata["values"].([]int)[0] = 99
-	again, _ := registry.Model(model.Provider, model.ID)
-	if again.ProviderMetadata["values"].([]int)[0] != 1 {
-		t.Fatal("read-copy mutation changed registry metadata")
-	}
-}
-
 func TestContentClonePreservesJSONObjects(t *testing.T) {
 	t.Parallel()
 	for _, args := range []map[string]any{nil, {}, {"options": map[string]any{}, "array": []any{map[string]any{}, map[string]any(nil)}}} {

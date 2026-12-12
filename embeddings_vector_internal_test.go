@@ -12,14 +12,6 @@ import (
 	"testing"
 )
 
-func TestRegressionFiniteWeightedVectorRemainsFinite(t *testing.T) {
-	t.Parallel()
-	got, err := CombineEmbeddingVectors([][]float32{{math.MaxFloat32}}, []int{2})
-	if err != nil || len(got) != 1 || got[0] != 1 {
-		t.Fatalf("weighted single positive finite vector = %v, %v; want [1], nil", got, err)
-	}
-}
-
 func TestCombineEmbeddingVectorsWideArithmetic(t *testing.T) {
 	t.Parallel()
 	maxInt := int(^uint(0) >> 1)

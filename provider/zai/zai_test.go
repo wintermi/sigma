@@ -181,41 +181,6 @@ func TestGLM46VUsesVisionAndCompatibilityMetadata(t *testing.T) {
 	}
 }
 
-func TestRegistersCatalogModels(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		provider sigma.ProviderID
-		register func(*sigma.Registry) error
-	}{
-		{name: "zai", provider: sigma.ProviderZAI, register: func(registry *sigma.Registry) error {
-			return zai.Register(registry)
-		}},
-		{name: "coding cn", provider: sigma.ProviderZAICodingCN, register: func(registry *sigma.Registry) error {
-			return zai.RegisterCodingCN(registry)
-		}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			model, ok := sigma.DefaultRegistry().Model(tt.provider, "glm-5.3")
-			if !ok {
-				t.Fatalf("default registry missing %s glm-5.3", tt.provider)
-			}
-			registry := sigma.NewRegistry()
-			if err := tt.register(registry); err != nil {
-				t.Fatalf("register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(model); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-		})
-	}
-}
-
 func TestGLM53RejectsExplicitDisabledReasoningBeforeDispatch(t *testing.T) {
 	t.Parallel()
 

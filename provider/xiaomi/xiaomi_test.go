@@ -116,47 +116,6 @@ func TestCompleteUsesConfiguredOpenAICompatibleBaseURL(t *testing.T) {
 	}
 }
 
-func TestRegistersCatalogModels(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		provider sigma.ProviderID
-		register func(*sigma.Registry) error
-	}{
-		{name: "api billing", provider: sigma.ProviderXiaomi, register: func(registry *sigma.Registry) error {
-			return xiaomi.Register(registry)
-		}},
-		{name: "cn", provider: sigma.ProviderXiaomiTokenPlanCN, register: func(registry *sigma.Registry) error {
-			return xiaomi.RegisterTokenPlanCN(registry)
-		}},
-		{name: "ams", provider: sigma.ProviderXiaomiTokenPlanAMS, register: func(registry *sigma.Registry) error {
-			return xiaomi.RegisterTokenPlanAMS(registry)
-		}},
-		{name: "sgp", provider: sigma.ProviderXiaomiTokenPlanSGP, register: func(registry *sigma.Registry) error {
-			return xiaomi.RegisterTokenPlanSGP(registry)
-		}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			model, ok := sigma.DefaultRegistry().Model(tt.provider, "mimo-v2.6-pro")
-			if !ok {
-				t.Fatalf("default registry missing %s mimo-v2.6-pro", tt.provider)
-			}
-			registry := sigma.NewRegistry()
-			if err := tt.register(registry); err != nil {
-				t.Fatalf("register returned error: %v", err)
-			}
-			if err := registry.RegisterModel(model); err != nil {
-				t.Fatalf("RegisterModel returned error: %v", err)
-			}
-		})
-	}
-}
-
 // MiMo documents only the thinking on/off toggle and rejects reasoning_effort
 // values such as "minimal", so catalog models expose only off and high and
 // never send reasoning_effort.

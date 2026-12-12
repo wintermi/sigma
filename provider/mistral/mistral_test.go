@@ -389,28 +389,77 @@ func TestCompleteSetsSessionAffinityHeaderUnlessCallerOverrides(t *testing.T) {
 	}
 }
 
-func TestTypedMistralToolChoicePayloads(t *testing.T) {
+func TestMistralToolChoicePayloads(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name string
-		opts sigma.MistralOptions
-		want string
+		opts func(sigma.ProviderID) []sigma.Option
+		want any
 	}{
 		{
-			name: "auto",
-			opts: sigma.MistralOptions{ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceAuto}},
+			name: "typed auto",
+			opts: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{sigma.WithMistralOptions(sigma.MistralOptions{
+					ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceAuto},
+				})}
+			},
 			want: "auto",
 		},
 		{
-			name: "required",
-			opts: sigma.MistralOptions{ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceRequired}},
+			name: "typed required",
+			opts: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{sigma.WithMistralOptions(sigma.MistralOptions{
+					ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceRequired},
+				})}
+			},
 			want: "required",
+		},
+		{
+			name: "neutral auto",
+			opts: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{sigma.WithToolChoice(sigma.ToolChoiceAuto)}
+			},
+			want: "auto",
+		},
+		{
+			name: "neutral none",
+			opts: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{sigma.WithToolChoice(sigma.ToolChoiceNone)}
+			},
+			want: "none",
+		},
+		{
+			name: "typed named tool",
+			opts: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{sigma.WithMistralOptions(sigma.MistralOptions{
+					ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceTool, Name: "lookup"},
+				})}
+			},
+			want: map[string]any{
+				"type":     "function",
+				"function": map[string]any{"name": "lookup"},
+			},
+		},
+		{
+			name: "typed overrides raw provider option",
+			opts: func(providerID sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithToolChoice(sigma.ToolChoiceAuto),
+					sigma.WithProviderOption(providerID, "tool_choice", "none"),
+					sigma.WithMistralOptions(sigma.MistralOptions{
+						ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceTool, Name: "lookup"},
+					}),
+				}
+			},
+			want: map[string]any{
+				"type":     "function",
+				"function": map[string]any{"name": "lookup"},
+			},
 		},
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -432,144 +481,20 @@ func TestTypedMistralToolChoicePayloads(t *testing.T) {
 					Messages: []sigma.Message{sigma.UserText("Use a tool.")},
 					Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
 				},
-				sigma.WithMistralOptions(tt.opts),
+				tt.opts(providerID)...,
 			); err != nil {
 				t.Fatalf("Complete returned error: %v", err)
 			}
 
 			payload := decodePayload(t, receiveRequest(t, requests).Body)
 			completionArgs := payload["completion_args"].(map[string]any)
-			if got := completionArgs["tool_choice"]; got != tt.want {
+			if got := completionArgs["tool_choice"]; !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("tool choice = %#v, want %#v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestProviderNeutralMistralToolChoicePayloads(t *testing.T) {
-	t.Parallel()
-
-	for _, choice := range []sigma.ToolChoice{sigma.ToolChoiceAuto, sigma.ToolChoiceNone} {
-		choice := choice
-		t.Run(string(choice), func(t *testing.T) {
-			t.Parallel()
-
-			requests := make(chan capturedRequest, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				captureRequest(t, requests, r)
-				writeMistralSSE(t, w, completedEvent)
-			}))
-			t.Cleanup(server.Close)
-
-			providerID := sigma.ProviderID("mistral-neutral-tool-choice-" + string(choice))
-			model := mistralTestModel(providerID)
-			client := mistralTestClient(t, providerID, model, server.URL)
-
-			if _, err := client.Complete(
-				context.Background(),
-				model,
-				sigma.Request{
-					Messages: []sigma.Message{sigma.UserText("Use a tool.")},
-					Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
-				},
-				sigma.WithToolChoice(choice),
-			); err != nil {
-				t.Fatalf("Complete returned error: %v", err)
-			}
-
-			payload := decodePayload(t, receiveRequest(t, requests).Body)
-			completionArgs := payload["completion_args"].(map[string]any)
-			if got := completionArgs["tool_choice"]; got != string(choice) {
-				t.Fatalf("tool choice = %#v, want %q", got, choice)
 			}
 			if tools, ok := payload["tools"].([]any); !ok || len(tools) != 1 {
 				t.Fatalf("tools = %#v, want one tool", payload["tools"])
 			}
 		})
-	}
-}
-
-func TestTypedMistralNamedToolChoicePayload(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeMistralSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("mistral-named-tool-choice")
-	model := mistralTestModel(providerID)
-	client := mistralTestClient(t, providerID, model, server.URL)
-
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{
-			Messages: []sigma.Message{sigma.UserText("Use a tool.")},
-			Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
-		},
-		sigma.WithMistralOptions(sigma.MistralOptions{
-			ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceTool, Name: "lookup"},
-		}),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	payload := decodePayload(t, receiveRequest(t, requests).Body)
-	completionArgs := payload["completion_args"].(map[string]any)
-	choice, ok := completionArgs["tool_choice"].(map[string]any)
-	if !ok {
-		t.Fatalf("tool choice = %#v, want function object", completionArgs["tool_choice"])
-	}
-	if got, want := choice["type"], "function"; got != want {
-		t.Fatalf("tool choice type = %#v, want %#v", got, want)
-	}
-	function, ok := choice["function"].(map[string]any)
-	if !ok {
-		t.Fatalf("tool choice function = %#v, want object", choice["function"])
-	}
-	if got, want := function["name"], "lookup"; got != want {
-		t.Fatalf("tool choice function name = %#v, want %#v", got, want)
-	}
-}
-
-func TestTypedMistralToolChoiceOverridesRawProviderOption(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeMistralSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("mistral-typed-tool-choice-precedence")
-	model := mistralTestModel(providerID)
-	client := mistralTestClient(t, providerID, model, server.URL)
-
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{
-			Messages: []sigma.Message{sigma.UserText("Use a tool.")},
-			Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
-		},
-		sigma.WithToolChoice(sigma.ToolChoiceAuto),
-		sigma.WithProviderOption(providerID, "tool_choice", "none"),
-		sigma.WithMistralOptions(sigma.MistralOptions{
-			ToolChoice: &sigma.MistralToolChoice{Type: sigma.MistralToolChoiceTool, Name: "lookup"},
-		}),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	payload := decodePayload(t, receiveRequest(t, requests).Body)
-	completionArgs := payload["completion_args"].(map[string]any)
-	choice := completionArgs["tool_choice"].(map[string]any)
-	function := choice["function"].(map[string]any)
-	if got, want := function["name"], "lookup"; got != want {
-		t.Fatalf("tool choice function name = %#v, want %#v", got, want)
 	}
 }
 
@@ -1087,46 +1012,6 @@ func TestConversationImagePayloads(t *testing.T) {
 			request := receiveRequest(t, requests)
 			goldentest.AssertJSON(t, request.Body, tt.golden)
 		})
-	}
-}
-
-func TestConversationImageChunkUsesSnakeCaseField(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeMistralSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("mistral-image-field-shape")
-	model := mistralTestModel(providerID)
-	model.ID = "pixtral-12b"
-	model.SupportedInputs = []sigma.ContentBlockType{sigma.ContentBlockText, sigma.ContentBlockImage}
-	client := mistralTestClient(t, providerID, model, server.URL)
-
-	if _, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{
-			sigma.UserContent(
-				sigma.Text("Describe this image."),
-				sigma.ImageBase64("image/png", "aW1hZ2U="),
-			),
-		},
-	}); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	payload := decodePayload(t, receiveRequest(t, requests).Body)
-	inputs := payload["inputs"].([]any)
-	first := inputs[0].(map[string]any)
-	content := first["content"].([]any)
-	image := content[1].(map[string]any)
-	if got, want := image["image_url"], "data:image/png;base64,aW1hZ2U="; got != want {
-		t.Fatalf("image_url = %v, want %q", got, want)
-	}
-	if _, ok := image["imageUrl"]; ok {
-		t.Fatalf("imageUrl = %v, want absent", image["imageUrl"])
 	}
 }
 

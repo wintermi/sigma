@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,50 +21,6 @@ import (
 	"github.com/wintermi/sigma"
 	"github.com/wintermi/sigma/sigmatest"
 )
-
-func TestEmbeddingJSONRoundTripPreservesFields(t *testing.T) {
-	t.Parallel()
-
-	req := sigma.EmbeddingRequest{
-		Inputs:     []string{"alpha", "beta"},
-		Dimensions: 128,
-		InputType:  sigma.EmbeddingInputTypeDocument,
-		ProviderMetadata: map[string]any{
-			"user": "test",
-		},
-	}
-	roundTrippedReq := assertJSONRoundTrip(t, req)
-	if got, want := roundTrippedReq.Dimensions, 128; got != want {
-		t.Fatalf("dimensions = %d, want %d", got, want)
-	}
-	if got, want := len(roundTrippedReq.Inputs), 2; got != want {
-		t.Fatalf("inputs = %d, want %d", got, want)
-	}
-	if got, want := roundTrippedReq.InputType, sigma.EmbeddingInputTypeDocument; got != want {
-		t.Fatalf("input type = %q, want %q", got, want)
-	}
-
-	response := sigma.Embeddings{
-		Vectors: []sigma.Embedding{
-			{Index: 0, Vector: []float32{0.1, 0.2}},
-			{Index: 1, Vector: []float32{0.3, 0.4}},
-		},
-		Usage:    &sigma.Usage{InputTokens: 4, TotalTokens: 4},
-		Cost:     &sigma.Cost{InputCost: 0.01, TotalCost: 0.01, Currency: "USD"},
-		Model:    "text-embedding-3-small",
-		Provider: sigma.ProviderOpenAI,
-		ProviderMetadata: map[string]any{
-			"request_id": "req_123",
-		},
-	}
-	roundTrippedResponse := assertJSONRoundTrip(t, response)
-	if got, want := roundTrippedResponse.Model, sigma.ModelID("text-embedding-3-small"); got != want {
-		t.Fatalf("model = %q, want %q", got, want)
-	}
-	if got, want := len(roundTrippedResponse.Vectors), 2; got != want {
-		t.Fatalf("vectors = %d, want %d", got, want)
-	}
-}
 
 func TestEmbeddingRequestHelpers(t *testing.T) {
 	t.Parallel()
@@ -1475,4 +1432,118 @@ func boundedEmbeddingTestClient(t *testing.T, provider sigma.EmbeddingProvider) 
 		t.Fatalf("RegisterEmbeddingModel returned error: %v", err)
 	}
 	return model, sigma.NewClient(sigma.WithRegistry(registry))
+}
+
+func TestEmbedRejectsVectorCountMismatch(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		vectors int
+		wantErr bool
+	}{
+		{name: "too few", vectors: 1, wantErr: true},
+		{name: "too many", vectors: 3, wantErr: true},
+		{name: "matching", vectors: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			vectors := make([]sigma.Embedding, tt.vectors)
+			for i := range vectors {
+				vectors[i] = sigma.Embedding{Index: i, Vector: []float32{0.1, 0.2, 0.3}}
+			}
+			provider := sigmatest.NewFauxEmbeddingProvider(sigmatest.EmbeddingScript{Response: sigma.Embeddings{Vectors: vectors}})
+			registry, err := sigmatest.EmbeddingRegistry(provider)
+			if err != nil {
+				t.Fatalf("EmbeddingRegistry returned error: %v", err)
+			}
+			client := sigma.NewClient(sigma.WithRegistry(registry))
+			got, err := client.Embed(context.Background(), sigmatest.EmbeddingModel(), sigma.EmbeddingRequest{Inputs: []string{"alpha", "beta"}})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Embed error = %v, want error %v", err, tt.wantErr)
+			}
+			if tt.wantErr && got.Vectors != nil {
+				t.Fatalf("mismatched vectors returned: %d", len(got.Vectors))
+			}
+		})
+	}
+}
+
+// Splitting an oversized input averages part vectors into a lossy synthetic
+// embedding, so it must only happen when the caller opts in.
+func TestEmbedBatchRequiresOptInToSplitInputsOverMaxBatchBytes(t *testing.T) {
+	t.Parallel()
+
+	provider := sigmatest.NewFauxEmbeddingProvider()
+	registry, err := sigmatest.EmbeddingRegistry(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = sigma.NewClient(sigma.WithRegistry(registry)).EmbedBatch(context.Background(), sigmatest.EmbeddingModel(),
+		sigma.EmbeddingRequest{Inputs: []string{"abcde"}}, sigma.EmbeddingBatchConfig{MaxBatchBytes: 3})
+	if !errors.Is(err, sigma.ErrInvalidOptions) {
+		t.Fatalf("error = %v, want invalid options for an oversized input", err)
+	}
+	if requests := provider.Requests(); len(requests) != 0 {
+		t.Fatalf("provider requests = %d, want none", len(requests))
+	}
+}
+
+// oneVectorPerInput answers every embedding request with one vector per input.
+type oneVectorPerInput struct{}
+
+func (oneVectorPerInput) API() sigma.EmbeddingAPI { return sigmatest.EmbeddingAPI }
+
+func (oneVectorPerInput) Embed(_ context.Context, model sigma.EmbeddingModel, req sigma.EmbeddingRequest, _ sigma.Options) (sigma.Embeddings, error) {
+	out := sigma.Embeddings{Model: model.ID, Provider: model.Provider}
+	for i := range req.Inputs {
+		out.Vectors = append(out.Vectors, sigma.Embedding{Index: i, Vector: []float32{1}})
+	}
+	return out, nil
+}
+
+// Progress events name the caller's inputs. Before the fix the parts of a
+// split input were reported by part number, so the parts of input 1 were
+// reported as inputs 0 and 1.
+func TestEmbedBatchReportsSplitPartsByTheirInputIndex(t *testing.T) {
+	t.Parallel()
+
+	registry := sigma.NewRegistry()
+	model := sigmatest.EmbeddingModel()
+	if err := registry.RegisterEmbeddingProvider(model.Provider, oneVectorPerInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterEmbeddingModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+
+	var starts [][]int
+	_, err := client.EmbedBatch(context.Background(), model,
+		sigma.EmbeddingRequest{Inputs: []string{"aa", "bbbb cccc"}},
+		sigma.EmbeddingBatchConfig{
+			MaxBatchBytes:  5,
+			SplitOversized: true,
+			Progress: func(progress sigma.EmbeddingBatchProgress) error {
+				if progress.Phase == sigma.EmbeddingBatchPhaseBatchStart {
+					starts = append(starts, append([]int(nil), progress.InputIndexes...))
+				}
+				return nil
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("EmbedBatch returned error: %v", err)
+	}
+	reportedZero := 0
+	for _, indexes := range starts {
+		if slices.Contains(indexes, 0) {
+			reportedZero++
+		}
+	}
+	if reportedZero != 1 || len(starts) < 3 {
+		t.Fatalf("batch_start indexes = %v, want input 0 once and the split parts as input 1", starts)
+	}
 }

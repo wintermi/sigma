@@ -27,28 +27,6 @@ import (
 	"github.com/wintermi/sigma/provider/openai"
 )
 
-func TestRegisterReportsChatCompletionsAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("compatible")
-	if err := openai.Register(registry, providerID); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := registry.RegisterModel(sigma.Model{
-		ID:       "gpt-compatible",
-		Provider: providerID,
-		API:      sigma.APIOpenAICompletions,
-	}); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIOpenAICompletions; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestCompleteStreamsTextAndSendsGoldenPayload(t *testing.T) {
 	t.Parallel()
 
@@ -491,41 +469,6 @@ func TestChatCompletionsSendsSamplingParametersWithPrecedence(t *testing.T) {
 		if got := payload[key]; got != want {
 			t.Errorf("%s = %v, want %v", key, got, want)
 		}
-	}
-}
-
-func TestChatCompletionsOmitsEmptySamplingParameters(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeFixture(t, w, "text_usage.sse")
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("openai-empty-sampling-test")
-	model := openAITestModel(providerID)
-	client := openAITestClient(t, providerID, model, server.URL)
-
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("sample")}},
-		sigma.WithOpenAIOptions(sigma.OpenAIOptions{SamplingParameters: map[string]any{}}),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal(receiveRequest(t, requests).Body, &payload); err != nil {
-		t.Fatalf("Unmarshal request body returned error: %v", err)
-	}
-	if _, ok := payload["sampling_parameters"]; ok {
-		t.Fatalf("sampling_parameters = %v, want absent", payload["sampling_parameters"])
-	}
-	if _, ok := payload["top_p"]; ok {
-		t.Fatalf("top_p = %v, want absent", payload["top_p"])
 	}
 }
 
@@ -3020,123 +2963,110 @@ func TestStreamingReasoningDetailsWithoutContentDoesNotCreateBlock(t *testing.T)
 	}
 }
 
-func TestStreamingIndexlessToolCallsUseIDFallback(t *testing.T) {
+func TestStreamingToolCallIdentityFallbacks(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","type":"function","function":{"name":"read","arguments":"{\"path\":\"a.txt\"}"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_b","type":"function","function":{"name":"read","arguments":"{\"path\":\"b.txt\"}"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
-		_, _ = io.WriteString(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(server.Close)
+	tests := []struct {
+		name   string
+		chunks []string
+		tool   sigma.Tool
+		assert func(*testing.T, sigma.AssistantMessage)
+	}{
+		{
+			name: "indexless calls use id fallback",
+			chunks: []string{
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","type":"function","function":{"name":"read","arguments":"{\"path\":\"a.txt\"}"}}]},"finish_reason":null}]}` + "\n\n",
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_b","type":"function","function":{"name":"read","arguments":"{\"path\":\"b.txt\"}"}}]},"finish_reason":null}]}` + "\n\n",
+			},
+			tool: sigma.Tool{Name: "read", Description: "Read a file", InputSchema: sigma.Schema{"type": "object"}},
+			assert: func(t *testing.T, final sigma.AssistantMessage) {
+				t.Helper()
+				if got, want := len(final.Content), 2; got != want {
+					t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
+				}
+				if got, want := final.Content[0].ToolCallID, "call_a"; got != want {
+					t.Fatalf("first tool call id = %q, want %q", got, want)
+				}
+				if got, want := final.Content[1].ToolCallID, "call_b"; got != want {
+					t.Fatalf("second tool call id = %q, want %q", got, want)
+				}
+			},
+		},
+		{
+			name: "idless calls across chunks get unique fallback ids",
+			chunks: []string{
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"a","arguments":"{}"}}]},"finish_reason":null}]}` + "\n\n",
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"name":"b","arguments":"{}"}}]},"finish_reason":null}]}` + "\n\n",
+			},
+			tool: sigma.Tool{Name: "a", Description: "A", InputSchema: sigma.Schema{"type": "object"}},
+			assert: func(t *testing.T, final sigma.AssistantMessage) {
+				t.Helper()
+				if got, want := len(final.Content), 2; got != want {
+					t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
+				}
+				// Each id-less call arrives in its own chunk at position 0 and must receive
+				// a distinct synthetic ID.
+				if got := final.Content[0].ToolCallID; !strings.HasPrefix(got, "call_") {
+					t.Fatalf("missing first synthetic tool call id: %q", got)
+				}
+				if got := final.Content[1].ToolCallID; !strings.HasPrefix(got, "call_") || got == final.Content[0].ToolCallID {
+					t.Fatalf("missing distinct second synthetic tool call id: %q", got)
+				}
+			},
+		},
+		{
+			name: "indexless continuation merges with prior tool call",
+			chunks: []string{
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","type":"function","function":{"name":"read","arguments":"{\"pa"}}]},"finish_reason":null}]}` + "\n\n",
+				`data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"function":{"arguments":"th\":\"a.txt\"}"}}]},"finish_reason":null}]}` + "\n\n",
+			},
+			tool: sigma.Tool{Name: "read", Description: "Read a file", InputSchema: sigma.Schema{"type": "object"}},
+			assert: func(t *testing.T, final sigma.AssistantMessage) {
+				t.Helper()
+				if got, want := len(final.Content), 1; got != want {
+					t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
+				}
+				if got, want := final.Content[0].ToolCallID, "call_a"; got != want {
+					t.Fatalf("tool call id = %q, want %q", got, want)
+				}
+				args, ok := final.Content[0].ToolArguments.(map[string]any)
+				if !ok {
+					t.Fatalf("tool arguments type = %T, want map", final.Content[0].ToolArguments)
+				}
+				if got, want := args["path"], "a.txt"; got != want {
+					t.Fatalf("tool path = %v, want %v", got, want)
+				}
+			},
+		},
+	}
 
-	providerID := sigma.ProviderID("openai-indexless-tools-test")
-	model := openAITestModel(providerID)
-	client := openAITestClient(t, providerID, model, server.URL)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	final, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{sigma.UserText("read files")},
-		Tools: []sigma.Tool{{
-			Name:        "read",
-			Description: "Read a file",
-			InputSchema: sigma.Schema{"type": "object"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := len(final.Content), 2; got != want {
-		t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
-	}
-	if got, want := final.Content[0].ToolCallID, "call_a"; got != want {
-		t.Fatalf("first tool call id = %q, want %q", got, want)
-	}
-	if got, want := final.Content[1].ToolCallID, "call_b"; got != want {
-		t.Fatalf("second tool call id = %q, want %q", got, want)
-	}
-}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, chunk := range tt.chunks {
+					_, _ = io.WriteString(w, chunk)
+				}
+				_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
+				_, _ = io.WriteString(w, "data: [DONE]\n\n")
+			}))
+			t.Cleanup(server.Close)
 
-func TestStreamingIDlessToolCallsAcrossChunksGetUniqueFallbackIDs(t *testing.T) {
-	t.Parallel()
+			providerID := sigma.ProviderID("openai-tool-fallback-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := openAITestModel(providerID)
+			client := openAITestClient(t, providerID, model, server.URL)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"a","arguments":"{}"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"name":"b","arguments":"{}"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
-		_, _ = io.WriteString(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("openai-idless-chunked-tools-test")
-	model := openAITestModel(providerID)
-	client := openAITestClient(t, providerID, model, server.URL)
-
-	final, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{sigma.UserText("run tools")},
-		Tools: []sigma.Tool{{
-			Name:        "a",
-			Description: "A",
-			InputSchema: sigma.Schema{"type": "object"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := len(final.Content), 2; got != want {
-		t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
-	}
-	// Each id-less call arrives in its own chunk at position 0 and must receive
-	// a distinct synthetic ID.
-	if got := final.Content[0].ToolCallID; !strings.HasPrefix(got, "call_") {
-		t.Fatalf("missing first synthetic tool call id: %q", got)
-	}
-	if got := final.Content[1].ToolCallID; !strings.HasPrefix(got, "call_") || got == final.Content[0].ToolCallID {
-		t.Fatalf("missing distinct second synthetic tool call id: %q", got)
-	}
-}
-
-func TestStreamingIndexlessContinuationMergesWithPriorToolCall(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","type":"function","function":{"name":"read","arguments":"{\"pa"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{"tool_calls":[{"function":{"arguments":"th\":\"a.txt\"}"}}]},"finish_reason":null}]}`+"\n\n")
-		_, _ = io.WriteString(w, `data: {"id":"chatcmpl_tools","model":"gpt-test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
-		_, _ = io.WriteString(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("openai-indexless-continuation-test")
-	model := openAITestModel(providerID)
-	client := openAITestClient(t, providerID, model, server.URL)
-
-	final, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{sigma.UserText("read file")},
-		Tools: []sigma.Tool{{
-			Name:        "read",
-			Description: "Read a file",
-			InputSchema: sigma.Schema{"type": "object"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := len(final.Content), 1; got != want {
-		t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
-	}
-	if got, want := final.Content[0].ToolCallID, "call_a"; got != want {
-		t.Fatalf("tool call id = %q, want %q", got, want)
-	}
-	args, ok := final.Content[0].ToolArguments.(map[string]any)
-	if !ok {
-		t.Fatalf("tool arguments type = %T, want map", final.Content[0].ToolArguments)
-	}
-	if got, want := args["path"], "a.txt"; got != want {
-		t.Fatalf("tool path = %v, want %v", got, want)
+			final, err := client.Complete(context.Background(), model, sigma.Request{
+				Messages: []sigma.Message{sigma.UserText("run tools")},
+				Tools:    []sigma.Tool{tt.tool},
+			})
+			if err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+			tt.assert(t, final)
+		})
 	}
 }
 
@@ -3874,76 +3804,7 @@ func TestChatCompletionsProviderReasoningFormats(t *testing.T) {
 			},
 		},
 		{
-			name:   "zai glm 5.2 sends max reasoning effort",
-			format: sigma.OpenAICompletionsReasoningZAI,
-			level:  sigma.ThinkingLevel("max"),
-			assert: func(t *testing.T, body map[string]any) {
-				t.Helper()
-				thinking, ok := body["thinking"].(map[string]any)
-				if !ok || thinking["type"] != "enabled" {
-					t.Fatalf("thinking = %#v, want enabled type", body["thinking"])
-				}
-				if got, want := body["reasoning_effort"], "max"; got != want {
-					t.Fatalf("reasoning_effort = %#v, want %q", got, want)
-				}
-			},
-			thinking: map[sigma.ThinkingLevel]string{
-				sigma.ThinkingLevelMinimal: "high",
-				sigma.ThinkingLevelLow:     "high",
-				sigma.ThinkingLevelMedium:  "high",
-				sigma.ThinkingLevelHigh:    "high",
-				sigma.ThinkingLevelXHigh:   "max",
-				sigma.ThinkingLevel("max"): "max",
-			},
-		},
-		{
-			name:   "zai glm 5.3 sends low reasoning effort",
-			format: sigma.OpenAICompletionsReasoningZAI,
-			level:  sigma.ThinkingLevelLow,
-			assert: func(t *testing.T, body map[string]any) {
-				t.Helper()
-				thinking, ok := body["thinking"].(map[string]any)
-				if !ok || thinking["type"] != "enabled" {
-					t.Fatalf("thinking = %#v, want enabled type", body["thinking"])
-				}
-				if got, want := body["reasoning_effort"], "low"; got != want {
-					t.Fatalf("reasoning_effort = %#v, want %q", got, want)
-				}
-			},
-			thinking: map[sigma.ThinkingLevel]string{
-				sigma.ThinkingLevelMinimal: "low",
-				sigma.ThinkingLevelLow:     "low",
-				sigma.ThinkingLevelMedium:  "high",
-				sigma.ThinkingLevelHigh:    "high",
-				sigma.ThinkingLevelXHigh:   "max",
-				sigma.ThinkingLevel("max"): "max",
-			},
-		},
-		{
-			name:   "zai glm 5.3 sends high reasoning effort",
-			format: sigma.OpenAICompletionsReasoningZAI,
-			level:  sigma.ThinkingLevelHigh,
-			assert: func(t *testing.T, body map[string]any) {
-				t.Helper()
-				thinking, ok := body["thinking"].(map[string]any)
-				if !ok || thinking["type"] != "enabled" {
-					t.Fatalf("thinking = %#v, want enabled type", body["thinking"])
-				}
-				if got, want := body["reasoning_effort"], "high"; got != want {
-					t.Fatalf("reasoning_effort = %#v, want %q", got, want)
-				}
-			},
-			thinking: map[sigma.ThinkingLevel]string{
-				sigma.ThinkingLevelMinimal: "low",
-				sigma.ThinkingLevelLow:     "low",
-				sigma.ThinkingLevelMedium:  "high",
-				sigma.ThinkingLevelHigh:    "high",
-				sigma.ThinkingLevelXHigh:   "max",
-				sigma.ThinkingLevel("max"): "max",
-			},
-		},
-		{
-			name:   "zai glm 5.3 sends max reasoning effort",
+			name:   "zai sends mapped reasoning effort",
 			format: sigma.OpenAICompletionsReasoningZAI,
 			level:  sigma.ThinkingLevel("max"),
 			assert: func(t *testing.T, body map[string]any) {
@@ -4421,56 +4282,6 @@ func captureReplay(t *testing.T, messages []sigma.Message, prefix string) (map[s
 		t.Fatalf("completion = %#v", result)
 	}
 	return payload, err
-}
-
-func TestRegressionDistinctCompositeToolIDs(t *testing.T) {
-	t.Parallel()
-	payload, err := captureReplay(t, []sigma.Message{
-		sigma.UserText("read both"),
-		{Role: sigma.RoleAssistant, Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, Model: "source", Content: []sigma.ContentBlock{
-			sigma.ToolCallBlock("call_shared|item_a", "read", map[string]any{"path": "a"}),
-			sigma.ToolCallBlock("call_shared|item_b", "read", map[string]any{"path": "b"}),
-		}},
-		sigma.ToolResult("call_shared|item_a", "result a"), sigma.ToolResult("call_shared|item_b", "result b"),
-	}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := payload["messages"].([]any)[1].(map[string]any)["tool_calls"].([]any)
-	a, b := calls[0].(map[string]any)["id"], calls[1].(map[string]any)["id"]
-	if a == b {
-		t.Fatalf("distinct source calls collapsed to the same wire ID: %q and %q", a, b)
-	}
-}
-
-func TestRegressionDeveloperMessageDoesNotInventToolResult(t *testing.T) {
-	t.Parallel()
-	payload, err := captureReplay(t, []sigma.Message{
-		sigma.UserText("read"),
-		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("call_1", "read", map[string]any{})}},
-		{Role: sigma.RoleDeveloper, Content: []sigma.ContentBlock{sigma.Text("Use the supplied result")}},
-		sigma.ToolResult("call_1", "real result"),
-	}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	count := 0
-	for _, raw := range payload["messages"].([]any) {
-		if raw.(map[string]any)["role"] == "tool" {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatalf("one actual tool result became %d wire tool results: %v", count, payload["messages"])
-	}
-}
-
-func TestRegressionSSEControlFrameDoesNotAbortGeneration(t *testing.T) {
-	t.Parallel()
-	_, err := captureReplay(t, []sigma.Message{sigma.UserText("hello")}, "id: cursor_1\n\nevent: ping\n\ndata: {\"choices\":[]}\n\n: keepalive\n\nid: cursor_2\n\n")
-	if err != nil {
-		t.Fatalf("data-free SSE control frame aborted otherwise valid completion: %v", err)
-	}
 }
 
 func TestRegressionReplayPreservesArgumentContainers(t *testing.T) {

@@ -24,6 +24,8 @@ import (
 )
 
 func TestTextDebugHooksRunBeforeSendWithRedactedCopies(t *testing.T) {
+	t.Parallel()
+
 	var (
 		mu    sync.Mutex
 		order []string
@@ -118,6 +120,8 @@ func TestTextDebugHooksRunBeforeSendWithRedactedCopies(t *testing.T) {
 }
 
 func TestTextPayloadHookErrorStopsBeforeNetworkSend(t *testing.T) {
+	t.Parallel()
+
 	var requests int32
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		atomic.AddInt32(&requests, 1)
@@ -146,6 +150,8 @@ func TestTextPayloadHookErrorStopsBeforeNetworkSend(t *testing.T) {
 }
 
 func TestTextResponseHookErrorIsTypedAfterResponse(t *testing.T) {
+	t.Parallel()
+
 	var requests int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&requests, 1)
@@ -176,6 +182,8 @@ func TestTextResponseHookErrorIsTypedAfterResponse(t *testing.T) {
 }
 
 func TestTextDebugHooksRunOncePerHTTPAttempt(t *testing.T) {
+	t.Parallel()
+
 	var (
 		mu       sync.Mutex
 		statuses []int
@@ -226,6 +234,8 @@ func TestTextDebugHooksRunOncePerHTTPAttempt(t *testing.T) {
 }
 
 func TestImageDebugHooksAreSeparateFromTextHooks(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got, want := r.Header.Get("Authorization"), "Bearer sk-proj-imagekey"; got != want {
 			t.Errorf("authorization header sent to server = %q, want %q", got, want)

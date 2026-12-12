@@ -11,143 +11,186 @@ import (
 	"github.com/wintermi/sigma"
 )
 
-func TestModelThinkingLevelMapControlsSupportedLevels(t *testing.T) {
+func TestModelThinkingLevels(t *testing.T) {
 	t.Parallel()
 
-	model := sigma.Model{
-		ThinkingLevelMap: map[sigma.ThinkingLevel]string{
-			sigma.ThinkingLevelMinimal: "minimal",
-			sigma.ThinkingLevelHigh:    "high",
-		},
+	type levelCheck struct {
+		level         sigma.ThinkingLevel
+		supported     bool
+		checkProvider bool
+		providerValue string
 	}
 
-	if !model.SupportsReasoning() {
-		t.Fatal("model did not report reasoning support")
-	}
-	if !model.SupportsThinkingLevel(sigma.ThinkingLevelMinimal) {
-		t.Fatal("minimal thinking level was not supported")
-	}
-	if model.SupportsThinkingLevel(sigma.ThinkingLevelMedium) {
-		t.Fatal("medium thinking level was supported without metadata")
-	}
-
-	value, ok := model.ProviderThinkingLevel(sigma.ThinkingLevelHigh)
-	if !ok {
-		t.Fatal("high thinking level was not translated")
-	}
-	if got, want := value, "high"; got != want {
-		t.Fatalf("provider thinking level = %q, want %q", got, want)
-	}
-}
-
-func TestModelPartialThinkingLevelMapKeepsDefaultLevels(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{
-		SupportsThinking: true,
-		ThinkingLevelMap: map[sigma.ThinkingLevel]string{
-			sigma.ThinkingLevelOff:   "none",
-			sigma.ThinkingLevelXHigh: "xhigh",
-		},
-		UnsupportedThinkingLevels: []sigma.ThinkingLevel{sigma.ThinkingLevelMinimal},
-	}
-
-	for _, tt := range []struct {
-		level     sigma.ThinkingLevel
-		supported bool
-		value     string
+	tests := []struct {
+		name           string
+		model          sigma.Model
+		checkReasoning bool
+		wantReasoning  bool
+		checks         []levelCheck
 	}{
-		{level: sigma.ThinkingLevelLow, supported: true, value: "low"},
-		{level: sigma.ThinkingLevelMedium, supported: true, value: "medium"},
-		{level: sigma.ThinkingLevelHigh, supported: true, value: "high"},
-		{level: sigma.ThinkingLevelXHigh, supported: true, value: "xhigh"},
-		{level: sigma.ThinkingLevelMinimal, supported: false},
-		{level: sigma.ThinkingLevel("max"), supported: false},
-	} {
-		if got := model.SupportsThinkingLevel(tt.level); got != tt.supported {
-			t.Fatalf("SupportsThinkingLevel(%q) = %v, want %v", tt.level, got, tt.supported)
-		}
-		value, ok := model.ProviderThinkingLevel(tt.level)
-		if ok != tt.supported || value != tt.value {
-			t.Fatalf("ProviderThinkingLevel(%q) = %q, %v; want %q, %v", tt.level, value, ok, tt.value, tt.supported)
-		}
-	}
-}
-
-func TestModelWithoutThinkingLevelMapRejectsLevelsAboveHigh(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{SupportsThinking: true}
-	for _, tt := range []struct {
-		level     sigma.ThinkingLevel
-		supported bool
-	}{
-		{level: sigma.ThinkingLevelOff, supported: true},
-		{level: sigma.ThinkingLevelMinimal, supported: true},
-		{level: sigma.ThinkingLevelHigh, supported: true},
-		{level: sigma.ThinkingLevelXHigh, supported: false},
-		{level: sigma.ThinkingLevel("max"), supported: false},
-	} {
-		if got := model.SupportsThinkingLevel(tt.level); got != tt.supported {
-			t.Fatalf("SupportsThinkingLevel(%q) = %v, want %v", tt.level, got, tt.supported)
-		}
-	}
-}
-
-func TestModelThinkingLevelsRejectUnsupportedLevels(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{
-		ThinkingLevels: []sigma.ThinkingLevel{
-			sigma.ThinkingLevelLow,
-			sigma.ThinkingLevelXHigh,
+		{
+			name: "map controls supported levels",
+			model: sigma.Model{
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelMinimal: "minimal",
+					sigma.ThinkingLevelHigh:    "high",
+				},
+			},
+			checkReasoning: true,
+			wantReasoning:  true,
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevelMinimal, supported: true},
+				{level: sigma.ThinkingLevelMedium, supported: false},
+				{level: sigma.ThinkingLevelHigh, supported: true, checkProvider: true, providerValue: "high"},
+			},
+		},
+		{
+			name: "partial map keeps default levels",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelOff:   "none",
+					sigma.ThinkingLevelXHigh: "xhigh",
+				},
+				UnsupportedThinkingLevels: []sigma.ThinkingLevel{sigma.ThinkingLevelMinimal},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevelLow, supported: true, checkProvider: true, providerValue: "low"},
+				{level: sigma.ThinkingLevelMedium, supported: true, checkProvider: true, providerValue: "medium"},
+				{level: sigma.ThinkingLevelHigh, supported: true, checkProvider: true, providerValue: "high"},
+				{level: sigma.ThinkingLevelXHigh, supported: true, checkProvider: true, providerValue: "xhigh"},
+				{level: sigma.ThinkingLevelMinimal, supported: false, checkProvider: true},
+				{level: sigma.ThinkingLevel("max"), supported: false, checkProvider: true},
+			},
+		},
+		{
+			name:  "without map rejects levels above high and typos",
+			model: sigma.Model{SupportsThinking: true},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevelOff, supported: true},
+				{level: sigma.ThinkingLevelMinimal, supported: true},
+				{level: sigma.ThinkingLevelHigh, supported: true},
+				{level: sigma.ThinkingLevelXHigh, supported: false},
+				{level: sigma.ThinkingLevel("max"), supported: false},
+				{level: sigma.ThinkingLevel("hgh"), supported: false},
+			},
+		},
+		{
+			name: "explicit list rejects unlisted levels",
+			model: sigma.Model{
+				ThinkingLevels: []sigma.ThinkingLevel{
+					sigma.ThinkingLevelLow,
+					sigma.ThinkingLevelXHigh,
+				},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevelLow, supported: true},
+				{level: sigma.ThinkingLevelOff, supported: true},
+				{level: sigma.ThinkingLevelHigh, supported: false},
+				{level: sigma.ThinkingLevelXHigh, supported: true, checkProvider: true, providerValue: "xhigh"},
+			},
+		},
+		{
+			name: "unsupported levels override defaults",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelHigh: "high",
+				},
+				UnsupportedThinkingLevels: []sigma.ThinkingLevel{
+					sigma.ThinkingLevelOff,
+					sigma.ThinkingLevelLow,
+				},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevelOff, supported: false, checkProvider: true},
+				{level: sigma.ThinkingLevelLow, supported: false},
+				{level: sigma.ThinkingLevelHigh, supported: true},
+			},
+		},
+		{
+			name: "custom level via map rejects unmapped typo",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{"custom": "special"},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevel("hgh"), supported: false},
+				{level: sigma.ThinkingLevel("custom"), supported: true, checkProvider: true, providerValue: "special"},
+			},
+		},
+		{
+			name: "custom level via explicit list",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevels:   []sigma.ThinkingLevel{"custom"},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevel("custom"), supported: true},
+			},
+		},
+		{
+			name: "partial map preserves listed custom level and rejects unlisted",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevels:   []sigma.ThinkingLevel{"custom"},
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{sigma.ThinkingLevelOff: "none"},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevel("custom"), supported: true, checkProvider: true, providerValue: "custom"},
+				{level: sigma.ThinkingLevel("hgh"), supported: false},
+			},
+		},
+		{
+			name: "map translation wins over explicit list",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevels:   []sigma.ThinkingLevel{"custom"},
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelOff: "none",
+					"custom":               "special",
+				},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevel("custom"), supported: true, checkProvider: true, providerValue: "special"},
+			},
+		},
+		{
+			name: "unsupported list excludes mapped custom level",
+			model: sigma.Model{
+				SupportsThinking: true,
+				ThinkingLevels:   []sigma.ThinkingLevel{"custom"},
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelOff: "none",
+					"custom":               "special",
+				},
+				UnsupportedThinkingLevels: []sigma.ThinkingLevel{"custom"},
+			},
+			checks: []levelCheck{
+				{level: sigma.ThinkingLevel("custom"), supported: false, checkProvider: true},
+			},
 		},
 	}
 
-	if !model.SupportsThinkingLevel(sigma.ThinkingLevelLow) {
-		t.Fatal("low thinking level was not supported")
-	}
-	if !model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
-		t.Fatal("off thinking level should be accepted")
-	}
-	if model.SupportsThinkingLevel(sigma.ThinkingLevelHigh) {
-		t.Fatal("high thinking level was supported without metadata")
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	value, ok := model.ProviderThinkingLevel(sigma.ThinkingLevelXHigh)
-	if !ok {
-		t.Fatal("xhigh thinking level was not translated")
-	}
-	if got, want := value, "xhigh"; got != want {
-		t.Fatalf("provider thinking level = %q, want %q", got, want)
-	}
-}
-
-func TestModelUnsupportedThinkingLevelsOverrideDefaults(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{
-		SupportsThinking: true,
-		ThinkingLevelMap: map[sigma.ThinkingLevel]string{
-			sigma.ThinkingLevelHigh: "high",
-		},
-		UnsupportedThinkingLevels: []sigma.ThinkingLevel{
-			sigma.ThinkingLevelOff,
-			sigma.ThinkingLevelLow,
-		},
-	}
-
-	if model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
-		t.Fatal("off thinking level was supported despite unsupported metadata")
-	}
-	if model.SupportsThinkingLevel(sigma.ThinkingLevelLow) {
-		t.Fatal("low thinking level was supported despite unsupported metadata")
-	}
-	if !model.SupportsThinkingLevel(sigma.ThinkingLevelHigh) {
-		t.Fatal("high thinking level was not supported")
-	}
-	if value, ok := model.ProviderThinkingLevel(sigma.ThinkingLevelOff); ok || value != "" {
-		t.Fatalf("provider off thinking level = %q, %v; want empty, false", value, ok)
+			if tt.checkReasoning && tt.model.SupportsReasoning() != tt.wantReasoning {
+				t.Fatalf("SupportsReasoning() = %v, want %v", tt.model.SupportsReasoning(), tt.wantReasoning)
+			}
+			for _, check := range tt.checks {
+				if got := tt.model.SupportsThinkingLevel(check.level); got != check.supported {
+					t.Fatalf("SupportsThinkingLevel(%q) = %v, want %v", check.level, got, check.supported)
+				}
+				if check.checkProvider {
+					value, ok := tt.model.ProviderThinkingLevel(check.level)
+					if ok != check.supported || value != check.providerValue {
+						t.Fatalf("ProviderThinkingLevel(%q) = %q, %v; want %q, %v", check.level, value, ok, check.providerValue, check.supported)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -212,40 +255,5 @@ func TestCacheRetentionHelpers(t *testing.T) {
 	}
 	if !sigma.CacheRetentionPersistent.CacheLongLived() {
 		t.Fatal("persistent cache retention was not long-lived")
-	}
-}
-
-func TestThinkingLevelRequiresExplicitCustomSupport(t *testing.T) {
-	t.Parallel()
-	model := sigma.Model{SupportsThinking: true}
-	if model.SupportsThinkingLevel("hgh") {
-		t.Fatal("typo accepted as implicit level")
-	}
-	model.ThinkingLevelMap = map[sigma.ThinkingLevel]string{"custom": "special"}
-	if model.SupportsThinkingLevel("hgh") {
-		t.Fatal("unmapped typo accepted")
-	}
-	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "special" {
-		t.Fatalf("custom level %q, %v", got, ok)
-	}
-	model.ThinkingLevelMap = nil
-	model.ThinkingLevels = []sigma.ThinkingLevel{"custom"}
-	if !model.SupportsThinkingLevel("custom") {
-		t.Fatal("explicit level rejected")
-	}
-	model.ThinkingLevelMap = map[sigma.ThinkingLevel]string{sigma.ThinkingLevelOff: "none"}
-	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "custom" {
-		t.Fatalf("partial map lost listed level: %q, %v", got, ok)
-	}
-	if model.SupportsThinkingLevel("hgh") {
-		t.Fatal("partial map and list accepted an unlisted level")
-	}
-	model.ThinkingLevelMap["custom"] = "special"
-	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "special" {
-		t.Fatalf("list overrode mapped level: %q, %v", got, ok)
-	}
-	model.UnsupportedThinkingLevels = []sigma.ThinkingLevel{"custom"}
-	if _, ok := model.ProviderThinkingLevel("custom"); ok {
-		t.Fatal("unsupported level accepted despite explicit exclusion")
 	}
 }

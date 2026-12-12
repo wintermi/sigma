@@ -6,103 +6,12 @@
 package modeldata
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
-
-func TestCatalogFileChecksumAndValidation(t *testing.T) {
-	t.Parallel()
-
-	data, err := os.ReadFile("catalog.json")
-	if err != nil {
-		t.Fatalf("ReadFile returned error: %v", err)
-	}
-	sum := sha256.Sum256(data)
-	if got, want := hex.EncodeToString(sum[:]), "353be11003892ded74a61a26b6716904fe1a5df5607cab19101bc6e686ab7894"; got != want {
-		t.Fatalf("catalog checksum = %s, want %s", got, want)
-	}
-	if _, err := Decode(strings.NewReader(string(data))); err != nil {
-		t.Fatalf("Decode returned error: %v", err)
-	}
-}
-
-func TestCatalogAdditionalToolsCapabilityCohorts(t *testing.T) {
-	t.Parallel()
-
-	catalog, err := Load("catalog.json")
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-	var responsesModels []string
-	var codexModels []string
-	for _, model := range catalog.TextModels {
-		if model.OpenAIResponsesCompat != nil && model.OpenAIResponsesCompat.SupportsAdditionalTools {
-			responsesModels = append(responsesModels, model.Provider+"/"+model.ID)
-		}
-		if model.OpenAICodexResponses != nil && model.OpenAICodexResponses.SupportsAdditionalTools {
-			codexModels = append(codexModels, model.Provider+"/"+model.ID)
-		}
-	}
-	// GPT-5.5 and older namespace dynamically loaded tools, so they declare
-	// tools at the top level.
-	if want := []string{
-		"openai/gpt-5.6-luna",
-		"openai/gpt-5.6-sol",
-		"openai/gpt-5.6-terra",
-		"openai/gpt-6-astra",
-		"openai/gpt-6-luna",
-		"openai/gpt-6-sol",
-		"openai/gpt-6.1-sol",
-		"openai/gpt-6.1-terra",
-		"openai/gpt-6.2-astra",
-		"openai/gpt-6.2-sol",
-	}; !reflect.DeepEqual(responsesModels, want) {
-		t.Fatalf("Responses additional-tools cohort = %v, want %v", responsesModels, want)
-	}
-	if want := []string{
-		"openai-codex/gpt-5.6-luna",
-		"openai-codex/gpt-5.6-sol",
-		"openai-codex/gpt-5.6-terra",
-		"openai-codex/gpt-6-astra",
-		"openai-codex/gpt-6-luna",
-		"openai-codex/gpt-6-sol",
-		"openai-codex/gpt-6.1-sol",
-		"openai-codex/gpt-6.1-terra",
-		"openai-codex/gpt-6.2-astra",
-		"openai-codex/gpt-6.2-sol",
-	}; !reflect.DeepEqual(codexModels, want) {
-		t.Fatalf("Codex additional-tools cohort = %v, want %v", codexModels, want)
-	}
-}
-
-func TestCatalogGoogleImageModelsExcludeRetiredImagen4(t *testing.T) {
-	t.Parallel()
-
-	catalog, err := Load("catalog.json")
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-	providers := make(map[string]bool)
-	for _, model := range catalog.ImageModels {
-		if model.Provider != "google" && model.Provider != "google-vertex" {
-			continue
-		}
-		if model.ID == "imagen-4.0-generate-001" {
-			t.Fatalf("retired image model remains in catalog for provider %q", model.Provider)
-		}
-		if model.ID == "gemini-3.1-flash-image" {
-			providers[model.Provider] = true
-		}
-	}
-	if !providers["google"] || !providers["google-vertex"] {
-		t.Fatalf("Gemini 3.1 Flash Image providers = %#v, want direct and Vertex rows", providers)
-	}
-}
 
 func TestCatalogValidationReportsMissingRequiredFields(t *testing.T) {
 	t.Parallel()

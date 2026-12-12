@@ -325,21 +325,6 @@ func TestOptionsMetadataIsCopied(t *testing.T) {
 	}
 }
 
-func TestOptionsInvalidValuesShortCircuitProviderDispatch(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t)
-
-	_, err := client.Complete(context.Background(), model, sigma.Request{}, sigma.WithMaxRetries(-1))
-	if err == nil {
-		t.Fatal("Complete returned nil error")
-	}
-	assertSigmaLookupError(t, err, sigma.ErrorInvalidOptions, model.Provider, model.ID)
-	if provider.called {
-		t.Fatal("provider was called for invalid options")
-	}
-}
-
 func TestWithMaxTokensForContextSetsOnlyUsableBudget(t *testing.T) {
 	t.Parallel()
 
@@ -367,120 +352,95 @@ func TestWithMaxTokensForContextSetsOnlyUsableBudget(t *testing.T) {
 	}
 }
 
-func TestAutomaticMaxTokensForContextDefaultDisabledLeavesMaxTokensUnchanged(t *testing.T) {
+func TestAutomaticMaxTokensForContext(t *testing.T) {
 	t.Parallel()
 
-	client, provider, model := newOptionsTestClient(t,
-		sigma.WithDefaultOptions(sigma.WithMaxTokens(900)),
-	)
-	model.ContextWindow = 4500
-	model.MaxOutputTokens = 1000
+	tests := []struct {
+		name          string
+		clientOpts    []sigma.ClientOption
+		contextWindow int
+		maxOutput     int
+		callOpts      []sigma.Option
+		wantMaxTokens int
+		wantUnset     bool
+		wantInvalid   bool
+	}{
+		{
+			name:          "default disabled leaves max tokens unchanged",
+			clientOpts:    []sigma.ClientOption{sigma.WithDefaultOptions(sigma.WithMaxTokens(900))},
+			contextWindow: 4500,
+			maxOutput:     1000,
+			wantMaxTokens: 900,
+		},
+		{
+			name:          "uses model cap when unset",
+			contextWindow: 5000,
+			maxOutput:     1000,
+			callOpts:      []sigma.Option{sigma.WithAutomaticMaxTokensForContext(true)},
+			wantMaxTokens: 901,
+		},
+		{
+			name:          "clamps explicit max tokens",
+			contextWindow: 4500,
+			maxOutput:     2000,
+			callOpts:      []sigma.Option{sigma.WithMaxTokens(800), sigma.WithAutomaticMaxTokensForContext(true)},
+			wantMaxTokens: 401,
+		},
+		{
+			name:          "request can disable default",
+			clientOpts:    []sigma.ClientOption{sigma.WithDefaultOptions(sigma.WithAutomaticMaxTokensForContext(true))},
+			contextWindow: 4500,
+			maxOutput:     2000,
+			callOpts:      []sigma.Option{sigma.WithMaxTokens(800), sigma.WithAutomaticMaxTokensForContext(false)},
+			wantMaxTokens: 800,
+		},
+		{
+			name:      "missing caps leaves max tokens unset",
+			callOpts:  []sigma.Option{sigma.WithAutomaticMaxTokensForContext(true)},
+			wantUnset: true,
+		},
+		{
+			name:          "does not mask invalid max tokens",
+			contextWindow: 5000,
+			maxOutput:     1000,
+			callOpts:      []sigma.Option{sigma.WithMaxTokens(-1), sigma.WithAutomaticMaxTokensForContext(true)},
+			wantInvalid:   true,
+		},
+	}
+
 	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if _, err := client.Complete(context.Background(), model, req); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := valueOf(provider.opts.MaxTokens), 900; got != want {
-		t.Fatalf("max tokens = %d, want unchanged %d", got, want)
-	}
-}
+			client, provider, model := newOptionsTestClient(t, tt.clientOpts...)
+			model.ContextWindow = tt.contextWindow
+			model.MaxOutputTokens = tt.maxOutput
 
-func TestAutomaticMaxTokensForContextUsesModelCapWhenUnset(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t)
-	model.ContextWindow = 5000
-	model.MaxOutputTokens = 1000
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if _, err := client.Complete(context.Background(), model, req, sigma.WithAutomaticMaxTokensForContext(true)); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := valueOf(provider.opts.MaxTokens), 901; got != want {
-		t.Fatalf("max tokens = %d, want %d", got, want)
-	}
-}
-
-func TestAutomaticMaxTokensForContextClampsExplicitMaxTokens(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t)
-	model.ContextWindow = 4500
-	model.MaxOutputTokens = 2000
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		req,
-		sigma.WithMaxTokens(800),
-		sigma.WithAutomaticMaxTokensForContext(true),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := valueOf(provider.opts.MaxTokens), 401; got != want {
-		t.Fatalf("max tokens = %d, want %d", got, want)
-	}
-}
-
-func TestAutomaticMaxTokensForContextRequestCanDisableDefault(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t,
-		sigma.WithDefaultOptions(sigma.WithAutomaticMaxTokensForContext(true)),
-	)
-	model.ContextWindow = 4500
-	model.MaxOutputTokens = 2000
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		req,
-		sigma.WithMaxTokens(800),
-		sigma.WithAutomaticMaxTokensForContext(false),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := valueOf(provider.opts.MaxTokens), 800; got != want {
-		t.Fatalf("max tokens = %d, want unclamped request value %d", got, want)
-	}
-}
-
-func TestAutomaticMaxTokensForContextMissingCapsLeavesMaxTokensUnset(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t)
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if _, err := client.Complete(context.Background(), model, req, sigma.WithAutomaticMaxTokensForContext(true)); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if provider.opts.MaxTokens != nil {
-		t.Fatalf("max tokens = %d, want unset", *provider.opts.MaxTokens)
-	}
-}
-
-func TestAutomaticMaxTokensForContextDoesNotMaskInvalidMaxTokens(t *testing.T) {
-	t.Parallel()
-
-	client, provider, model := newOptionsTestClient(t)
-	model.ContextWindow = 5000
-	model.MaxOutputTokens = 1000
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}},
-		sigma.WithMaxTokens(-1),
-		sigma.WithAutomaticMaxTokensForContext(true),
-	)
-	if err == nil {
-		t.Fatal("Complete returned nil error")
-	}
-	assertSigmaLookupError(t, err, sigma.ErrorInvalidOptions, model.Provider, model.ID)
-	if provider.called {
-		t.Fatal("provider was called for invalid options")
+			_, err := client.Complete(context.Background(), model, req, tt.callOpts...)
+			if tt.wantInvalid {
+				if err == nil {
+					t.Fatal("Complete returned nil error")
+				}
+				assertSigmaLookupError(t, err, sigma.ErrorInvalidOptions, model.Provider, model.ID)
+				if provider.called {
+					t.Fatal("provider was called for invalid options")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+			if tt.wantUnset {
+				if provider.opts.MaxTokens != nil {
+					t.Fatalf("max tokens = %d, want unset", *provider.opts.MaxTokens)
+				}
+				return
+			}
+			if got := valueOf(provider.opts.MaxTokens); got != tt.wantMaxTokens {
+				t.Fatalf("max tokens = %d, want %d", got, tt.wantMaxTokens)
+			}
+		})
 	}
 }
 
@@ -820,6 +780,7 @@ func TestOptionsValidateCommonInvalidValues(t *testing.T) {
 		{name: "transport", opt: sigma.WithTransport(sigma.Transport("named-pipe"))},
 		{name: "temperature", opt: sigma.WithTemperature(-0.1)},
 		{name: "max tokens", opt: sigma.WithMaxTokens(-1)},
+		{name: "max retries", opt: sigma.WithMaxRetries(-1)},
 		{name: "timeout", opt: sigma.WithTimeout(-time.Second)},
 		{name: "max retry delay", opt: sigma.WithMaxRetryDelay(-time.Second)},
 		{name: "thinking budget", opt: sigma.WithThinkingBudgetTokens(-1)},
@@ -842,13 +803,7 @@ func TestOptionsValidateCommonInvalidValues(t *testing.T) {
 			if err == nil {
 				t.Fatal("Complete returned nil error")
 			}
-			var sigmaErr *sigma.Error
-			if !stderrors.As(err, &sigmaErr) {
-				t.Fatalf("error type = %T, want *sigma.Error", err)
-			}
-			if sigmaErr.Code != sigma.ErrorInvalidOptions {
-				t.Fatalf("error code = %q, want %q", sigmaErr.Code, sigma.ErrorInvalidOptions)
-			}
+			assertSigmaLookupError(t, err, sigma.ErrorInvalidOptions, model.Provider, model.ID)
 			if provider.called {
 				t.Fatal("provider was called for invalid options")
 			}

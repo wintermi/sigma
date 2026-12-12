@@ -148,6 +148,8 @@ func TestSecurityPersistenceDoesNotSerializeCredentials(t *testing.T) {
 }
 
 func TestSecurityProviderErrorsRedactPreviewsAndHeaders(t *testing.T) {
+	t.Parallel()
+
 	var requestAuthorization string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestAuthorization = r.Header.Get("Authorization")

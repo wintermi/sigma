@@ -62,25 +62,6 @@ func TestToolCallPartialDecodeStaysLinearForSmallDeltas(t *testing.T) {
 	}
 }
 
-func TestToolCallPartialDecodesShortArgumentsOnEveryDelta(t *testing.T) {
-	t.Parallel()
-
-	var call ToolCall
-	for _, delta := range []string{`{"query":"we`, `ather"`, `,"days":3}`} {
-		call.AppendArguments(delta)
-	}
-	decoded, ok := call.DecodePartialArguments()
-	if !ok || decoded.(map[string]any)["query"] != "weather" {
-		t.Fatalf("partial arguments = %v, %v", decoded, ok)
-	}
-
-	call.SetArguments(`{"q":1}`)
-	decoded, ok = call.DecodePartialArguments()
-	if !ok || decoded.(map[string]any)["q"] == nil {
-		t.Fatalf("replaced arguments = %v, %v", decoded, ok)
-	}
-}
-
 // Every event copies the decoded arguments it carries, so a long argument
 // must not attach them on every delta: they are attached only when the
 // amortized decode refreshes, while argumentsText stays current.

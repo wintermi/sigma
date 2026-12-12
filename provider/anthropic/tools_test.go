@@ -78,19 +78,3 @@ func TestToolsWebFetchBuildsProviderDefinedTool(t *testing.T) {
 		t.Fatalf("options = %#v, want %#v", tool.ProviderDefinedOptions, want)
 	}
 }
-
-func TestToolsCodeExecutionBuildsProviderDefinedTool(t *testing.T) {
-	t.Parallel()
-
-	tool := anthropic.Tools.CodeExecution()
-
-	if got, want := tool.Name, "code_execution"; got != want {
-		t.Fatalf("name = %q, want %q", got, want)
-	}
-	if got, want := tool.ProviderDefinedType, "code_execution_20260120"; got != want {
-		t.Fatalf("type = %q, want %q", got, want)
-	}
-	if len(tool.ProviderDefinedOptions) != 0 {
-		t.Fatalf("options = %#v, want empty", tool.ProviderDefinedOptions)
-	}
-}

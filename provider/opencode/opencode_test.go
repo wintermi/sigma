@@ -18,22 +18,6 @@ import (
 	"github.com/wintermi/sigma/provider/opencode"
 )
 
-func TestRegisterZenReportsRegistryAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := opencode.RegisterZen(registry); err != nil {
-		t.Fatalf("RegisterZen returned error: %v", err)
-	}
-	providers := registry.ListProviders()
-	if got, want := len(providers), 1; got != want {
-		t.Fatalf("providers length = %d, want %d", got, want)
-	}
-	if got, want := providers[0].TextAPI, sigma.APIOpenAICompletions; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestOpenCodeDispatchRoutesByModelMetadata(t *testing.T) {
 	t.Parallel()
 

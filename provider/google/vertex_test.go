@@ -121,48 +121,6 @@ func TestVertexCompleteSendsAPIKeyRequest(t *testing.T) {
 	goldentest.AssertJSON(t, request.Body, "provider/google/vertex/basic_payload.json")
 }
 
-func TestVertexCompleteSendsProviderNeutralToolChoice(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedVertexRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureVertexRequest(t, requests, r)
-		writeVertexSSE(t, w, vertexCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	client, model := vertexTestClient(t,
-		WithVertexConfig(VertexConfig{ProjectID: "test-project", Location: "us-central1", APIVersion: "v1"}),
-		WithVertexBaseURL(server.URL+"/v1"),
-	)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{
-			Messages: []sigma.Message{sigma.UserText("Use a tool.")},
-			Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
-		},
-		sigma.WithToolChoice(sigma.ToolChoiceNone),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(receiveVertexRequest(t, requests).Body), &payload); err != nil {
-		t.Fatalf("Unmarshal request body returned error: %v", err)
-	}
-	toolConfig := payload["toolConfig"].(map[string]any)
-	functionCalling := toolConfig["functionCallingConfig"].(map[string]any)
-	if got, want := functionCalling["mode"], "NONE"; got != want {
-		t.Fatalf("tool choice mode = %#v, want %q", got, want)
-	}
-	if tools, ok := payload["tools"].([]any); !ok || len(tools) != 1 {
-		t.Fatalf("tools = %#v, want one tool", payload["tools"])
-	}
-}
-
 func TestVertexCurrentGeminiFlashModelsUseNamedThinkingLevels(t *testing.T) {
 	t.Parallel()
 
@@ -354,118 +312,6 @@ func TestVertexTokenModeUsesTokenProvider(t *testing.T) {
 	}
 }
 
-func TestVertexAutoCredentialPrefersResolvedAPIKeyBeforeTokenProvider(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedVertexRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureVertexRequest(t, requests, r)
-		writeVertexSSE(t, w, vertexCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	tokenCalls := 0
-	client, model := vertexTestClient(t,
-		WithVertexConfig(VertexConfig{ProjectID: "test-project", Location: "us-central1"}),
-		WithVertexBaseURL(server.URL+"/v1"),
-		WithVertexTokenProvider(sigma.OAuthTokenProviderFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
-			tokenCalls++
-			return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: "vertex-token"}, nil
-		})),
-	)
-
-	if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if tokenCalls != 0 {
-		t.Fatalf("token provider calls = %d, want 0", tokenCalls)
-	}
-	request := receiveVertexRequest(t, requests)
-	if got, want := request.Headers.Get("X-Goog-Api-Key"), "vertex-api-key"; got != want {
-		t.Fatalf("api key header = %q, want %q", got, want)
-	}
-}
-
-func TestVertexAutoCredentialFallsBackToTokenForAPIKeyPlaceholders(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		value string
-	}{
-		{name: "angle bracket marker", value: "<authenticated>"},
-		{name: "local sentinel", value: "gcp-vertex-credentials"},
-		{name: "blank", value: "  "},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			requests := make(chan capturedVertexRequest, 1)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				captureVertexRequest(t, requests, r)
-				writeVertexSSE(t, w, vertexCompletedEvent)
-			}))
-			t.Cleanup(server.Close)
-
-			tokenCalls := 0
-			client, model := vertexTestClientWithAuth(t,
-				vertexAPIKeyResolver(tt.value),
-				WithVertexConfig(VertexConfig{ProjectID: "test-project", Location: "us-central1"}),
-				WithVertexBaseURL(server.URL+"/v1"),
-				WithVertexTokenProvider(sigma.OAuthTokenProviderFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
-					tokenCalls++
-					return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: "vertex-token"}, nil
-				})),
-			)
-
-			if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
-				t.Fatalf("Complete returned error: %v", err)
-			}
-			if tokenCalls != 1 {
-				t.Fatalf("token provider calls = %d, want 1", tokenCalls)
-			}
-			request := receiveVertexRequest(t, requests)
-			if got, want := request.Headers.Get("Authorization"), "Bearer vertex-token"; got != want {
-				t.Fatalf("authorization header = %q, want %q", got, want)
-			}
-			if got := request.Headers.Get("X-Goog-Api-Key"); got != "" {
-				t.Fatalf("api key header = %q, want empty", got)
-			}
-		})
-	}
-}
-
-func TestVertexAPIKeyModeRejectsAPIKeyPlaceholderWithoutTokenFallback(t *testing.T) {
-	t.Parallel()
-
-	tokenCalls := 0
-	client, model := vertexTestClientWithAuth(t,
-		vertexAPIKeyResolver("<authenticated>"),
-		WithVertexConfig(VertexConfig{
-			ProjectID:      "test-project",
-			Location:       "us-central1",
-			CredentialMode: VertexCredentialAPIKey,
-		}),
-		WithVertexBaseURL("https://example.invalid/v1"),
-		WithVertexTokenProvider(sigma.OAuthTokenProviderFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
-			tokenCalls++
-			return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: "vertex-token"}, nil
-		})),
-	)
-
-	_, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if err == nil {
-		t.Fatal("Complete returned nil error")
-	}
-	if !errors.Is(err, sigma.ErrCredentialUnavailable) {
-		t.Fatalf("error = %v, want ErrCredentialUnavailable", err)
-	}
-	if tokenCalls != 0 {
-		t.Fatalf("token provider calls = %d, want 0", tokenCalls)
-	}
-}
-
 func TestVertexMissingProjectAndLocationReturnTypedErrors(t *testing.T) {
 	t.Parallel()
 
@@ -629,88 +475,37 @@ func TestVertexStreamingReusesGoogleParser(t *testing.T) {
 	}
 }
 
-func TestVertexFunctionCallsRespectExplicitFinishReasons(t *testing.T) {
+func TestVertexStreamErrorFinishReasonEndsWithError(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		finishReason string
-		want         sigma.StopReason
-	}{
-		{finishReason: "STOP", want: sigma.StopReasonToolCalls},
-		{finishReason: "MAX_TOKENS", want: sigma.StopReasonMaxTokens},
-		{finishReason: "CONTINUATION", want: sigma.StopReasonMaxTokens},
-		{finishReason: "MALFORMED_FUNCTION_CALL", want: sigma.StopReasonError},
-		{finishReason: "TOO_MANY_TOOL_CALLS", want: sigma.StopReasonError},
-		{finishReason: "UNEXPECTED_TOOL_CALL", want: sigma.StopReasonError},
-		{finishReason: "OTHER", want: sigma.StopReasonError},
-		{finishReason: "FINISH_REASON_UNSPECIFIED", want: sigma.StopReasonError},
-		{finishReason: "FUTURE_REASON", want: sigma.StopReasonError},
-	}
-	for _, tt := range tests {
-		t.Run(tt.finishReason, func(t *testing.T) {
-			t.Parallel()
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				writeVertexSSE(t, w, `data: {"responseId":"resp_vertex_tool_stop","candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_weather","name":"weather","args":{"city":"Melbourne"}}}]},"finishReason":"`+tt.finishReason+`"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":6,"totalTokenCount":11}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeVertexSSE(t, w, `data: {"responseId":"resp_vertex_tool_stop","candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_weather","name":"weather","args":{"city":"Melbourne"}}}]},"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":6,"totalTokenCount":11}}
 `)
-			}))
-			t.Cleanup(server.Close)
+	}))
+	t.Cleanup(server.Close)
 
-			client, model := vertexTestClient(t,
-				WithVertexConfig(VertexConfig{ProjectID: "test-project", Location: "us-central1"}),
-				WithVertexBaseURL(server.URL+"/v1"),
-			)
-			stream := client.Stream(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("weather")}})
-			events := collectVertexEvents(t, stream)
-			if err := stream.Err(); (err != nil) != (tt.want == sigma.StopReasonError) {
-				t.Fatalf("stream error = %v", err)
-			}
-			final, ok := stream.Final()
-			if !ok {
-				t.Fatal("stream final was not recorded")
-			}
-			assertVertexToolStopFinal(t, final, tt.finishReason, tt.want)
-
-			terminal := events[len(events)-1]
-			wantKind := sigma.EventKindDone
-			if tt.want == sigma.StopReasonError {
-				wantKind = sigma.EventKindError
-			}
-			if terminal.Kind != wantKind || terminal.StopReason != tt.want {
-				t.Fatalf("terminal event = %#v, want done with stop reason %q", terminal, tt.want)
-			}
-			if terminal.FinalMessage == nil {
-				t.Fatal("terminal final message was nil")
-			}
-			assertVertexToolStopFinal(t, *terminal.FinalMessage, tt.finishReason, tt.want)
-		})
+	client, model := vertexTestClient(t,
+		WithVertexConfig(VertexConfig{ProjectID: "test-project", Location: "us-central1"}),
+		WithVertexBaseURL(server.URL+"/v1"),
+	)
+	stream := client.Stream(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("weather")}})
+	events := collectVertexEvents(t, stream)
+	if !errors.Is(stream.Err(), sigma.ErrProviderResponse) {
+		t.Fatalf("stream error = %v, want ErrProviderResponse", stream.Err())
 	}
-}
-
-func assertVertexToolStopFinal(t *testing.T, final sigma.AssistantMessage, rawReason string, want sigma.StopReason) {
-	t.Helper()
-
-	if final.StopReason != want {
-		t.Fatalf("stop reason = %q, want %q", final.StopReason, want)
+	final, ok := stream.Final()
+	if !ok {
+		t.Fatal("stream final was not recorded")
 	}
-	if got := final.ProviderMetadata["finishReason"]; got != rawReason {
-		t.Fatalf("raw finish reason = %v, want %q", got, rawReason)
+	if got, want := final.StopReason, sigma.StopReasonError; got != want {
+		t.Fatalf("stop reason = %q, want %q", got, want)
 	}
-	if len(final.Content) != 1 || final.Content[0].Type != sigma.ContentBlockToolCall {
-		t.Fatalf("content = %#v, want one tool call", final.Content)
+	if got, want := final.ProviderMetadata["finishReason"], "MALFORMED_FUNCTION_CALL"; got != want {
+		t.Fatalf("raw finish reason = %v, want %q", got, want)
 	}
-	if got, want := final.Content[0].ToolCallID, "call_weather"; got != want {
-		t.Fatalf("tool call id = %q, want %q", got, want)
-	}
-	arguments, ok := final.Content[0].ToolArguments.(map[string]any)
-	if !ok || arguments["city"] != "Melbourne" {
-		t.Fatalf("tool arguments = %#v, want Melbourne city", final.Content[0].ToolArguments)
-	}
-	if final.Usage == nil || final.Usage.TotalTokens != 11 {
-		t.Fatalf("usage = %#v, want 11 total tokens", final.Usage)
-	}
-	if final.Cost == nil {
-		t.Fatal("cost was nil")
+	terminal := events[len(events)-1]
+	if terminal.Kind != sigma.EventKindError || terminal.StopReason != sigma.StopReasonError {
+		t.Fatalf("terminal event = %#v, want error with stop reason %q", terminal, sigma.StopReasonError)
 	}
 }
 

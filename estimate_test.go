@@ -7,6 +7,7 @@ package sigma_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/wintermi/sigma"
@@ -161,44 +162,10 @@ func TestEstimateRequestTokensUsesUsageTotalFallback(t *testing.T) {
 	}
 }
 
-func TestMaxTokensForContextUsesRequestedCapWhenContextAllows(t *testing.T) {
+func TestMaxTokensForContext(t *testing.T) {
 	t.Parallel()
 
-	model := sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if got, want := sigma.MaxTokensForContext(model, req, 100), 100; got != want {
-		t.Fatalf("MaxTokensForContext = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextClampsRequestedCapToModelOutputCap(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 50000, MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if got, want := sigma.MaxTokensForContext(model, req, 2000), 1000; got != want {
-		t.Fatalf("MaxTokensForContext = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextClampsToAvailableContext(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if got, want := sigma.MaxTokensForContext(model, req, 1000), 901; got != want {
-		t.Fatalf("MaxTokensForContext = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextUsesUsageAnchoredEstimate(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{
+	usageAnchoredReq := sigma.Request{Messages: []sigma.Message{
 		sigma.UserText("covered by provider usage"),
 		{
 			Role:       sigma.RoleAssistant,
@@ -207,125 +174,221 @@ func TestMaxTokensForContextUsesUsageAnchoredEstimate(t *testing.T) {
 		},
 		sigma.UserText("12345678"),
 	}}
+	shortReq := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
 
-	if got, want := sigma.MaxTokensForContext(model, req, 1000), 101; got != want {
-		t.Fatalf("MaxTokensForContext = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextKeepsPositiveBudgetForOverfullContext(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 4098, MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("123456789")}}
-
-	if got, want := sigma.MaxTokensForContext(model, req, 1000), 1; got != want {
-		t.Fatalf("MaxTokensForContext = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextUnknownContextOnlyAppliesOutputCap(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{MaxOutputTokens: 500}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if got, want := sigma.MaxTokensForContext(model, req, 250), 250; got != want {
-		t.Fatalf("MaxTokensForContext requested cap = %d, want %d", got, want)
-	}
-	if got, want := sigma.MaxTokensForContext(model, req, 0), 500; got != want {
-		t.Fatalf("MaxTokensForContext model cap = %d, want %d", got, want)
-	}
-}
-
-func TestMaxTokensForContextWithoutUsableCapReturnsZero(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 5000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	if got := sigma.MaxTokensForContext(model, req, 0); got != 0 {
-		t.Fatalf("MaxTokensForContext = %d, want 0", got)
-	}
-}
-
-func TestReasoningBudgetForContextAddsThinkingToVisibleCap(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 50000, MaxOutputTokens: 20000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	got := sigma.ReasoningBudgetForContext(model, req, sigma.ThinkingLevelMedium, 2048)
-	want := sigma.ReasoningBudget{MaxTokens: 10240, ThinkingBudgetTokens: 8192}
-	if got != want {
-		t.Fatalf("ReasoningBudgetForContext = %+v, want %+v", got, want)
-	}
-}
-
-func TestReasoningBudgetForContextClampsToModelAndPreservesVisibleOutput(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 50000, MaxOutputTokens: 6000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
-
-	got := sigma.ReasoningBudgetForContext(model, req, sigma.ThinkingLevelMedium, 2048)
-	want := sigma.ReasoningBudget{MaxTokens: 6000, ThinkingBudgetTokens: 4976}
-	if got != want {
-		t.Fatalf("ReasoningBudgetForContext = %+v, want %+v", got, want)
-	}
-}
-
-func TestReasoningBudgetForContextUsesUsageAnchoredEstimate(t *testing.T) {
-	t.Parallel()
-
-	model := sigma.Model{ContextWindow: 5000, MaxOutputTokens: 20000}
-	req := sigma.Request{Messages: []sigma.Message{
-		sigma.UserText("covered by provider usage"),
+	tests := []struct {
+		name      string
+		model     sigma.Model
+		req       sigma.Request
+		requested int
+		want      int
+	}{
 		{
-			Role:       sigma.RoleAssistant,
-			StopReason: sigma.StopReasonEndTurn,
-			Usage:      &sigma.Usage{TotalTokens: 800},
+			name:      "uses requested cap when context allows",
+			model:     sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000},
+			req:       shortReq,
+			requested: 100,
+			want:      100,
 		},
-		sigma.UserText("12345678"),
-	}}
-
-	got := sigma.ReasoningBudgetForContext(model, req, sigma.ThinkingLevelLow, 2000)
-	want := sigma.ReasoningBudget{MaxTokens: 101}
-	if got != want {
-		t.Fatalf("ReasoningBudgetForContext = %+v, want %+v", got, want)
+		{
+			name:      "clamps requested cap to model output cap",
+			model:     sigma.Model{ContextWindow: 50000, MaxOutputTokens: 1000},
+			req:       shortReq,
+			requested: 2000,
+			want:      1000,
+		},
+		{
+			name:      "clamps to available context",
+			model:     sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000},
+			req:       shortReq,
+			requested: 1000,
+			want:      901,
+		},
+		{
+			name:      "uses usage anchored estimate",
+			model:     sigma.Model{ContextWindow: 5000, MaxOutputTokens: 1000},
+			req:       usageAnchoredReq,
+			requested: 1000,
+			want:      101,
+		},
+		{
+			name:      "keeps positive budget for overfull context",
+			model:     sigma.Model{ContextWindow: 4098, MaxOutputTokens: 1000},
+			req:       sigma.Request{Messages: []sigma.Message{sigma.UserText("123456789")}},
+			requested: 1000,
+			want:      1,
+		},
+		{
+			name:      "unknown context applies requested cap",
+			model:     sigma.Model{MaxOutputTokens: 500},
+			req:       shortReq,
+			requested: 250,
+			want:      250,
+		},
+		{
+			name:      "unknown context applies model cap",
+			model:     sigma.Model{MaxOutputTokens: 500},
+			req:       shortReq,
+			requested: 0,
+			want:      500,
+		},
+		{
+			name:      "without usable cap returns zero",
+			model:     sigma.Model{ContextWindow: 5000},
+			req:       shortReq,
+			requested: 0,
+			want:      0,
+		},
 	}
-}
 
-func TestReasoningBudgetForContextOffAndEmptyLevelsHaveNoThinkingBudget(t *testing.T) {
-	t.Parallel()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	model := sigma.Model{MaxOutputTokens: 1000}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
+			if got := sigma.MaxTokensForContext(tt.model, tt.req, tt.requested); got != tt.want {
+				t.Fatalf("MaxTokensForContext = %d, want %d", got, tt.want)
+			}
+		})
+	}
 
-	for _, level := range []sigma.ThinkingLevel{"", sigma.ThinkingLevelOff} {
-		got := sigma.ReasoningBudgetForContext(model, req, level, 500)
-		want := sigma.ReasoningBudget{MaxTokens: 500}
-		if got != want {
-			t.Fatalf("ReasoningBudgetForContext(%q) = %+v, want %+v", level, got, want)
+	// Routers such as OpenRouter count input up to 12% higher than the estimate
+	// and reject input plus max_tokens above the window, so the cap leaves a
+	// proportional margin while it still allows a useful amount of output.
+	t.Run("leaves room for input overcount", func(t *testing.T) {
+		t.Parallel()
+
+		request := func(chars int) sigma.Request {
+			return sigma.Request{Messages: []sigma.Message{sigma.UserText(strings.Repeat("a", chars))}}
 		}
-	}
+
+		large := sigma.Model{ContextWindow: 1_000_000, MaxOutputTokens: 1_000_000}
+		req := request(1_750_000)
+		input := sigma.EstimateRequestTokens(req).Tokens
+		got := sigma.MaxTokensForContext(large, req, 0)
+		if overcounted := input + input*12/100; overcounted+got > large.ContextWindow {
+			t.Fatalf("cap %d with input %d does not fit a 12%% overcount in %d", got, input, large.ContextWindow)
+		}
+
+		// Near a full window the percentage margin would leave too little output,
+		// so only the fixed margin is kept.
+		small := sigma.Model{ContextWindow: 200_000, MaxOutputTokens: 64_000}
+		req = request(630_000)
+		input = sigma.EstimateRequestTokens(req).Tokens
+		if got, want := sigma.MaxTokensForContext(small, req, 0), small.ContextWindow-input-4096; got != want {
+			t.Fatalf("near-full cap = %d, want %d", got, want)
+		}
+	})
 }
 
-func TestReasoningBudgetForContextUsesNumericProviderThinkingLevel(t *testing.T) {
+func TestReasoningBudgetForContext(t *testing.T) {
 	t.Parallel()
 
-	model := sigma.Model{
-		ContextWindow:   50000,
-		MaxOutputTokens: 20000,
-		ThinkingLevelMap: map[sigma.ThinkingLevel]string{
-			sigma.ThinkingLevelHigh: "4096",
+	shortReq := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
+	usageAnchoredReq := sigma.Request{Messages: []sigma.Message{
+		sigma.UserText("covered by provider usage"),
+		{
+			Role:       sigma.RoleAssistant,
+			StopReason: sigma.StopReasonEndTurn,
+			Usage:      &sigma.Usage{TotalTokens: 800},
+		},
+		sigma.UserText("12345678"),
+	}}
+
+	tests := []struct {
+		name       string
+		model      sigma.Model
+		req        sigma.Request
+		level      sigma.ThinkingLevel
+		visibleCap int
+		want       sigma.ReasoningBudget
+	}{
+		{
+			name:       "adds thinking to visible cap",
+			model:      sigma.Model{ContextWindow: 50000, MaxOutputTokens: 20000},
+			req:        shortReq,
+			level:      sigma.ThinkingLevelMedium,
+			visibleCap: 2048,
+			want:       sigma.ReasoningBudget{MaxTokens: 10240, ThinkingBudgetTokens: 8192},
+		},
+		{
+			name:       "clamps to model and preserves visible output",
+			model:      sigma.Model{ContextWindow: 50000, MaxOutputTokens: 6000},
+			req:        shortReq,
+			level:      sigma.ThinkingLevelMedium,
+			visibleCap: 2048,
+			want:       sigma.ReasoningBudget{MaxTokens: 6000, ThinkingBudgetTokens: 4976},
+		},
+		{
+			name:       "uses usage anchored estimate",
+			model:      sigma.Model{ContextWindow: 5000, MaxOutputTokens: 20000},
+			req:        usageAnchoredReq,
+			level:      sigma.ThinkingLevelLow,
+			visibleCap: 2000,
+			want:       sigma.ReasoningBudget{MaxTokens: 101},
+		},
+		{
+			name:       "empty level has no thinking budget",
+			model:      sigma.Model{MaxOutputTokens: 1000},
+			req:        shortReq,
+			level:      "",
+			visibleCap: 500,
+			want:       sigma.ReasoningBudget{MaxTokens: 500},
+		},
+		{
+			name:       "off level has no thinking budget",
+			model:      sigma.Model{MaxOutputTokens: 1000},
+			req:        shortReq,
+			level:      sigma.ThinkingLevelOff,
+			visibleCap: 500,
+			want:       sigma.ReasoningBudget{MaxTokens: 500},
+		},
+		{
+			name: "uses numeric provider thinking level",
+			model: sigma.Model{
+				ContextWindow:   50000,
+				MaxOutputTokens: 20000,
+				ThinkingLevelMap: map[sigma.ThinkingLevel]string{
+					sigma.ThinkingLevelHigh: "4096",
+				},
+			},
+			req:        shortReq,
+			level:      sigma.ThinkingLevelHigh,
+			visibleCap: 1000,
+			want:       sigma.ReasoningBudget{MaxTokens: 5096, ThinkingBudgetTokens: 4072},
 		},
 	}
-	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("12345678")}}
 
-	got := sigma.ReasoningBudgetForContext(model, req, sigma.ThinkingLevelHigh, 1000)
-	want := sigma.ReasoningBudget{MaxTokens: 5096, ThinkingBudgetTokens: 4072}
-	if got != want {
-		t.Fatalf("ReasoningBudgetForContext = %+v, want %+v", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := sigma.ReasoningBudgetForContext(tt.model, tt.req, tt.level, tt.visibleCap); got != tt.want {
+				t.Fatalf("ReasoningBudgetForContext(%q) = %+v, want %+v", tt.level, got, tt.want)
+			}
+		})
 	}
+
+	// Catalog models map the max level to a provider value such as "max", which
+	// is not a token count. Before the fix max then reserved no thinking budget,
+	// less than xhigh, and did not raise the visible output cap.
+	t.Run("reserves thinking at max", func(t *testing.T) {
+		t.Parallel()
+
+		maxLevel := sigma.ThinkingLevel("max")
+		model := sigma.Model{
+			ID: "budget-test", Provider: "custom", SupportsThinking: true,
+			ContextWindow: 200000, MaxOutputTokens: 64000,
+			ThinkingLevelMap: map[sigma.ThinkingLevel]string{sigma.ThinkingLevelXHigh: "xhigh", maxLevel: "max"},
+		}
+		req := sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}
+
+		atMax := sigma.ReasoningBudgetForContext(model, req, maxLevel, 2048)
+		atXHigh := sigma.ReasoningBudgetForContext(model, req, sigma.ThinkingLevelXHigh, 2048)
+		if atMax.ThinkingBudgetTokens == 0 || atMax.ThinkingBudgetTokens < atXHigh.ThinkingBudgetTokens {
+			t.Fatalf("max thinking budget = %d, want at least the xhigh budget %d", atMax.ThinkingBudgetTokens, atXHigh.ThinkingBudgetTokens)
+		}
+		if got, want := atMax.MaxTokens, 2048+atMax.ThinkingBudgetTokens; got != want {
+			t.Fatalf("max tokens = %d, want the visible cap plus the thinking budget, %d", got, want)
+		}
+	})
 }

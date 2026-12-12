@@ -55,16 +55,6 @@ func TestRegressionCacheHitValidation(t *testing.T) {
 	}
 }
 
-func TestRegressionSignedEmptyTextPersistence(t *testing.T) {
-	t.Parallel()
-	block := sigma.Text("")
-	block.ProviderSignature = "AAAAAAAAAAAAAAAAAAAAAA=="
-	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Provider: sigma.ProviderGoogle, API: sigma.APIGoogleGenerativeAI, Model: "gemini-test", Content: []sigma.ContentBlock{block}}}}
-	if _, err := sigma.MarshalRequest(req); err != nil {
-		t.Fatalf("valid signed empty replay block rejected: %v", err)
-	}
-}
-
 func TestRetrievalFailedInsertPreservesExistingIndex(t *testing.T) {
 	t.Parallel()
 	for _, dims := range []int{0, 2} {

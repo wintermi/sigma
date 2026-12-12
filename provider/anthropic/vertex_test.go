@@ -19,23 +19,6 @@ import (
 	"github.com/wintermi/sigma/provider/anthropic"
 )
 
-func TestRegisterVertexReportsMessagesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := anthropic.RegisterVertex(registry, sigma.ProviderGoogleVertexAnthropic); err != nil {
-		t.Fatalf("RegisterVertex returned error: %v", err)
-	}
-	if err := registry.RegisterModel(vertexAnthropicTestModel()); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestVertexAnthropicCompleteSendsAPIKeyRequest(t *testing.T) {
 	t.Parallel()
 
@@ -293,8 +276,8 @@ func vertexAnthropicTestClient(t *testing.T, model sigma.Model, resolver sigma.A
 	t.Helper()
 
 	registry := sigma.NewRegistry()
-	if err := registry.RegisterTextProvider(model.Provider, anthropic.NewVertexProvider(opts...)); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
+	if err := anthropic.RegisterVertex(registry, model.Provider, opts...); err != nil {
+		t.Fatalf("RegisterVertex returned error: %v", err)
 	}
 	if err := registry.RegisterModel(model); err != nil {
 		t.Fatalf("RegisterModel returned error: %v", err)

@@ -285,225 +285,485 @@ func TestRegistryRegistersProvidersAndModelsInOrder(t *testing.T) {
 	}
 }
 
-func TestRegistryTextModelSourceDuplicateHandlingRequiresOverride(t *testing.T) {
-	t.Parallel()
+type modalityModelSpec struct {
+	id       sigma.ModelID
+	provider sigma.ProviderID
+	name     string
+	badAPI   bool
+}
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	source := &testTextModelSource{}
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
+type modalitySource struct {
+	register func(*sigma.Registry, sigma.ProviderID, ...sigma.RegisterOption) error
+	set      func(...modalityModelSpec)
+}
+
+type modelSourceModality struct {
+	name             string
+	registerProvider func(*sigma.Registry, sigma.ProviderID) error
+	registerModel    func(*sigma.Registry, modalityModelSpec, ...sigma.RegisterOption) error
+	newSource        func(error) modalitySource
+	registerFunc     func(*sigma.Registry, sigma.ProviderID, func(context.Context) ([]modalityModelSpec, error), ...sigma.RegisterOption) error
+	refresh          func(*sigma.Registry, context.Context, ...sigma.ProviderID) error
+	clientRefresh    func(*sigma.Client, context.Context, ...sigma.ProviderID) error
+	clientListIDs    func(*sigma.Client) []sigma.ModelID
+	listIDs          func(*sigma.Registry) []sigma.ModelID
+	lookupName       func(*sigma.Registry, sigma.ProviderID, sigma.ModelID) (string, bool)
+}
+
+func textModelFromSpec(spec modalityModelSpec) sigma.Model {
+	api := sigma.APIOpenAICompletions
+	if spec.badAPI {
+		api = sigma.API("wrong-api")
 	}
-	if err := registry.RegisterTextModelSource(provider, source); err == nil {
-		t.Fatal("duplicate text model source registration returned nil error")
+	return sigma.Model{ID: spec.id, Provider: spec.provider, API: api, Name: spec.name}
+}
+
+func imageModelFromSpec(spec modalityModelSpec) sigma.ImageModel {
+	api := sigma.ImageAPIOpenAIImages
+	if spec.badAPI {
+		api = sigma.ImageAPIGoogleImages
 	}
-	if err := registry.RegisterTextModelSource(provider, source, sigma.WithOverride()); err != nil {
-		t.Fatalf("override text model source registration returned error: %v", err)
+	return sigma.ImageModel{ID: spec.id, Provider: spec.provider, API: api, Name: spec.name}
+}
+
+func embeddingModelFromSpec(spec modalityModelSpec) sigma.EmbeddingModel {
+	api := sigma.EmbeddingAPIOpenAIEmbeddings
+	if spec.badAPI {
+		api = sigma.EmbeddingAPIGoogleEmbeddings
+	}
+	return sigma.EmbeddingModel{ID: spec.id, Provider: spec.provider, API: api, Name: spec.name}
+}
+
+func modelSourceModalities() []modelSourceModality {
+	return []modelSourceModality{
+		{
+			name: "text",
+			registerProvider: func(r *sigma.Registry, p sigma.ProviderID) error {
+				return r.RegisterTextProvider(p, testTextProvider{api: sigma.APIOpenAICompletions})
+			},
+			registerModel: func(r *sigma.Registry, spec modalityModelSpec, opts ...sigma.RegisterOption) error {
+				return r.RegisterModel(textModelFromSpec(spec), opts...)
+			},
+			newSource: func(err error) modalitySource {
+				src := &testTextModelSource{err: err}
+				return modalitySource{
+					register: func(r *sigma.Registry, p sigma.ProviderID, opts ...sigma.RegisterOption) error {
+						return r.RegisterTextModelSource(p, src, opts...)
+					},
+					set: func(specs ...modalityModelSpec) {
+						models := make([]sigma.Model, len(specs))
+						for i, s := range specs {
+							models[i] = textModelFromSpec(s)
+						}
+						src.Set(models...)
+					},
+				}
+			},
+			registerFunc: func(r *sigma.Registry, p sigma.ProviderID, fn func(context.Context) ([]modalityModelSpec, error), opts ...sigma.RegisterOption) error {
+				return r.RegisterTextModelSource(p, sigma.TextModelSourceFunc(func(ctx context.Context) ([]sigma.Model, error) {
+					specs, err := fn(ctx)
+					if err != nil {
+						return nil, err
+					}
+					models := make([]sigma.Model, len(specs))
+					for i, s := range specs {
+						models[i] = textModelFromSpec(s)
+					}
+					return models, nil
+				}), opts...)
+			},
+			refresh: func(r *sigma.Registry, ctx context.Context, providers ...sigma.ProviderID) error {
+				return r.RefreshTextModels(ctx, providers...)
+			},
+			clientRefresh: func(c *sigma.Client, ctx context.Context, providers ...sigma.ProviderID) error {
+				return c.RefreshTextModels(ctx, providers...)
+			},
+			clientListIDs: func(c *sigma.Client) []sigma.ModelID {
+				models := c.Models()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			listIDs: func(r *sigma.Registry) []sigma.ModelID {
+				models := r.ListModels()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			lookupName: func(r *sigma.Registry, p sigma.ProviderID, id sigma.ModelID) (string, bool) {
+				m, ok := r.Model(p, id)
+				return m.Name, ok
+			},
+		},
+		{
+			name: "image",
+			registerProvider: func(r *sigma.Registry, p sigma.ProviderID) error {
+				return r.RegisterImageProvider(p, testImageProvider{api: sigma.ImageAPIOpenAIImages})
+			},
+			registerModel: func(r *sigma.Registry, spec modalityModelSpec, opts ...sigma.RegisterOption) error {
+				return r.RegisterImageModel(imageModelFromSpec(spec), opts...)
+			},
+			newSource: func(err error) modalitySource {
+				src := &testImageModelSource{err: err}
+				return modalitySource{
+					register: func(r *sigma.Registry, p sigma.ProviderID, opts ...sigma.RegisterOption) error {
+						return r.RegisterImageModelSource(p, src, opts...)
+					},
+					set: func(specs ...modalityModelSpec) {
+						models := make([]sigma.ImageModel, len(specs))
+						for i, s := range specs {
+							models[i] = imageModelFromSpec(s)
+						}
+						src.Set(models...)
+					},
+				}
+			},
+			registerFunc: func(r *sigma.Registry, p sigma.ProviderID, fn func(context.Context) ([]modalityModelSpec, error), opts ...sigma.RegisterOption) error {
+				return r.RegisterImageModelSource(p, sigma.ImageModelSourceFunc(func(ctx context.Context) ([]sigma.ImageModel, error) {
+					specs, err := fn(ctx)
+					if err != nil {
+						return nil, err
+					}
+					models := make([]sigma.ImageModel, len(specs))
+					for i, s := range specs {
+						models[i] = imageModelFromSpec(s)
+					}
+					return models, nil
+				}), opts...)
+			},
+			refresh: func(r *sigma.Registry, ctx context.Context, providers ...sigma.ProviderID) error {
+				return r.RefreshImageModels(ctx, providers...)
+			},
+			clientRefresh: func(c *sigma.Client, ctx context.Context, providers ...sigma.ProviderID) error {
+				return c.RefreshImageModels(ctx, providers...)
+			},
+			clientListIDs: func(c *sigma.Client) []sigma.ModelID {
+				models := c.ImageModels()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			listIDs: func(r *sigma.Registry) []sigma.ModelID {
+				models := r.ListImageModels()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			lookupName: func(r *sigma.Registry, p sigma.ProviderID, id sigma.ModelID) (string, bool) {
+				m, ok := r.ImageModel(p, id)
+				return m.Name, ok
+			},
+		},
+		{
+			name: "embedding",
+			registerProvider: func(r *sigma.Registry, p sigma.ProviderID) error {
+				return r.RegisterEmbeddingProvider(p, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings})
+			},
+			registerModel: func(r *sigma.Registry, spec modalityModelSpec, opts ...sigma.RegisterOption) error {
+				return r.RegisterEmbeddingModel(embeddingModelFromSpec(spec), opts...)
+			},
+			newSource: func(err error) modalitySource {
+				src := &testEmbeddingModelSource{err: err}
+				return modalitySource{
+					register: func(r *sigma.Registry, p sigma.ProviderID, opts ...sigma.RegisterOption) error {
+						return r.RegisterEmbeddingModelSource(p, src, opts...)
+					},
+					set: func(specs ...modalityModelSpec) {
+						models := make([]sigma.EmbeddingModel, len(specs))
+						for i, s := range specs {
+							models[i] = embeddingModelFromSpec(s)
+						}
+						src.Set(models...)
+					},
+				}
+			},
+			registerFunc: func(r *sigma.Registry, p sigma.ProviderID, fn func(context.Context) ([]modalityModelSpec, error), opts ...sigma.RegisterOption) error {
+				return r.RegisterEmbeddingModelSource(p, sigma.EmbeddingModelSourceFunc(func(ctx context.Context) ([]sigma.EmbeddingModel, error) {
+					specs, err := fn(ctx)
+					if err != nil {
+						return nil, err
+					}
+					models := make([]sigma.EmbeddingModel, len(specs))
+					for i, s := range specs {
+						models[i] = embeddingModelFromSpec(s)
+					}
+					return models, nil
+				}), opts...)
+			},
+			refresh: func(r *sigma.Registry, ctx context.Context, providers ...sigma.ProviderID) error {
+				return r.RefreshEmbeddingModels(ctx, providers...)
+			},
+			clientRefresh: func(c *sigma.Client, ctx context.Context, providers ...sigma.ProviderID) error {
+				return c.RefreshEmbeddingModels(ctx, providers...)
+			},
+			clientListIDs: func(c *sigma.Client) []sigma.ModelID {
+				models := c.EmbeddingModels()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			listIDs: func(r *sigma.Registry) []sigma.ModelID {
+				models := r.ListEmbeddingModels()
+				ids := make([]sigma.ModelID, len(models))
+				for i, m := range models {
+					ids[i] = m.ID
+				}
+				return ids
+			},
+			lookupName: func(r *sigma.Registry, p sigma.ProviderID, id sigma.ModelID) (string, bool) {
+				m, ok := r.EmbeddingModel(p, id)
+				return m.Name, ok
+			},
+		},
 	}
 }
 
-func TestRegistryRefreshTextModelsReplacesOnlySourceOwnedModels(t *testing.T) {
+func TestRegistryModelSourceDuplicateHandlingRequiresOverride(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	if err := registry.RegisterModel(sigma.Model{
-		ID:       "manual",
-		Provider: provider,
-		API:      sigma.APIOpenAICompletions,
-		Name:     "Manual",
-	}); err != nil {
-		t.Fatalf("RegisterModel(manual) returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(
-		sigma.Model{ID: "source-old", Provider: provider, API: sigma.APIOpenAICompletions},
-		sigma.Model{ID: "source-keep", Provider: provider, API: sigma.APIOpenAICompletions},
-	)
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("first RefreshTextModels returned error: %v", err)
-	}
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
 
-	source.Set(
-		sigma.Model{ID: "source-new", Provider: provider, API: sigma.APIOpenAICompletions},
-		sigma.Model{ID: "source-keep", Provider: provider, API: sigma.APIOpenAICompletions, Name: "updated"},
-	)
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("second RefreshTextModels returned error: %v", err)
-	}
-
-	models := registry.ListModels()
-	got := make([]sigma.ModelID, 0, len(models))
-	for _, model := range models {
-		got = append(got, model.ID)
-	}
-	want := []sigma.ModelID{"manual", "source-new", "source-keep"}
-	if len(got) != len(want) {
-		t.Fatalf("model ids = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("model ids = %v, want %v", got, want)
-		}
-	}
-	if _, ok := registry.Model(provider, "source-old"); ok {
-		t.Fatal("stale source-owned model remained registered")
-	}
-	updated, ok := registry.Model(provider, "source-keep")
-	if !ok {
-		t.Fatal("updated source model was not registered")
-	}
-	if got, want := updated.Name, "updated"; got != want {
-		t.Fatalf("updated source model name = %q, want %q", got, want)
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			source := mod.newSource(nil)
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("RegisterModelSource returned error: %v", err)
+			}
+			if err := source.register(registry, provider); err == nil {
+				t.Fatal("duplicate model source registration returned nil error")
+			}
+			if err := source.register(registry, provider, sigma.WithOverride()); err != nil {
+				t.Fatalf("override model source registration returned error: %v", err)
+			}
+		})
 	}
 }
 
-func TestRegistryRefreshTextModelsPreservesCallerOwnedConflicts(t *testing.T) {
+func TestRegistryRefreshModelsReplacesOnlySourceOwnedModels(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	manual := sigma.Model{ID: "manual", Provider: provider, API: sigma.APIOpenAICompletions, Name: "manual"}
-	if err := registry.RegisterModel(manual); err != nil {
-		t.Fatalf("RegisterModel(manual) returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "manual", Provider: provider, API: sigma.APIOpenAICompletions, Name: "source"})
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
 
-	if err := registry.RefreshTextModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshTextModels with caller-owned id conflict returned nil error")
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			if err := mod.registerModel(registry, modalityModelSpec{id: "manual", provider: provider, name: "Manual"}); err != nil {
+				t.Fatalf("registerModel(manual) returned error: %v", err)
+			}
+			source := mod.newSource(nil)
+			source.set(
+				modalityModelSpec{id: "source-old", provider: provider},
+				modalityModelSpec{id: "source-keep", provider: provider},
+			)
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
+			}
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("first refresh returned error: %v", err)
+			}
+
+			source.set(
+				modalityModelSpec{id: "source-new", provider: provider},
+				modalityModelSpec{id: "source-keep", provider: provider, name: "updated"},
+			)
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("second refresh returned error: %v", err)
+			}
+
+			got := mod.listIDs(registry)
+			want := []sigma.ModelID{"manual", "source-new", "source-keep"}
+			if len(got) != len(want) {
+				t.Fatalf("model ids = %v, want %v", got, want)
+			}
+			for i := range want {
+				if got[i] != want[i] {
+					t.Fatalf("model ids = %v, want %v", got, want)
+				}
+			}
+			if _, ok := mod.lookupName(registry, provider, "source-old"); ok {
+				t.Fatal("stale source-owned model remained registered")
+			}
+			updatedName, ok := mod.lookupName(registry, provider, "source-keep")
+			if !ok {
+				t.Fatal("updated source model was not registered")
+			}
+			if updatedName != "updated" {
+				t.Fatalf("updated source model name = %q, want %q", updatedName, "updated")
+			}
+		})
 	}
-	got, ok := registry.Model(provider, "manual")
-	if !ok {
-		t.Fatal("caller-owned model was removed after refresh conflict")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("caller-owned model name = %q, want manual", got.Name)
+}
+
+func TestRegistryRefreshModelsPreservesCallerOwnedConflicts(t *testing.T) {
+	t.Parallel()
+
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			if err := mod.registerModel(registry, modalityModelSpec{id: "manual", provider: provider, name: "manual"}); err != nil {
+				t.Fatalf("registerModel(manual) returned error: %v", err)
+			}
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "manual", provider: provider, name: "source"})
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
+			}
+
+			if err := mod.refresh(registry, context.Background(), provider); err == nil {
+				t.Fatal("refresh with caller-owned id conflict returned nil error")
+			}
+			name, ok := mod.lookupName(registry, provider, "manual")
+			if !ok {
+				t.Fatal("caller-owned model was removed after refresh conflict")
+			}
+			if name != "manual" {
+				t.Fatalf("caller-owned model name = %q, want manual", name)
+			}
+		})
 	}
 }
 
 func TestRegistryRegisterModelOverrideTakesSourceOwnership(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "source", Provider: provider, API: sigma.APIOpenAICompletions, Name: "source"})
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshTextModels returned error: %v", err)
-	}
-
-	if err := registry.RegisterModel(sigma.Model{
-		ID:       "source",
-		Provider: provider,
-		API:      sigma.APIOpenAICompletions,
-		Name:     "manual",
-	}, sigma.WithOverride()); err != nil {
-		t.Fatalf("RegisterModel override returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshTextModels after caller override returned nil conflict")
-	}
-	got, ok := registry.Model(provider, "source")
-	if !ok {
-		t.Fatal("caller-overridden source model was removed")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("model name = %q, want manual", got.Name)
-	}
-}
-
-func TestRegistryRefreshTextModelsValidatesBeforeApplying(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "good", Provider: provider, API: sigma.APIOpenAICompletions})
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshTextModels returned error: %v", err)
-	}
-
-	source.Set(
-		sigma.Model{ID: "bad-api", Provider: provider, API: sigma.API("wrong-api")},
-		sigma.Model{ID: "new", Provider: provider, API: sigma.APIOpenAICompletions},
-	)
-	if err := registry.RefreshTextModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshTextModels with invalid model returned nil error")
-	}
-	if _, ok := registry.Model(provider, "good"); !ok {
-		t.Fatal("existing source model was removed after failed refresh")
-	}
-	if _, ok := registry.Model(provider, "new"); ok {
-		t.Fatal("new model from failed refresh was registered")
-	}
-}
-
-func TestRegistryRefreshTextModelsRejectsDuplicateAndWrongProviderModels(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name   string
-		models []sigma.Model
-	}{
-		{
-			name: "duplicate model",
-			models: []sigma.Model{
-				{ID: "same", Provider: sigma.ProviderID("dynamic"), API: sigma.APIOpenAICompletions},
-				{ID: "same", Provider: sigma.ProviderID("dynamic"), API: sigma.APIOpenAICompletions},
-			},
-		},
-		{
-			name: "wrong provider",
-			models: []sigma.Model{
-				{ID: "other", Provider: sigma.ProviderID("other"), API: sigma.APIOpenAICompletions},
-			},
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
 			t.Parallel()
 
 			registry := sigma.NewRegistry()
-			provider := sigma.ProviderID("dynamic")
-			if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-				t.Fatalf("RegisterTextProvider returned error: %v", err)
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
 			}
-			source := &testTextModelSource{}
-			source.Set(tt.models...)
-			if err := registry.RegisterTextModelSource(provider, source); err != nil {
-				t.Fatalf("RegisterTextModelSource returned error: %v", err)
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "source", provider: provider, name: "source"})
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
 			}
-			if err := registry.RefreshTextModels(context.Background(), provider); err == nil {
-				t.Fatal("RefreshTextModels returned nil error")
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("refresh returned error: %v", err)
 			}
-			if got := len(registry.ListModels()); got != 0 {
-				t.Fatalf("model count = %d, want 0", got)
+
+			if err := mod.registerModel(registry, modalityModelSpec{id: "source", provider: provider, name: "manual"}, sigma.WithOverride()); err != nil {
+				t.Fatalf("registerModel override returned error: %v", err)
+			}
+			if err := mod.refresh(registry, context.Background(), provider); err == nil {
+				t.Fatal("refresh after caller override returned nil conflict")
+			}
+			name, ok := mod.lookupName(registry, provider, "source")
+			if !ok {
+				t.Fatal("caller-overridden source model was removed")
+			}
+			if name != "manual" {
+				t.Fatalf("model name = %q, want manual", name)
 			}
 		})
+	}
+}
+
+func TestRegistryRefreshModelsValidatesBeforeApplying(t *testing.T) {
+	t.Parallel()
+
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "good", provider: provider})
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
+			}
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("initial refresh returned error: %v", err)
+			}
+
+			source.set(
+				modalityModelSpec{id: "bad-api", provider: provider, badAPI: true},
+				modalityModelSpec{id: "new", provider: provider},
+			)
+			if err := mod.refresh(registry, context.Background(), provider); err == nil {
+				t.Fatal("refresh with invalid model returned nil error")
+			}
+			if _, ok := mod.lookupName(registry, provider, "good"); !ok {
+				t.Fatal("existing source model was removed after failed refresh")
+			}
+			if _, ok := mod.lookupName(registry, provider, "new"); ok {
+				t.Fatal("new model from failed refresh was registered")
+			}
+		})
+	}
+}
+
+func TestRegistryRefreshModelsRejectsDuplicateAndWrongProviderModels(t *testing.T) {
+	t.Parallel()
+
+	for _, mod := range modelSourceModalities() {
+		provider := sigma.ProviderID("dynamic-" + mod.name)
+		for _, tt := range []struct {
+			name   string
+			models []modalityModelSpec
+		}{
+			{
+				name: "duplicate model",
+				models: []modalityModelSpec{
+					{id: "same", provider: provider},
+					{id: "same", provider: provider},
+				},
+			},
+			{
+				name: "wrong provider",
+				models: []modalityModelSpec{
+					{id: "other", provider: sigma.ProviderID("other")},
+				},
+			},
+		} {
+			t.Run(mod.name+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+
+				registry := sigma.NewRegistry()
+				if err := mod.registerProvider(registry, provider); err != nil {
+					t.Fatalf("registerProvider returned error: %v", err)
+				}
+				source := mod.newSource(nil)
+				source.set(tt.models...)
+				if err := source.register(registry, provider); err != nil {
+					t.Fatalf("registerSource returned error: %v", err)
+				}
+				if err := mod.refresh(registry, context.Background(), provider); err == nil {
+					t.Fatal("refresh returned nil error")
+				}
+				if got := len(mod.listIDs(registry)); got != 0 {
+					t.Fatalf("model count = %d, want 0", got)
+				}
+			})
+		}
 	}
 }
 
@@ -596,768 +856,134 @@ func TestRegistryRestoreTextModelsPreservesCallerOwnedConflicts(t *testing.T) {
 	}
 }
 
-func TestRegistryRefreshTextModelsSupportsMetadataOnlySources(t *testing.T) {
+func TestRegistryRefreshModelsSupportsMetadataOnlySources(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("metadata-only")
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "listed", Provider: provider, API: sigma.APIOpenAICompletions})
-	if err := registry.RegisterTextModelSource(provider, source, sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshTextModels returned error: %v", err)
-	}
-	if _, ok := registry.Model(provider, "listed"); !ok {
-		t.Fatal("metadata-only source model was not registered")
-	}
-}
-
-func TestRegistryRefreshTextModelsJoinsErrorsAndAppliesSuccessfulSources(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	goodProvider := sigma.ProviderID("good")
-	badProvider := sigma.ProviderID("bad")
-	if err := registry.RegisterTextProvider(goodProvider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider(good) returned error: %v", err)
-	}
-	if err := registry.RegisterTextProvider(badProvider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider(bad) returned error: %v", err)
-	}
-	good := &testTextModelSource{}
-	good.Set(sigma.Model{ID: "fresh", Provider: goodProvider, API: sigma.APIOpenAICompletions})
-	bad := &testTextModelSource{err: context.Canceled}
-	if err := registry.RegisterTextModelSource(goodProvider, good); err != nil {
-		t.Fatalf("RegisterTextModelSource(good) returned error: %v", err)
-	}
-	if err := registry.RegisterTextModelSource(badProvider, bad); err != nil {
-		t.Fatalf("RegisterTextModelSource(bad) returned error: %v", err)
-	}
-
-	if err := registry.RefreshTextModels(context.Background()); err == nil {
-		t.Fatal("RefreshTextModels returned nil error")
-	}
-	if _, ok := registry.Model(goodProvider, "fresh"); !ok {
-		t.Fatal("successful source was not applied when another source failed")
-	}
-}
-
-func TestRegistryRefreshTextModelsCancellationLeavesExistingModels(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "good", Provider: provider, API: sigma.APIOpenAICompletions})
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshTextModels returned error: %v", err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := registry.RegisterTextModelSource(provider, sigma.TextModelSourceFunc(func(ctx context.Context) ([]sigma.Model, error) {
-		return nil, ctx.Err()
-	}), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterTextModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshTextModels(ctx, provider); err == nil {
-		t.Fatal("RefreshTextModels with canceled context returned nil error")
-	}
-	if _, ok := registry.Model(provider, "good"); !ok {
-		t.Fatal("existing source model was removed after canceled refresh")
-	}
-}
-
-func TestClientRefreshTextModelsUpdatesConfiguredRegistry(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic")
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	source := &testTextModelSource{}
-	source.Set(sigma.Model{ID: "fresh", Provider: provider, API: sigma.APIOpenAICompletions})
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	if err := client.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("client RefreshTextModels returned error: %v", err)
-	}
-	models := client.Models()
-	if got, want := len(models), 1; got != want {
-		t.Fatalf("client model count = %d, want %d", got, want)
-	}
-	if got, want := models[0].ID, sigma.ModelID("fresh"); got != want {
-		t.Fatalf("client model id = %q, want %q", got, want)
-	}
-}
-
-func TestRegistryImageModelSourceDuplicateHandlingRequiresOverride(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	source := &testImageModelSource{}
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RegisterImageModelSource(provider, source); err == nil {
-		t.Fatal("duplicate image model source registration returned nil error")
-	}
-	if err := registry.RegisterImageModelSource(provider, source, sigma.WithOverride()); err != nil {
-		t.Fatalf("override image model source registration returned error: %v", err)
-	}
-}
-
-func TestRegistryRefreshImageModelsReplacesOnlySourceOwnedModels(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	if err := registry.RegisterImageModel(sigma.ImageModel{
-		ID:       "manual",
-		Provider: provider,
-		API:      sigma.ImageAPIOpenAIImages,
-		Name:     "Manual",
-	}); err != nil {
-		t.Fatalf("RegisterImageModel(manual) returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(
-		sigma.ImageModel{ID: "source-old", Provider: provider, API: sigma.ImageAPIOpenAIImages},
-		sigma.ImageModel{ID: "source-keep", Provider: provider, API: sigma.ImageAPIOpenAIImages},
-	)
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("first RefreshImageModels returned error: %v", err)
-	}
-
-	source.Set(
-		sigma.ImageModel{ID: "source-new", Provider: provider, API: sigma.ImageAPIOpenAIImages},
-		sigma.ImageModel{ID: "source-keep", Provider: provider, API: sigma.ImageAPIOpenAIImages, Name: "updated"},
-	)
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("second RefreshImageModels returned error: %v", err)
-	}
-
-	models := registry.ListImageModels()
-	got := make([]sigma.ModelID, 0, len(models))
-	for _, model := range models {
-		got = append(got, model.ID)
-	}
-	want := []sigma.ModelID{"manual", "source-new", "source-keep"}
-	if len(got) != len(want) {
-		t.Fatalf("image model ids = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("image model ids = %v, want %v", got, want)
-		}
-	}
-	if _, ok := registry.ImageModel(provider, "source-old"); ok {
-		t.Fatal("stale source-owned image model remained registered")
-	}
-	updated, ok := registry.ImageModel(provider, "source-keep")
-	if !ok {
-		t.Fatal("updated source image model was not registered")
-	}
-	if got, want := updated.Name, "updated"; got != want {
-		t.Fatalf("updated source image model name = %q, want %q", got, want)
-	}
-}
-
-func TestRegistryRefreshImageModelsPreservesCallerOwnedConflicts(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	manual := sigma.ImageModel{ID: "manual", Provider: provider, API: sigma.ImageAPIOpenAIImages, Name: "manual"}
-	if err := registry.RegisterImageModel(manual); err != nil {
-		t.Fatalf("RegisterImageModel(manual) returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "manual", Provider: provider, API: sigma.ImageAPIOpenAIImages, Name: "source"})
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-
-	if err := registry.RefreshImageModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshImageModels with caller-owned id conflict returned nil error")
-	}
-	got, ok := registry.ImageModel(provider, "manual")
-	if !ok {
-		t.Fatal("caller-owned image model was removed after refresh conflict")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("caller-owned image model name = %q, want manual", got.Name)
-	}
-}
-
-func TestRegistryRegisterImageModelOverrideTakesSourceOwnership(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "source", Provider: provider, API: sigma.ImageAPIOpenAIImages, Name: "source"})
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshImageModels returned error: %v", err)
-	}
-
-	if err := registry.RegisterImageModel(sigma.ImageModel{
-		ID:       "source",
-		Provider: provider,
-		API:      sigma.ImageAPIOpenAIImages,
-		Name:     "manual",
-	}, sigma.WithOverride()); err != nil {
-		t.Fatalf("RegisterImageModel override returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshImageModels after caller override returned nil conflict")
-	}
-	got, ok := registry.ImageModel(provider, "source")
-	if !ok {
-		t.Fatal("caller-overridden source image model was removed")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("image model name = %q, want manual", got.Name)
-	}
-}
-
-func TestRegistryRefreshImageModelsValidatesBeforeApplying(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "good", Provider: provider, API: sigma.ImageAPIOpenAIImages})
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshImageModels returned error: %v", err)
-	}
-
-	source.Set(
-		sigma.ImageModel{ID: "bad-api", Provider: provider, API: sigma.ImageAPIGoogleImages},
-		sigma.ImageModel{ID: "new", Provider: provider, API: sigma.ImageAPIOpenAIImages},
-	)
-	if err := registry.RefreshImageModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshImageModels with invalid image model returned nil error")
-	}
-	if _, ok := registry.ImageModel(provider, "good"); !ok {
-		t.Fatal("existing source image model was removed after failed refresh")
-	}
-	if _, ok := registry.ImageModel(provider, "new"); ok {
-		t.Fatal("new image model from failed refresh was registered")
-	}
-}
-
-func TestRegistryRefreshImageModelsRejectsDuplicateAndWrongProviderModels(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name   string
-		models []sigma.ImageModel
-	}{
-		{
-			name: "duplicate image model",
-			models: []sigma.ImageModel{
-				{ID: "same", Provider: sigma.ProviderID("dynamic-images"), API: sigma.ImageAPIOpenAIImages},
-				{ID: "same", Provider: sigma.ProviderID("dynamic-images"), API: sigma.ImageAPIOpenAIImages},
-			},
-		},
-		{
-			name: "wrong provider",
-			models: []sigma.ImageModel{
-				{ID: "other", Provider: sigma.ProviderID("other"), API: sigma.ImageAPIOpenAIImages},
-			},
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
 			t.Parallel()
 
 			registry := sigma.NewRegistry()
-			provider := sigma.ProviderID("dynamic-images")
-			if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-				t.Fatalf("RegisterImageProvider returned error: %v", err)
+			provider := sigma.ProviderID("metadata-only-" + mod.name)
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "listed", provider: provider})
+			if err := source.register(registry, provider, sigma.WithMetadataOnly()); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
 			}
-			source := &testImageModelSource{}
-			source.Set(tt.models...)
-			if err := registry.RegisterImageModelSource(provider, source); err != nil {
-				t.Fatalf("RegisterImageModelSource returned error: %v", err)
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("refresh returned error: %v", err)
 			}
-			if err := registry.RefreshImageModels(context.Background(), provider); err == nil {
-				t.Fatal("RefreshImageModels returned nil error")
-			}
-			if got := len(registry.ListImageModels()); got != 0 {
-				t.Fatalf("image model count = %d, want 0", got)
+			if _, ok := mod.lookupName(registry, provider, "listed"); !ok {
+				t.Fatal("metadata-only source model was not registered")
 			}
 		})
 	}
 }
 
-func TestRegistryRefreshImageModelsSupportsMetadataOnlySources(t *testing.T) {
+func TestRegistryRefreshModelsJoinsErrorsAndAppliesSuccessfulSources(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("metadata-only-images")
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "listed", Provider: provider, API: sigma.ImageAPIOpenAIImages})
-	if err := registry.RegisterImageModelSource(provider, source, sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshImageModels returned error: %v", err)
-	}
-	if _, ok := registry.ImageModel(provider, "listed"); !ok {
-		t.Fatal("metadata-only source image model was not registered")
-	}
-}
-
-func TestRegistryRefreshImageModelsJoinsErrorsAndAppliesSuccessfulSources(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	goodProvider := sigma.ProviderID("good-images")
-	badProvider := sigma.ProviderID("bad-images")
-	if err := registry.RegisterImageProvider(goodProvider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider(good) returned error: %v", err)
-	}
-	if err := registry.RegisterImageProvider(badProvider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider(bad) returned error: %v", err)
-	}
-	good := &testImageModelSource{}
-	good.Set(sigma.ImageModel{ID: "fresh", Provider: goodProvider, API: sigma.ImageAPIOpenAIImages})
-	bad := &testImageModelSource{err: context.Canceled}
-	if err := registry.RegisterImageModelSource(goodProvider, good); err != nil {
-		t.Fatalf("RegisterImageModelSource(good) returned error: %v", err)
-	}
-	if err := registry.RegisterImageModelSource(badProvider, bad); err != nil {
-		t.Fatalf("RegisterImageModelSource(bad) returned error: %v", err)
-	}
-
-	if err := registry.RefreshImageModels(context.Background()); err == nil {
-		t.Fatal("RefreshImageModels returned nil error")
-	}
-	if _, ok := registry.ImageModel(goodProvider, "fresh"); !ok {
-		t.Fatal("successful image source was not applied when another source failed")
-	}
-}
-
-func TestRegistryRefreshImageModelsCancellationLeavesExistingModels(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "good", Provider: provider, API: sigma.ImageAPIOpenAIImages})
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshImageModels returned error: %v", err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := registry.RegisterImageModelSource(provider, sigma.ImageModelSourceFunc(func(ctx context.Context) ([]sigma.ImageModel, error) {
-		return nil, ctx.Err()
-	}), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterImageModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshImageModels(ctx, provider); err == nil {
-		t.Fatal("RefreshImageModels with canceled context returned nil error")
-	}
-	if _, ok := registry.ImageModel(provider, "good"); !ok {
-		t.Fatal("existing source image model was removed after canceled refresh")
-	}
-}
-
-func TestClientRefreshImageModelsUpdatesConfiguredRegistry(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-images")
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	source := &testImageModelSource{}
-	source.Set(sigma.ImageModel{ID: "fresh", Provider: provider, API: sigma.ImageAPIOpenAIImages})
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	if err := client.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("client RefreshImageModels returned error: %v", err)
-	}
-	models := client.ImageModels()
-	if got, want := len(models), 1; got != want {
-		t.Fatalf("client image model count = %d, want %d", got, want)
-	}
-	if got, want := models[0].ID, sigma.ModelID("fresh"); got != want {
-		t.Fatalf("client image model id = %q, want %q", got, want)
-	}
-}
-
-func TestRegistryEmbeddingModelSourceDuplicateHandlingRequiresOverride(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	source := &testEmbeddingModelSource{}
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err == nil {
-		t.Fatal("duplicate embedding model source registration returned nil error")
-	}
-	if err := registry.RegisterEmbeddingModelSource(provider, source, sigma.WithOverride()); err != nil {
-		t.Fatalf("override embedding model source registration returned error: %v", err)
-	}
-}
-
-func TestRegistryRefreshEmbeddingModelsReplacesOnlySourceOwnedModels(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingModel(sigma.EmbeddingModel{
-		ID:       "manual",
-		Provider: provider,
-		API:      sigma.EmbeddingAPIOpenAIEmbeddings,
-		Name:     "Manual",
-	}); err != nil {
-		t.Fatalf("RegisterEmbeddingModel(manual) returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(
-		sigma.EmbeddingModel{ID: "source-old", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings},
-		sigma.EmbeddingModel{ID: "source-keep", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings},
-	)
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("first RefreshEmbeddingModels returned error: %v", err)
-	}
-
-	source.Set(
-		sigma.EmbeddingModel{ID: "source-new", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings},
-		sigma.EmbeddingModel{ID: "source-keep", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings, Name: "updated"},
-	)
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("second RefreshEmbeddingModels returned error: %v", err)
-	}
-
-	models := registry.ListEmbeddingModels()
-	got := make([]sigma.ModelID, 0, len(models))
-	for _, model := range models {
-		got = append(got, model.ID)
-	}
-	want := []sigma.ModelID{"manual", "source-new", "source-keep"}
-	if len(got) != len(want) {
-		t.Fatalf("embedding model ids = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("embedding model ids = %v, want %v", got, want)
-		}
-	}
-	if _, ok := registry.EmbeddingModel(provider, "source-old"); ok {
-		t.Fatal("stale source-owned embedding model remained registered")
-	}
-	updated, ok := registry.EmbeddingModel(provider, "source-keep")
-	if !ok {
-		t.Fatal("updated source embedding model was not registered")
-	}
-	if got, want := updated.Name, "updated"; got != want {
-		t.Fatalf("updated source embedding model name = %q, want %q", got, want)
-	}
-}
-
-func TestRegistryRefreshEmbeddingModelsPreservesCallerOwnedConflicts(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	manual := sigma.EmbeddingModel{ID: "manual", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings, Name: "manual"}
-	if err := registry.RegisterEmbeddingModel(manual); err != nil {
-		t.Fatalf("RegisterEmbeddingModel(manual) returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "manual", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings, Name: "source"})
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshEmbeddingModels with caller-owned id conflict returned nil error")
-	}
-	got, ok := registry.EmbeddingModel(provider, "manual")
-	if !ok {
-		t.Fatal("caller-owned embedding model was removed after refresh conflict")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("caller-owned embedding model name = %q, want manual", got.Name)
-	}
-}
-
-func TestRegistryRegisterEmbeddingModelOverrideTakesSourceOwnership(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "source", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings, Name: "source"})
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshEmbeddingModels returned error: %v", err)
-	}
-
-	if err := registry.RegisterEmbeddingModel(sigma.EmbeddingModel{
-		ID:       "source",
-		Provider: provider,
-		API:      sigma.EmbeddingAPIOpenAIEmbeddings,
-		Name:     "manual",
-	}, sigma.WithOverride()); err != nil {
-		t.Fatalf("RegisterEmbeddingModel override returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshEmbeddingModels after caller override returned nil conflict")
-	}
-	got, ok := registry.EmbeddingModel(provider, "source")
-	if !ok {
-		t.Fatal("caller-overridden source embedding model was removed")
-	}
-	if got.Name != "manual" {
-		t.Fatalf("embedding model name = %q, want manual", got.Name)
-	}
-}
-
-func TestRegistryRefreshEmbeddingModelsValidatesBeforeApplying(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "good", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings})
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshEmbeddingModels returned error: %v", err)
-	}
-
-	source.Set(
-		sigma.EmbeddingModel{ID: "bad-api", Provider: provider, API: sigma.EmbeddingAPIGoogleEmbeddings},
-		sigma.EmbeddingModel{ID: "new", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings},
-	)
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err == nil {
-		t.Fatal("RefreshEmbeddingModels with invalid embedding model returned nil error")
-	}
-	if _, ok := registry.EmbeddingModel(provider, "good"); !ok {
-		t.Fatal("existing source embedding model was removed after failed refresh")
-	}
-	if _, ok := registry.EmbeddingModel(provider, "new"); ok {
-		t.Fatal("new embedding model from failed refresh was registered")
-	}
-}
-
-func TestRegistryRefreshEmbeddingModelsRejectsDuplicateAndWrongProviderModels(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name   string
-		models []sigma.EmbeddingModel
-	}{
-		{
-			name: "duplicate embedding model",
-			models: []sigma.EmbeddingModel{
-				{ID: "same", Provider: sigma.ProviderID("dynamic-embeddings"), API: sigma.EmbeddingAPIOpenAIEmbeddings},
-				{ID: "same", Provider: sigma.ProviderID("dynamic-embeddings"), API: sigma.EmbeddingAPIOpenAIEmbeddings},
-			},
-		},
-		{
-			name: "wrong provider",
-			models: []sigma.EmbeddingModel{
-				{ID: "other", Provider: sigma.ProviderID("other"), API: sigma.EmbeddingAPIOpenAIEmbeddings},
-			},
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
 			t.Parallel()
 
 			registry := sigma.NewRegistry()
-			provider := sigma.ProviderID("dynamic-embeddings")
-			if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-				t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
+			goodProvider := sigma.ProviderID("good-" + mod.name)
+			badProvider := sigma.ProviderID("bad-" + mod.name)
+			if err := mod.registerProvider(registry, goodProvider); err != nil {
+				t.Fatalf("registerProvider(good) returned error: %v", err)
 			}
-			source := &testEmbeddingModelSource{}
-			source.Set(tt.models...)
-			if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-				t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
+			if err := mod.registerProvider(registry, badProvider); err != nil {
+				t.Fatalf("registerProvider(bad) returned error: %v", err)
 			}
-			if err := registry.RefreshEmbeddingModels(context.Background(), provider); err == nil {
-				t.Fatal("RefreshEmbeddingModels returned nil error")
+			good := mod.newSource(nil)
+			good.set(modalityModelSpec{id: "fresh", provider: goodProvider})
+			bad := mod.newSource(context.Canceled)
+			if err := good.register(registry, goodProvider); err != nil {
+				t.Fatalf("registerSource(good) returned error: %v", err)
 			}
-			if got := len(registry.ListEmbeddingModels()); got != 0 {
-				t.Fatalf("embedding model count = %d, want 0", got)
+			if err := bad.register(registry, badProvider); err != nil {
+				t.Fatalf("registerSource(bad) returned error: %v", err)
+			}
+
+			if err := mod.refresh(registry, context.Background()); err == nil {
+				t.Fatal("refresh returned nil error")
+			}
+			if _, ok := mod.lookupName(registry, goodProvider, "fresh"); !ok {
+				t.Fatal("successful source was not applied when another source failed")
 			}
 		})
 	}
 }
 
-func TestRegistryRefreshEmbeddingModelsSupportsMetadataOnlySources(t *testing.T) {
+func TestRegistryRefreshModelsCancellationLeavesExistingModels(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("metadata-only-embeddings")
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "listed", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings})
-	if err := registry.RegisterEmbeddingModelSource(provider, source, sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("RefreshEmbeddingModels returned error: %v", err)
-	}
-	if _, ok := registry.EmbeddingModel(provider, "listed"); !ok {
-		t.Fatal("metadata-only source embedding model was not registered")
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "good", provider: provider})
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
+			}
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("initial refresh returned error: %v", err)
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := mod.registerFunc(registry, provider, func(ctx context.Context) ([]modalityModelSpec, error) {
+				return nil, ctx.Err()
+			}, sigma.WithOverride()); err != nil {
+				t.Fatalf("override registerFunc returned error: %v", err)
+			}
+			if err := mod.refresh(registry, ctx, provider); err == nil {
+				t.Fatal("refresh with canceled context returned nil error")
+			}
+			if _, ok := mod.lookupName(registry, provider, "good"); !ok {
+				t.Fatal("existing source model was removed after canceled refresh")
+			}
+		})
 	}
 }
 
-func TestRegistryRefreshEmbeddingModelsJoinsErrorsAndAppliesSuccessfulSources(t *testing.T) {
+func TestClientRefreshModelsUpdatesConfiguredRegistry(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	goodProvider := sigma.ProviderID("good-embeddings")
-	badProvider := sigma.ProviderID("bad-embeddings")
-	if err := registry.RegisterEmbeddingProvider(goodProvider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider(good) returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingProvider(badProvider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider(bad) returned error: %v", err)
-	}
-	good := &testEmbeddingModelSource{}
-	good.Set(sigma.EmbeddingModel{ID: "fresh", Provider: goodProvider, API: sigma.EmbeddingAPIOpenAIEmbeddings})
-	bad := &testEmbeddingModelSource{err: context.Canceled}
-	if err := registry.RegisterEmbeddingModelSource(goodProvider, good); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource(good) returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingModelSource(badProvider, bad); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource(bad) returned error: %v", err)
-	}
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
 
-	if err := registry.RefreshEmbeddingModels(context.Background()); err == nil {
-		t.Fatal("RefreshEmbeddingModels returned nil error")
-	}
-	if _, ok := registry.EmbeddingModel(goodProvider, "fresh"); !ok {
-		t.Fatal("successful embedding source was not applied when another source failed")
-	}
-}
+			registry := sigma.NewRegistry()
+			provider := sigma.ProviderID("dynamic-" + mod.name)
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			source := mod.newSource(nil)
+			source.set(modalityModelSpec{id: "fresh", provider: provider})
+			if err := source.register(registry, provider); err != nil {
+				t.Fatalf("registerSource returned error: %v", err)
+			}
 
-func TestRegistryRefreshEmbeddingModelsCancellationLeavesExistingModels(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "good", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings})
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("initial RefreshEmbeddingModels returned error: %v", err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := registry.RegisterEmbeddingModelSource(provider, sigma.EmbeddingModelSourceFunc(func(ctx context.Context) ([]sigma.EmbeddingModel, error) {
-		return nil, ctx.Err()
-	}), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	if err := registry.RefreshEmbeddingModels(ctx, provider); err == nil {
-		t.Fatal("RefreshEmbeddingModels with canceled context returned nil error")
-	}
-	if _, ok := registry.EmbeddingModel(provider, "good"); !ok {
-		t.Fatal("existing source embedding model was removed after canceled refresh")
-	}
-}
-
-func TestClientRefreshEmbeddingModelsUpdatesConfiguredRegistry(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	provider := sigma.ProviderID("dynamic-embeddings")
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	source := &testEmbeddingModelSource{}
-	source.Set(sigma.EmbeddingModel{ID: "fresh", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings})
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	if err := client.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("client RefreshEmbeddingModels returned error: %v", err)
-	}
-	models := client.EmbeddingModels()
-	if got, want := len(models), 1; got != want {
-		t.Fatalf("client embedding model count = %d, want %d", got, want)
-	}
-	if got, want := models[0].ID, sigma.ModelID("fresh"); got != want {
-		t.Fatalf("client embedding model id = %q, want %q", got, want)
+			client := sigma.NewClient(sigma.WithRegistry(registry))
+			if err := mod.clientRefresh(client, context.Background(), provider); err != nil {
+				t.Fatalf("client refresh returned error: %v", err)
+			}
+			ids := mod.clientListIDs(client)
+			if got, want := len(ids), 1; got != want {
+				t.Fatalf("client model count = %d, want %d", got, want)
+			}
+			if got, want := ids[0], sigma.ModelID("fresh"); got != want {
+				t.Fatalf("client model id = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -1498,34 +1124,6 @@ func TestRegistryValidatesModelProviderAPI(t *testing.T) {
 		API:      sigma.APIOpenAIResponses,
 	}); err == nil {
 		t.Fatal("model with mismatched provider api returned nil error")
-	}
-}
-
-func TestRegistryAllowsCustomOpenAICompatibleModel(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("local-vllm")
-	if err := registry.RegisterTextProvider(providerID, testTextProvider{api: sigma.APIOpenAIResponses}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	if err := registry.RegisterModel(sigma.Model{
-		ID:               "acme/llama-4",
-		Provider:         providerID,
-		API:              sigma.APIOpenAIResponses,
-		ContextWindow:    131072,
-		SupportsTools:    true,
-		DefaultTransport: sigma.TransportSSE,
-	}); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	model, ok := registry.Model(providerID, "acme/llama-4")
-	if !ok {
-		t.Fatal("custom model was not registered")
-	}
-	if model.API != sigma.APIOpenAIResponses {
-		t.Fatalf("custom model api = %q, want %q", model.API, sigma.APIOpenAIResponses)
 	}
 }
 
@@ -1961,60 +1559,64 @@ func TestRegistryConcurrentReads(t *testing.T) {
 	wg.Wait()
 }
 
-func TestRegistryLatestTextModelRefreshWins(t *testing.T) {
+func TestRegistryLatestModelRefreshWins(t *testing.T) {
 	t.Parallel()
 
-	provider := sigma.ProviderID("latest-text-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var calls atomic.Int32
-	source := sigma.TextModelSourceFunc(func(context.Context) ([]sigma.Model, error) {
-		if calls.Add(1) == 1 {
-			close(started)
-			<-release
-			return []sigma.Model{{ID: "stale", Provider: provider, API: sigma.APIOpenAICompletions}}, nil
-		}
-		return []sigma.Model{
-			{ID: "fresh-first", Provider: provider, API: sigma.APIOpenAICompletions},
-			{ID: "fresh-second", Provider: provider, API: sigma.APIOpenAICompletions},
-		}, nil
-	})
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
 
-	registry := sigma.NewRegistry()
-	if err := registry.RegisterTextProvider(provider, testTextProvider{api: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	if err := registry.RegisterModel(sigma.Model{ID: "manual", Provider: provider, API: sigma.APIOpenAICompletions}); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-	if err := registry.RegisterTextModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
+			provider := sigma.ProviderID("latest-" + mod.name + "-source")
+			started := make(chan struct{})
+			release := make(chan struct{})
+			var calls atomic.Int32
 
-	staleErr := make(chan error, 1)
-	go func() { staleErr <- registry.RefreshTextModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("newer RefreshTextModels returned error: %v", err)
-	}
-	close(release)
-	if err := waitForModelRefreshError(t, staleErr); err == nil || !strings.Contains(err.Error(), "superseded by newer refresh") {
-		t.Fatalf("older RefreshTextModels error = %v, want superseded conflict", err)
-	}
+			registry := sigma.NewRegistry()
+			if err := mod.registerProvider(registry, provider); err != nil {
+				t.Fatalf("registerProvider returned error: %v", err)
+			}
+			if err := mod.registerModel(registry, modalityModelSpec{id: "manual", provider: provider}); err != nil {
+				t.Fatalf("registerModel returned error: %v", err)
+			}
+			if err := mod.registerFunc(registry, provider, func(context.Context) ([]modalityModelSpec, error) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+					return []modalityModelSpec{{id: "stale", provider: provider}}, nil
+				}
+				return []modalityModelSpec{
+					{id: "fresh-first", provider: provider},
+					{id: "fresh-second", provider: provider},
+				}, nil
+			}); err != nil {
+				t.Fatalf("registerFunc returned error: %v", err)
+			}
 
-	models := registry.ListModels()
-	got := make([]sigma.ModelID, 0, len(models))
-	for _, model := range models {
-		got = append(got, model.ID)
-	}
-	want := []sigma.ModelID{"manual", "fresh-first", "fresh-second"}
-	if len(got) != len(want) {
-		t.Fatalf("model ids = %v, want %v", got, want)
-	}
-	for index := range want {
-		if got[index] != want[index] {
-			t.Fatalf("model ids = %v, want %v", got, want)
-		}
+			staleErr := make(chan error, 1)
+			go func() { staleErr <- mod.refresh(registry, context.Background(), provider) }()
+			waitForModelRefreshStart(t, started)
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("newer refresh returned error: %v", err)
+			}
+			close(release)
+			if err := waitForModelRefreshError(t, staleErr); err == nil || !strings.Contains(err.Error(), "superseded by newer refresh") {
+				t.Fatalf("older refresh error = %v, want superseded conflict", err)
+			}
+
+			got := mod.listIDs(registry)
+			want := []sigma.ModelID{"manual", "fresh-first", "fresh-second"}
+			if len(got) != len(want) {
+				t.Fatalf("model ids = %v, want %v", got, want)
+			}
+			for index := range want {
+				if got[index] != want[index] {
+					t.Fatalf("model ids = %v, want %v", got, want)
+				}
+			}
+			if _, ok := mod.lookupName(registry, provider, "stale"); ok {
+				t.Fatal("superseded model was published")
+			}
+		})
 	}
 }
 
@@ -2141,90 +1743,6 @@ func TestRegistryRestoreAllDoesNotSupersedeUnsupportedTextSourceRefresh(t *testi
 	}
 }
 
-func TestRegistryLatestImageModelRefreshWins(t *testing.T) {
-	t.Parallel()
-
-	provider := sigma.ProviderID("latest-image-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var calls atomic.Int32
-	source := sigma.ImageModelSourceFunc(func(context.Context) ([]sigma.ImageModel, error) {
-		if calls.Add(1) == 1 {
-			close(started)
-			<-release
-			return []sigma.ImageModel{{ID: "stale", Provider: provider, API: sigma.ImageAPIOpenAIImages}}, nil
-		}
-		return []sigma.ImageModel{{ID: "fresh", Provider: provider, API: sigma.ImageAPIOpenAIImages}}, nil
-	})
-
-	registry := sigma.NewRegistry()
-	if err := registry.RegisterImageProvider(provider, testImageProvider{api: sigma.ImageAPIOpenAIImages}); err != nil {
-		t.Fatalf("RegisterImageProvider returned error: %v", err)
-	}
-	if err := registry.RegisterImageModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-
-	staleErr := make(chan error, 1)
-	go func() { staleErr <- registry.RefreshImageModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("newer RefreshImageModels returned error: %v", err)
-	}
-	close(release)
-	if err := waitForModelRefreshError(t, staleErr); err == nil || !strings.Contains(err.Error(), "superseded by newer refresh") {
-		t.Fatalf("older RefreshImageModels error = %v, want superseded conflict", err)
-	}
-	if _, ok := registry.ImageModel(provider, "fresh"); !ok {
-		t.Fatal("newer image model was not published")
-	}
-	if _, ok := registry.ImageModel(provider, "stale"); ok {
-		t.Fatal("superseded image model was published")
-	}
-}
-
-func TestRegistryLatestEmbeddingModelRefreshWins(t *testing.T) {
-	t.Parallel()
-
-	provider := sigma.ProviderID("latest-embedding-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var calls atomic.Int32
-	source := sigma.EmbeddingModelSourceFunc(func(context.Context) ([]sigma.EmbeddingModel, error) {
-		if calls.Add(1) == 1 {
-			close(started)
-			<-release
-			return []sigma.EmbeddingModel{{ID: "stale", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings}}, nil
-		}
-		return []sigma.EmbeddingModel{{ID: "fresh", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings}}, nil
-	})
-
-	registry := sigma.NewRegistry()
-	if err := registry.RegisterEmbeddingProvider(provider, testEmbeddingProvider{api: sigma.EmbeddingAPIOpenAIEmbeddings}); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingModelSource(provider, source); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-
-	staleErr := make(chan error, 1)
-	go func() { staleErr <- registry.RefreshEmbeddingModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("newer RefreshEmbeddingModels returned error: %v", err)
-	}
-	close(release)
-	if err := waitForModelRefreshError(t, staleErr); err == nil || !strings.Contains(err.Error(), "superseded by newer refresh") {
-		t.Fatalf("older RefreshEmbeddingModels error = %v, want superseded conflict", err)
-	}
-	if _, ok := registry.EmbeddingModel(provider, "fresh"); !ok {
-		t.Fatal("newer embedding model was not published")
-	}
-	if _, ok := registry.EmbeddingModel(provider, "stale"); ok {
-		t.Fatal("superseded embedding model was published")
-	}
-}
-
 func TestRegistryProviderSpecificRefreshSupersedesOnlyMatchingAllSourceRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -2336,137 +1854,47 @@ func TestZeroValueRegistryTracksRefreshGenerations(t *testing.T) {
 	}
 }
 
-func TestCompleteCollectsTextProviderStream(t *testing.T) {
+func TestRegistryRejectsStaleModelRefreshAfterSourceReplacement(t *testing.T) {
 	t.Parallel()
 
-	registry := sigma.NewRegistry()
-	model := sigma.Model{ID: "gpt-custom", Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses}
-	if err := registry.RegisterTextProvider(sigma.ProviderOpenAI, testTextProvider{api: sigma.APIOpenAIResponses}); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
-	}
-	if err := registry.RegisterModel(model); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
+	for _, mod := range modelSourceModalities() {
+		t.Run(mod.name, func(t *testing.T) {
+			t.Parallel()
 
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	final, err := client.Complete(context.Background(), model, sigma.Request{})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := final.Model, model.ID; got != want {
-		t.Fatalf("final model = %q, want %q", got, want)
-	}
-}
-
-func TestRegistryRejectsStaleTextModelRefreshAfterSourceReplacement(t *testing.T) {
-	t.Parallel()
-
-	provider := sigma.ProviderID("stale-text-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	base := sigma.NewRegistry()
-	if err := base.RegisterTextModelSource(provider, sigma.TextModelSourceFunc(func(context.Context) ([]sigma.Model, error) {
-		close(started)
-		<-release
-		return []sigma.Model{{ID: "stale", Provider: provider, API: sigma.APIOpenAIResponses}}, nil
-	}), sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterTextModelSource returned error: %v", err)
-	}
-	registry := base.Clone()
-	refreshErr := make(chan error, 1)
-	go func() { refreshErr <- registry.RefreshTextModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RegisterTextModelSource(provider, sigma.TextModelSourceFunc(func(context.Context) ([]sigma.Model, error) {
-		return []sigma.Model{{ID: "fresh", Provider: provider, API: sigma.APIOpenAIResponses}}, nil
-	}), sigma.WithMetadataOnly(), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterTextModelSource returned error: %v", err)
-	}
-	close(release)
-	if err := <-refreshErr; err == nil || !strings.Contains(err.Error(), "source changed during refresh") {
-		t.Fatalf("stale RefreshTextModels error = %v, want source conflict", err)
-	}
-	if _, ok := registry.Model(provider, "stale"); ok {
-		t.Fatal("stale text model was applied")
-	}
-	if err := registry.RefreshTextModels(context.Background(), provider); err != nil {
-		t.Fatalf("replacement RefreshTextModels returned error: %v", err)
-	}
-	if _, ok := registry.Model(provider, "fresh"); !ok {
-		t.Fatal("replacement text model was not applied")
-	}
-}
-
-func TestRegistryRejectsStaleImageModelRefreshAfterSourceReplacement(t *testing.T) {
-	t.Parallel()
-
-	provider := sigma.ProviderID("stale-image-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	registry := sigma.NewRegistry()
-	if err := registry.RegisterImageModelSource(provider, sigma.ImageModelSourceFunc(func(context.Context) ([]sigma.ImageModel, error) {
-		close(started)
-		<-release
-		return []sigma.ImageModel{{ID: "stale", Provider: provider, API: sigma.ImageAPIOpenAIImages}}, nil
-	}), sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterImageModelSource returned error: %v", err)
-	}
-	refreshErr := make(chan error, 1)
-	go func() { refreshErr <- registry.RefreshImageModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RegisterImageModelSource(provider, sigma.ImageModelSourceFunc(func(context.Context) ([]sigma.ImageModel, error) {
-		return []sigma.ImageModel{{ID: "fresh", Provider: provider, API: sigma.ImageAPIOpenAIImages}}, nil
-	}), sigma.WithMetadataOnly(), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterImageModelSource returned error: %v", err)
-	}
-	close(release)
-	if err := <-refreshErr; err == nil || !strings.Contains(err.Error(), "source changed during refresh") {
-		t.Fatalf("stale RefreshImageModels error = %v, want source conflict", err)
-	}
-	if _, ok := registry.ImageModel(provider, "stale"); ok {
-		t.Fatal("stale image model was applied")
-	}
-	if err := registry.RefreshImageModels(context.Background(), provider); err != nil {
-		t.Fatalf("replacement RefreshImageModels returned error: %v", err)
-	}
-	if _, ok := registry.ImageModel(provider, "fresh"); !ok {
-		t.Fatal("replacement image model was not applied")
-	}
-}
-
-func TestRegistryRejectsStaleEmbeddingModelRefreshAfterSourceReplacement(t *testing.T) {
-	t.Parallel()
-
-	provider := sigma.ProviderID("stale-embedding-source")
-	started := make(chan struct{})
-	release := make(chan struct{})
-	registry := sigma.NewRegistry()
-	if err := registry.RegisterEmbeddingModelSource(provider, sigma.EmbeddingModelSourceFunc(func(context.Context) ([]sigma.EmbeddingModel, error) {
-		close(started)
-		<-release
-		return []sigma.EmbeddingModel{{ID: "stale", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings}}, nil
-	}), sigma.WithMetadataOnly()); err != nil {
-		t.Fatalf("RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	refreshErr := make(chan error, 1)
-	go func() { refreshErr <- registry.RefreshEmbeddingModels(context.Background(), provider) }()
-	waitForModelRefreshStart(t, started)
-	if err := registry.RegisterEmbeddingModelSource(provider, sigma.EmbeddingModelSourceFunc(func(context.Context) ([]sigma.EmbeddingModel, error) {
-		return []sigma.EmbeddingModel{{ID: "fresh", Provider: provider, API: sigma.EmbeddingAPIOpenAIEmbeddings}}, nil
-	}), sigma.WithMetadataOnly(), sigma.WithOverride()); err != nil {
-		t.Fatalf("override RegisterEmbeddingModelSource returned error: %v", err)
-	}
-	close(release)
-	if err := <-refreshErr; err == nil || !strings.Contains(err.Error(), "source changed during refresh") {
-		t.Fatalf("stale RefreshEmbeddingModels error = %v, want source conflict", err)
-	}
-	if _, ok := registry.EmbeddingModel(provider, "stale"); ok {
-		t.Fatal("stale embedding model was applied")
-	}
-	if err := registry.RefreshEmbeddingModels(context.Background(), provider); err != nil {
-		t.Fatalf("replacement RefreshEmbeddingModels returned error: %v", err)
-	}
-	if _, ok := registry.EmbeddingModel(provider, "fresh"); !ok {
-		t.Fatal("replacement embedding model was not applied")
+			provider := sigma.ProviderID("stale-" + mod.name + "-source")
+			started := make(chan struct{})
+			release := make(chan struct{})
+			base := sigma.NewRegistry()
+			if err := mod.registerFunc(base, provider, func(context.Context) ([]modalityModelSpec, error) {
+				close(started)
+				<-release
+				return []modalityModelSpec{{id: "stale", provider: provider}}, nil
+			}, sigma.WithMetadataOnly()); err != nil {
+				t.Fatalf("registerFunc returned error: %v", err)
+			}
+			registry := base.Clone()
+			refreshErr := make(chan error, 1)
+			go func() { refreshErr <- mod.refresh(registry, context.Background(), provider) }()
+			waitForModelRefreshStart(t, started)
+			if err := mod.registerFunc(registry, provider, func(context.Context) ([]modalityModelSpec, error) {
+				return []modalityModelSpec{{id: "fresh", provider: provider}}, nil
+			}, sigma.WithMetadataOnly(), sigma.WithOverride()); err != nil {
+				t.Fatalf("override registerFunc returned error: %v", err)
+			}
+			close(release)
+			if err := waitForModelRefreshError(t, refreshErr); err == nil || !strings.Contains(err.Error(), "source changed during refresh") {
+				t.Fatalf("stale refresh error = %v, want source conflict", err)
+			}
+			if _, ok := mod.lookupName(registry, provider, "stale"); ok {
+				t.Fatal("stale model was applied")
+			}
+			if err := mod.refresh(registry, context.Background(), provider); err != nil {
+				t.Fatalf("replacement refresh returned error: %v", err)
+			}
+			if _, ok := mod.lookupName(registry, provider, "fresh"); !ok {
+				t.Fatal("replacement model was not applied")
+			}
+		})
 	}
 }
 

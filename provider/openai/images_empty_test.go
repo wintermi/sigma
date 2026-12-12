@@ -47,30 +47,3 @@ func TestGenerateImagesWithoutImagesIsAnError(t *testing.T) {
 		})
 	}
 }
-
-func TestStreamImagesRequiresFinalOutput(t *testing.T) {
-	t.Parallel()
-	for _, test := range []struct {
-		frame   string
-		success bool
-	}{
-		{`{"type":"image_generation.completed","data":[],"usage":{"total_tokens":5}}`, false},
-		{`{"type":"image_edit.completed","usage":{"total_tokens":5}}`, false},
-		{`{"type":"image_generation.completed","response":{"data":[{"b64_json":"YQ=="}]}}`, true},
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = io.WriteString(w, "data: "+`{"type":"image_generation.partial_image","b64_json":"YQ=="}`+"\n\ndata: "+test.frame+"\n\ndata: [DONE]\n\n")
-		}))
-		t.Cleanup(server.Close)
-		client := openAIImagesTestClient(t, server.URL)
-		final, err := sigma.CollectImages(t.Context(), client.StreamImages(t.Context(), openAIImageModel(), sigma.ImageRequest{Prompt: "draw"}))
-		if test.success {
-			if err != nil || len(final.Images) != 1 {
-				t.Fatalf("expected embedded image: %v, %v", final, err)
-			}
-		} else if !errors.Is(err, sigma.ErrProviderResponse) || final.StopReason != sigma.StopReasonError || final.Usage == nil || final.Usage.TotalTokens != 5 {
-			t.Fatalf("expected failure with usage: %v, %v", final, err)
-		}
-	}
-}

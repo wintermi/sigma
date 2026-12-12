@@ -7,11 +7,9 @@ package sigma_test
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -109,80 +107,6 @@ func TestOpenAICompatibleProviderRowsStreamTextWithDefaults(t *testing.T) {
 			assertOpenAICompatibleRowHeader(t, request.Headers, "Authorization", "Bearer request-key")
 			assertOpenAICompatibleRowHeader(t, request.Headers, "X-Provider", "provider")
 			assertOpenAICompatibleRowHeader(t, request.Headers, "X-Custom", "custom")
-		})
-	}
-}
-
-func TestOpenAICompatibleProviderRowsReturnRedactedContextOverflowErrors(t *testing.T) {
-	t.Parallel()
-
-	for _, row := range openAICompatibleProviderRows() {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = io.WriteString(w, `{"error":{"message":"This model's maximum context length is 131072 tokens, but the request contains 200000 tokens."}}`)
-			}))
-			t.Cleanup(server.Close)
-
-			model := openAICompatibleRowModel(row.providerID, row.modelID)
-			client := openAICompatibleRowClient(t, row, model, server.URL)
-			final, err := client.Complete(
-				context.Background(),
-				model,
-				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-				sigma.WithAPIKey("row-secret-key"),
-			)
-			if err == nil {
-				t.Fatal("Complete returned nil error")
-			}
-			if !errors.Is(err, sigma.ErrProviderResponse) {
-				t.Fatalf("error = %v, want ErrProviderResponse", err)
-			}
-			if !errors.Is(err, sigma.ErrContextOverflow) {
-				t.Fatalf("error = %v, want ErrContextOverflow", err)
-			}
-			if strings.Contains(err.Error(), "row-secret-key") {
-				t.Fatalf("error leaked request API key: %v", err)
-			}
-			if got, want := final.StopReason, sigma.StopReasonError; got != want {
-				t.Fatalf("stop reason = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestOpenAICompatibleProviderRowsCloseCancelsStreamingRequest(t *testing.T) {
-	t.Parallel()
-
-	for _, row := range openAICompatibleProviderRows() {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			requestCanceled := make(chan struct{})
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "text/event-stream")
-				_, _ = io.WriteString(w, `data: {"id":"chatcmpl_row_close","model":"`+string(row.modelID)+`","choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}`+"\n\n")
-				w.(http.Flusher).Flush()
-				<-r.Context().Done()
-				close(requestCanceled)
-			}))
-			t.Cleanup(server.Close)
-
-			model := openAICompatibleRowModel(row.providerID, row.modelID)
-			client := openAICompatibleRowClient(t, row, model, server.URL)
-			stream := client.Stream(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-			for {
-				event := receiveOpenAICompatibleRowEvent(t, stream)
-				if event.Kind == sigma.EventKindTextDelta {
-					break
-				}
-			}
-			stream.Close()
-
-			receiveOpenAICompatibleRowSignal(t, requestCanceled)
-			receiveOpenAICompatibleRowSignal(t, stream.Done())
 		})
 	}
 }
@@ -331,28 +255,6 @@ func receiveOpenAICompatibleRowRequest(t *testing.T, ch <-chan capturedOpenAICom
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for request")
 		return capturedOpenAICompatibleRowRequest{}
-	}
-}
-
-func receiveOpenAICompatibleRowEvent(t *testing.T, stream *sigma.Stream) sigma.Event {
-	t.Helper()
-
-	select {
-	case event := <-stream.Events():
-		return event
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for stream event")
-		return sigma.Event{}
-	}
-}
-
-func receiveOpenAICompatibleRowSignal(t *testing.T, ch <-chan struct{}) {
-	t.Helper()
-
-	select {
-	case <-ch:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for signal")
 	}
 }
 

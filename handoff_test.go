@@ -76,32 +76,6 @@ func TestTransformRequestForModelPreservesToolResultUsage(t *testing.T) {
 	}
 }
 
-func TestTransformRequestForModelClonesOpenAIGrammarTools(t *testing.T) {
-	t.Parallel()
-
-	request := sigma.Request{Tools: []sigma.Tool{{
-		Name:        "parse",
-		InputSchema: sigma.Schema{"type": "object"},
-		OpenAIGrammar: &sigma.OpenAIGrammar{
-			Syntax:     sigma.OpenAIGrammarRegex,
-			Definition: "[a-z]+",
-		},
-	}}}
-	result, err := sigma.TransformRequestForModel(sigma.Model{
-		ID:            "gpt-test",
-		Provider:      sigma.ProviderOpenAI,
-		API:           sigma.APIOpenAIResponses,
-		SupportsTools: true,
-	}, request)
-	if err != nil {
-		t.Fatalf("TransformRequestForModel returned error: %v", err)
-	}
-	request.Tools[0].OpenAIGrammar.Definition = "changed"
-	if got, want := result.Request.Tools[0].OpenAIGrammar.Definition, "[a-z]+"; got != want {
-		t.Fatalf("grammar definition = %q, want %q after source mutation", got, want)
-	}
-}
-
 // Replayed as text, another model's thinking reads as part of the target's own
 // replies, so handoff drops it and keeps the visible text.
 func TestTransformRequestForModelDropsForeignThinkingWithReport(t *testing.T) {
@@ -338,6 +312,10 @@ func TestTransformRequestForModelConvertsUnsupportedDeveloperRole(t *testing.T) 
 func TestTransformRequestForModelDoesNotMutateInputs(t *testing.T) {
 	t.Parallel()
 
+	usage := &sigma.Usage{
+		InputTokens: 10,
+		Raw:         map[string]any{"details": map[string]any{"cached": 1}},
+	}
 	request := sigma.Request{
 		Messages: []sigma.Message{{
 			Role:     sigma.RoleAssistant,
@@ -351,11 +329,16 @@ func TestTransformRequestForModelDoesNotMutateInputs(t *testing.T) {
 					"nested": map[string]any{"key": "value"},
 				},
 			}},
+			Usage:          usage,
 			AddedToolNames: []string{"late_lookup"},
 		}},
 		Tools: []sigma.Tool{{
 			Name:        "lookup",
 			InputSchema: sigma.Schema{"type": "object"},
+			OpenAIGrammar: &sigma.OpenAIGrammar{
+				Syntax:     sigma.OpenAIGrammarRegex,
+				Definition: "[a-z]+",
+			},
 			ProviderDefinedOptions: map[string]any{
 				"config": map[string]any{"country": "AU"},
 			},
@@ -366,6 +349,7 @@ func TestTransformRequestForModelDoesNotMutateInputs(t *testing.T) {
 		Provider:         sigma.ProviderAnthropic,
 		API:              sigma.APIAnthropicMessages,
 		SupportsThinking: true,
+		SupportsTools:    true,
 	}
 
 	result, err := sigma.TransformRequestForModel(target, request)
@@ -375,7 +359,14 @@ func TestTransformRequestForModelDoesNotMutateInputs(t *testing.T) {
 
 	result.Request.Messages[0].Content[0].ProviderMetadata["nested"].(map[string]any)["key"] = "changed"
 	result.Request.Messages[0].AddedToolNames[0] = "changed_lookup"
+	copiedUsage := result.Request.Messages[0].Usage
+	if copiedUsage == nil || copiedUsage == usage {
+		t.Fatalf("usage = %p, want a copy of %p", copiedUsage, usage)
+	}
+	copiedUsage.InputTokens = 99
+	copiedUsage.Raw["details"].(map[string]any)["cached"] = 2
 	result.Request.Tools[0].InputSchema.(sigma.Schema)["type"] = "array"
+	result.Request.Tools[0].OpenAIGrammar.Definition = "changed"
 	result.Request.Tools[0].ProviderDefinedOptions["config"].(map[string]any)["country"] = "US"
 
 	metadata := request.Messages[0].Content[0].ProviderMetadata["nested"].(map[string]any)
@@ -385,45 +376,18 @@ func TestTransformRequestForModelDoesNotMutateInputs(t *testing.T) {
 	if got, want := request.Messages[0].AddedToolNames[0], "late_lookup"; got != want {
 		t.Fatalf("original added tool name = %q, want %q", got, want)
 	}
+	if usage.InputTokens != 10 || usage.Raw["details"].(map[string]any)["cached"] != 1 {
+		t.Fatalf("original usage changed: %+v", usage)
+	}
 	if got, want := request.Tools[0].InputSchema.(sigma.Schema)["type"], "object"; got != want {
 		t.Fatalf("original tool schema = %q, want %q", got, want)
+	}
+	if got, want := request.Tools[0].OpenAIGrammar.Definition, "[a-z]+"; got != want {
+		t.Fatalf("original grammar definition = %q, want %q", got, want)
 	}
 	options := request.Tools[0].ProviderDefinedOptions["config"].(map[string]any)
 	if got, want := options["country"], "AU"; got != want {
 		t.Fatalf("original provider-defined option = %q, want %q", got, want)
-	}
-}
-
-func TestTransformMessagesForModelMatchesRequestHelper(t *testing.T) {
-	t.Parallel()
-
-	messages := []sigma.Message{{
-		Role:     sigma.RoleAssistant,
-		Provider: sigma.ProviderAnthropic,
-		API:      sigma.APIAnthropicMessages,
-		Model:    "claude-sonnet",
-		Content:  []sigma.ContentBlock{sigma.Thinking("check constraints", "sig")},
-	}}
-	target := sigma.Model{
-		ID:       "gpt-text",
-		Provider: sigma.ProviderOpenAI,
-		API:      sigma.APIOpenAIResponses,
-	}
-
-	requestResult, err := sigma.TransformRequestForModel(target, sigma.Request{Messages: messages})
-	if err != nil {
-		t.Fatalf("TransformRequestForModel returned error: %v", err)
-	}
-	messageResult, err := sigma.TransformMessagesForModel(target, messages)
-	if err != nil {
-		t.Fatalf("TransformMessagesForModel returned error: %v", err)
-	}
-
-	if !reflect.DeepEqual(messageResult.Messages, requestResult.Request.Messages) {
-		t.Fatalf("message helper messages = %#v, want %#v", messageResult.Messages, requestResult.Request.Messages)
-	}
-	if !reflect.DeepEqual(messageResult.Report, requestResult.Report) {
-		t.Fatalf("message helper report = %#v, want %#v", messageResult.Report, requestResult.Report)
 	}
 }
 

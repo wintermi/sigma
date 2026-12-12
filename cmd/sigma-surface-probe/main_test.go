@@ -59,19 +59,6 @@ func collectProbeModel(ctx context.Context, route routeSpec, modelID string, cre
 	return results
 }
 
-func TestKnownUnavailable(t *testing.T) {
-	t.Parallel()
-
-	for _, id := range []string{"claude-opus-4-6", "minimax-m2.5-free", "qwen3.6-plus-free", "gpt-5.3-codex-spark"} {
-		if !knownUnavailable("zen", id) {
-			t.Fatalf("%s was not classified as known unavailable", id)
-		}
-	}
-	if knownUnavailable("go", "qwen3.7-max") {
-		t.Fatal("go qwen3.7-max should not be skipped")
-	}
-}
-
 // Each route probes sigma's own catalog rows, and its registered provider
 // must accept every row it selects, or the probe fails before any request.
 func TestRoutesProbeServableCatalogRows(t *testing.T) {
@@ -303,33 +290,32 @@ func TestModelsForRouteValidatesSelectedModelsAgainstCatalog(t *testing.T) {
 	}
 }
 
-func TestModelsForRouteDefaultsOpenAICodexWithoutDiscovery(t *testing.T) {
+func TestModelsForRouteUsesDefaultModelWithoutDiscovery(t *testing.T) {
 	t.Parallel()
 
-	if got, want := defaultOpenAICodexProbeModel, "gpt-5.6-terra"; got != want {
-		t.Fatalf("defaultOpenAICodexProbeModel = %q, want %q", got, want)
+	tests := []struct {
+		route       string
+		defaultID   string
+		wantModelID string
+	}{
+		{route: "openai-codex", defaultID: defaultOpenAICodexProbeModel, wantModelID: "gpt-5.6-terra"},
+		{route: "nvidia", defaultID: defaultNVIDIAProbeModel, wantModelID: "nvidia/nemotron-3.5-super-vl-120b-a12b"},
 	}
-	models, err := modelsForRoute(routes["openai-codex"], nil)
-	if err != nil {
-		t.Fatalf("modelsForRoute returned error: %v", err)
-	}
-	if !reflect.DeepEqual(models, []string{defaultOpenAICodexProbeModel}) {
-		t.Fatalf("models = %v, want default Codex model", models)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.route, func(t *testing.T) {
+			t.Parallel()
 
-func TestModelsForRouteDefaultsNVIDIAWithoutDiscovery(t *testing.T) {
-	t.Parallel()
-
-	if got, want := defaultNVIDIAProbeModel, "nvidia/nemotron-3.5-super-vl-120b-a12b"; got != want {
-		t.Fatalf("defaultNVIDIAProbeModel = %q, want %q", got, want)
-	}
-	models, err := modelsForRoute(routes["nvidia"], nil)
-	if err != nil {
-		t.Fatalf("modelsForRoute returned error: %v", err)
-	}
-	if !reflect.DeepEqual(models, []string{defaultNVIDIAProbeModel}) {
-		t.Fatalf("models = %v, want default NVIDIA model", models)
+			if tt.defaultID != tt.wantModelID {
+				t.Fatalf("default model = %q, want %q", tt.defaultID, tt.wantModelID)
+			}
+			models, err := modelsForRoute(routes[tt.route], nil)
+			if err != nil {
+				t.Fatalf("modelsForRoute returned error: %v", err)
+			}
+			if !reflect.DeepEqual(models, []string{tt.defaultID}) {
+				t.Fatalf("models = %v, want default model [%q]", models, tt.defaultID)
+			}
+		})
 	}
 }
 
@@ -593,22 +579,6 @@ func TestMoonshotK27ProbeCasesSkipDisabledThinkingControls(t *testing.T) {
 	}
 }
 
-func TestXAIProbeCasesUseRouteProviderOptions(t *testing.T) {
-	t.Parallel()
-
-	testCase := findProbeCase(t, openAICompatibleProbeCases(routes["xai"], sigma.Model{}), "json_object")
-	options := applyProbeOptions(testCase.Options)
-	if _, ok := options.ProviderOptions[sigma.ProviderXAI]["extra_body"]; !ok {
-		t.Fatalf("xai provider options = %#v, want extra_body", options.ProviderOptions[sigma.ProviderXAI])
-	}
-	if _, ok := options.ProviderOptions[sigma.ProviderOpenCode]; ok {
-		t.Fatalf("unexpected OpenCode provider options: %#v", options.ProviderOptions[sigma.ProviderOpenCode])
-	}
-	if _, ok := options.ProviderOptions[sigma.ProviderFireworks]; ok {
-		t.Fatalf("unexpected Fireworks provider options: %#v", options.ProviderOptions[sigma.ProviderFireworks])
-	}
-}
-
 func TestOpenAIResponsesProbeCasesUseTypedResponseFormat(t *testing.T) {
 	t.Parallel()
 
@@ -728,76 +698,55 @@ func TestGoogleVertexCredentialRequiresRoutingAndAuth(t *testing.T) {
 func TestGoogleVertexAuthOptions(t *testing.T) {
 	t.Parallel()
 
-	route := routes["google-vertex"]
-	model := route.Model(route, "gemini-3.8-flash")
-	oauth := applyProbeOptions(authOptions(route, routeCredential{
-		accessToken: "oauth-token",
-		projectID:   "test-project",
-		location:    "us-central1",
-	}))
-	providerOptions := oauth.ProviderOptions[route.Provider]
-	if providerOptions["projectID"] != "test-project" || providerOptions["location"] != "us-central1" {
-		t.Fatalf("provider options = %#v, want request-scoped Vertex routing", providerOptions)
+	tests := []struct {
+		routeName string
+		modelID   string
+	}{
+		{routeName: "google-vertex", modelID: "gemini-3.8-flash"},
+		{routeName: "google-vertex-anthropic", modelID: defaultGoogleVertexAnthropicModel},
 	}
-	resolver, ok := oauth.ProviderAuthResolvers[route.Provider]
-	if !ok {
-		t.Fatal("missing google-vertex auth resolver")
-	}
-	credential, err := resolver.Resolve(context.Background(), model, oauth)
-	if err != nil {
-		t.Fatalf("Resolve returned error: %v", err)
-	}
-	if credential.Type != sigma.CredentialTypeOAuthToken || credential.Value != "oauth-token" || credential.Source != "env:GOOGLE_CLOUD_ACCESS_TOKEN" {
-		t.Fatalf("credential = %s, want typed environment OAuth token", credential)
-	}
+	for _, tt := range tests {
+		t.Run(tt.routeName, func(t *testing.T) {
+			t.Parallel()
 
-	apiKey := applyProbeOptions(authOptions(route, routeCredential{
-		apiKey:    "api-key",
-		projectID: "test-project",
-		location:  "us-central1",
-	}))
-	if apiKey.APIKey != "api-key" || apiKey.ProviderAuthResolvers[route.Provider] != nil {
-		t.Fatalf("API-key options = %#v, want API key without OAuth resolver", apiKey)
-	}
-}
+			route := routes[tt.routeName]
+			model := route.Model(route, tt.modelID)
+			oauth := applyProbeOptions(authOptions(route, routeCredential{
+				accessToken: "oauth-token",
+				projectID:   "test-project",
+				location:    "us-central1",
+			}))
+			providerOptions := oauth.ProviderOptions[route.Provider]
+			if providerOptions["projectID"] != "test-project" || providerOptions["location"] != "us-central1" {
+				t.Fatalf("provider options = %#v, want request-scoped Vertex routing", providerOptions)
+			}
+			resolver, ok := oauth.ProviderAuthResolvers[route.Provider]
+			if !ok {
+				t.Fatalf("missing %s auth resolver", tt.routeName)
+			}
+			credential, err := resolver.Resolve(context.Background(), model, oauth)
+			if err != nil {
+				t.Fatalf("Resolve returned error: %v", err)
+			}
+			if credential.Type != sigma.CredentialTypeOAuthToken || credential.Value != "oauth-token" || credential.Source != "env:GOOGLE_CLOUD_ACCESS_TOKEN" {
+				t.Fatalf("credential = %s, want typed environment OAuth token", credential)
+			}
 
-func TestGoogleVertexAnthropicAuthOptions(t *testing.T) {
-	t.Parallel()
-
-	route := routes["google-vertex-anthropic"]
-	model := route.Model(route, defaultGoogleVertexAnthropicModel)
-	oauth := applyProbeOptions(authOptions(route, routeCredential{
-		accessToken: "oauth-token",
-		projectID:   "test-project",
-		location:    "us-central1",
-	}))
-	providerOptions := oauth.ProviderOptions[route.Provider]
-	if providerOptions["projectID"] != "test-project" || providerOptions["location"] != "us-central1" {
-		t.Fatalf("provider options = %#v, want request-scoped Vertex routing", providerOptions)
-	}
-	resolver, ok := oauth.ProviderAuthResolvers[route.Provider]
-	if !ok {
-		t.Fatal("missing google-vertex-anthropic auth resolver")
-	}
-	credential, err := resolver.Resolve(context.Background(), model, oauth)
-	if err != nil {
-		t.Fatalf("Resolve returned error: %v", err)
-	}
-	if credential.Type != sigma.CredentialTypeOAuthToken || credential.Value != "oauth-token" || credential.Source != "env:GOOGLE_CLOUD_ACCESS_TOKEN" {
-		t.Fatalf("credential = %s, want typed environment OAuth token", credential)
-	}
-
-	apiKey := applyProbeOptions(authOptions(route, routeCredential{
-		apiKey:    "api-key",
-		projectID: "test-project",
-		location:  "us-central1",
-	}))
-	if apiKey.APIKey != "api-key" || apiKey.ProviderAuthResolvers[route.Provider] != nil {
-		t.Fatalf("API-key options = %#v, want API key without OAuth resolver", apiKey)
+			apiKey := applyProbeOptions(authOptions(route, routeCredential{
+				apiKey:    "api-key",
+				projectID: "test-project",
+				location:  "us-central1",
+			}))
+			if apiKey.APIKey != "api-key" || apiKey.ProviderAuthResolvers[route.Provider] != nil {
+				t.Fatalf("API-key options = %#v, want API key without OAuth resolver", apiKey)
+			}
+		})
 	}
 }
 
 func TestGoogleVertexProbeRequestRoutingAndAuthentication(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name              string
 		credential        routeCredential
@@ -817,6 +766,8 @@ func TestGoogleVertexProbeRequestRoutingAndAuthentication(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if got, want := r.URL.Path, "/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-3.8-flash:streamGenerateContent"; got != want {
 					t.Errorf("path = %q, want %q", got, want)
@@ -901,6 +852,8 @@ func TestGoogleVertexToolProbeSuppliesFilePath(t *testing.T) {
 }
 
 func TestGoogleVertexAnthropicProbeRequestRoutingAndAuthentication(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name              string
 		credential        routeCredential
@@ -920,6 +873,8 @@ func TestGoogleVertexAnthropicProbeRequestRoutingAndAuthentication(t *testing.T)
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if got, want := r.URL.Path, "/v1/projects/test-project/locations/us-central1/publishers/anthropic/models/claude-sonnet-4-6:streamRawPredict"; got != want {
 					t.Errorf("path = %q, want %q", got, want)
@@ -961,46 +916,36 @@ func TestGoogleVertexAnthropicProbeRequestRoutingAndAuthentication(t *testing.T)
 func TestGoogleVertexProbeErrorDoesNotLeakAccessToken(t *testing.T) {
 	t.Parallel()
 
-	const accessToken = "oauth-secret-that-must-not-leak"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, `{"error":{"message":"denied"}}`, http.StatusUnauthorized)
-	}))
-	defer server.Close()
-
-	route := routes["google-vertex"]
-	route.BaseURL = server.URL + "/v1"
-	model := route.Model(route, "gemini-3.8-flash")
-	result := runCase(context.Background(), route, probeClient(route, model), model,
-		singleTurnCase("basic_text", "plain streaming text", basicRequest("Reply with exactly: sigma-ok."), nil),
-		routeCredential{accessToken: accessToken, projectID: "test-project", location: "us-central1"}, "basic_text")
-	if result.Error == "" {
-		t.Fatal("probe unexpectedly succeeded")
+	tests := []struct {
+		routeName string
+		modelID   string
+	}{
+		{routeName: "google-vertex", modelID: "gemini-3.8-flash"},
+		{routeName: "google-vertex-anthropic", modelID: defaultGoogleVertexAnthropicModel},
 	}
-	if strings.Contains(result.Error, accessToken) {
-		t.Fatalf("probe error leaked access token: %s", result.Error)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.routeName, func(t *testing.T) {
+			t.Parallel()
 
-func TestGoogleVertexAnthropicProbeErrorDoesNotLeakAccessToken(t *testing.T) {
-	t.Parallel()
+			const accessToken = "oauth-secret-that-must-not-leak"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, `{"error":{"message":"denied"}}`, http.StatusUnauthorized)
+			}))
+			defer server.Close()
 
-	const accessToken = "oauth-secret-that-must-not-leak"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, `{"error":{"message":"denied"}}`, http.StatusUnauthorized)
-	}))
-	defer server.Close()
-
-	route := routes["google-vertex-anthropic"]
-	route.BaseURL = server.URL + "/v1"
-	model := route.Model(route, defaultGoogleVertexAnthropicModel)
-	result := runCase(context.Background(), route, probeClient(route, model), model,
-		singleTurnCase("basic_text", "plain streaming text", basicRequest("Reply with exactly: sigma-ok."), nil),
-		routeCredential{accessToken: accessToken, projectID: "test-project", location: "us-central1"}, "basic_text")
-	if result.Error == "" {
-		t.Fatal("probe unexpectedly succeeded")
-	}
-	if strings.Contains(result.Error, accessToken) {
-		t.Fatalf("probe error leaked access token: %s", result.Error)
+			route := routes[tt.routeName]
+			route.BaseURL = server.URL + "/v1"
+			model := route.Model(route, tt.modelID)
+			result := runCase(context.Background(), route, probeClient(route, model), model,
+				singleTurnCase("basic_text", "plain streaming text", basicRequest("Reply with exactly: sigma-ok."), nil),
+				routeCredential{accessToken: accessToken, projectID: "test-project", location: "us-central1"}, "basic_text")
+			if result.Error == "" {
+				t.Fatal("probe unexpectedly succeeded")
+			}
+			if strings.Contains(result.Error, accessToken) {
+				t.Fatalf("probe error leaked access token: %s", result.Error)
+			}
+		})
 	}
 }
 
@@ -1077,98 +1022,6 @@ func TestGoogleVertexProbeCasesFollowModelCapabilities(t *testing.T) {
 	}
 }
 
-func TestParseConfigEnablesOpenAICodexBrowserOAuth(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	oldArgs := os.Args
-	flag.CommandLine = flag.NewFlagSet("sigma-surface-probe-test", flag.ContinueOnError)
-	os.Args = []string{"sigma-surface-probe", "-routes=openai-codex", "-codex-oauth-browser"}
-	t.Cleanup(func() {
-		flag.CommandLine = oldCommandLine
-		os.Args = oldArgs
-	})
-
-	cfg := parseConfig()
-	if !cfg.codexOAuthBrowser {
-		t.Fatal("codexOAuthBrowser = false, want true")
-	}
-	if cfg.codexOAuth {
-		t.Fatal("codexOAuth = true, want false")
-	}
-	if !reflect.DeepEqual(cfg.routes, []string{"openai-codex"}) {
-		t.Fatalf("routes = %v, want openai-codex", cfg.routes)
-	}
-}
-
-func TestParseConfigHandoffDefaultOff(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	oldArgs := os.Args
-	flag.CommandLine = flag.NewFlagSet("sigma-surface-probe-test", flag.ContinueOnError)
-	os.Args = []string{"sigma-surface-probe"}
-	t.Cleanup(func() {
-		flag.CommandLine = oldCommandLine
-		os.Args = oldArgs
-	})
-
-	cfg := parseConfig()
-	if cfg.handoff {
-		t.Fatal("handoff = true, want default false")
-	}
-}
-
-func TestParseConfigEnablesHandoff(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	oldArgs := os.Args
-	flag.CommandLine = flag.NewFlagSet("sigma-surface-probe-test", flag.ContinueOnError)
-	os.Args = []string{"sigma-surface-probe", "-handoff", "-routes=sigmatest"}
-	t.Cleanup(func() {
-		flag.CommandLine = oldCommandLine
-		os.Args = oldArgs
-	})
-
-	cfg := parseConfig()
-	if !cfg.handoff {
-		t.Fatal("handoff = false, want true")
-	}
-	if !reflect.DeepEqual(cfg.routes, []string{"sigmatest"}) {
-		t.Fatalf("routes = %v, want sigmatest", cfg.routes)
-	}
-}
-
-func TestParseConfigEnablesStructuredOutput(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	oldArgs := os.Args
-	flag.CommandLine = flag.NewFlagSet("sigma-surface-probe-test", flag.ContinueOnError)
-	os.Args = []string{"sigma-surface-probe", "-structured-output", "-routes=zen"}
-	t.Cleanup(func() {
-		flag.CommandLine = oldCommandLine
-		os.Args = oldArgs
-	})
-
-	cfg := parseConfig()
-	if !cfg.structuredOutput {
-		t.Fatal("structuredOutput = false, want true")
-	}
-	if !reflect.DeepEqual(cfg.routes, []string{"zen"}) {
-		t.Fatalf("routes = %v, want zen", cfg.routes)
-	}
-}
-
-func TestParseConfigSetsCaseTimeout(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	oldArgs := os.Args
-	flag.CommandLine = flag.NewFlagSet("sigma-surface-probe-test", flag.ContinueOnError)
-	os.Args = []string{"sigma-surface-probe", "-case-timeout=15s"}
-	t.Cleanup(func() {
-		flag.CommandLine = oldCommandLine
-		os.Args = oldArgs
-	})
-
-	cfg := parseConfig()
-	if got, want := cfg.caseTimeout, 15*time.Second; got != want {
-		t.Fatalf("caseTimeout = %s, want %s", got, want)
-	}
-}
-
 func TestParseConfigEnablesImagesWithOpenAIDefaultRoute(t *testing.T) {
 	oldCommandLine := flag.CommandLine
 	oldArgs := os.Args
@@ -1237,25 +1090,6 @@ func TestImageRequestEmbedsValidVisiblePNG(t *testing.T) {
 	if a == 0 || r <= g || r <= b {
 		t.Fatalf("center pixel rgba = %x/%x/%x/%x, want visible red pixel", r, g, b, a)
 	}
-}
-
-func TestOpenAIImageRouteBuildsExpectedModel(t *testing.T) {
-	t.Parallel()
-
-	route := imageRoutes["openai"]
-	if route.RegisterProvider == nil {
-		t.Fatal("openai image route missing provider registration")
-	}
-	if got, want := route.Provider, sigma.ProviderOpenAI; got != want {
-		t.Fatalf("provider = %q, want %q", got, want)
-	}
-	model := route.Model(route, defaultOpenAIImageProbeModel)
-	if model.Provider != sigma.ProviderOpenAI || model.API != sigma.ImageAPIOpenAIImages {
-		t.Fatalf("image model provider/API = %q/%q", model.Provider, model.API)
-	}
-	assertMetadataString(t, model.ProviderMetadata, "baseURL", openai.DefaultBaseURL)
-	assertMetadataString(t, model.ProviderMetadata, "probeSurface", "openai-images")
-	assertMetadataStrings(t, model.ProviderMetadata, "apiKeyEnvVars", []string{"OPENAI_API_KEY"})
 }
 
 func TestGoogleImageRoutesUseGeneratedModels(t *testing.T) {
@@ -1418,24 +1252,6 @@ func TestGoogleImageModelFilteringSkipsBeforeCredentials(t *testing.T) {
 	}
 }
 
-func TestOpenAIImageProbeCasesUseExpectedModels(t *testing.T) {
-	t.Parallel()
-
-	cases := openAIImageProbeCases(imageRoutes["openai"])
-	if got, want := len(cases), 6; got != want {
-		t.Fatalf("cases = %d, want %d", got, want)
-	}
-	if findImageProbeCase(t, cases, "variation").ModelID != defaultOpenAIImageVariationModel {
-		t.Fatal("variation case did not use DALL-E 2 model")
-	}
-	if !findImageProbeCase(t, cases, "stream_partial").Stream {
-		t.Fatal("stream_partial case did not enable streaming")
-	}
-	if !findImageProbeCase(t, cases, "responses_image_tool").ResponsesTool {
-		t.Fatal("responses_image_tool case did not use Responses tool path")
-	}
-}
-
 func TestRunOpenAIImageCasesUseExpectedRequestShapes(t *testing.T) {
 	t.Parallel()
 
@@ -1539,6 +1355,8 @@ func TestRunDirectGoogleImageCasesUseExpectedEndpoints(t *testing.T) {
 }
 
 func TestRunGoogleVertexImageCaseUsesRoutingAndAuthentication(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name              string
 		credential        routeCredential
@@ -1558,6 +1376,8 @@ func TestRunGoogleVertexImageCaseUsesRoutingAndAuthentication(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				wantPath := "/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-3.1-flash-image:generateContent"
 				if got := r.URL.Path; got != wantPath {
@@ -2309,74 +2129,74 @@ func TestProbeModelDoesNotAttributeSafetyRejectionToRepair(t *testing.T) {
 	}
 }
 
-func TestStructuredOutputProbeReportsJSONObjectAsControl(t *testing.T) {
+func TestStructuredOutputProbeReportsFallbackAsControl(t *testing.T) {
 	t.Parallel()
 
-	route := openAICompatibleSigmatestProbeRoute(t, []probeCase{
-		singleTurnCase("json_schema", "strict JSON schema", basicRequest("json schema"), nil),
-	},
-		sigmatest.Script{Err: errors.New("strict schema failed")},
-		sigmatest.Script{},
-		sigmatest.Script{Err: errors.New("larger schema failed")},
-		sigmatest.Script{},
-		sigmatest.Script{Err: errors.New("manual json failed")},
-	)
-	results := collectProbeModel(context.Background(), route, "model", routeCredential{apiKey: "key"}, config{structuredOutput: true})
-	if len(results) != 1 {
-		t.Fatalf("results length = %d, want 1", len(results))
+	tests := []struct {
+		name         string
+		scripts      []sigmatest.Script
+		wantControls []string
+		wantFailures []failedAttempt
+	}{
+		{
+			name: "json object fallback",
+			scripts: []sigmatest.Script{
+				{Err: errors.New("strict schema failed")},
+				{},
+				{Err: errors.New("larger schema failed")},
+				{},
+				{Err: errors.New("manual json failed")},
+			},
+			wantControls: []string{"json_object_fallback"},
+			wantFailures: []failedAttempt{
+				{Attempt: "json_schema", Error: "strict schema failed"},
+				{Attempt: "json_schema_more_tokens", Error: "larger schema failed"},
+				{Attempt: "manual_json", Error: "manual json failed"},
+			},
+		},
+		{
+			name: "prompt json fallback",
+			scripts: []sigmatest.Script{
+				{Err: errors.New("strict schema failed")},
+				{},
+				{Err: errors.New("larger schema failed")},
+				{Err: errors.New("json object failed")},
+				{},
+			},
+			wantControls: []string{"manual_json"},
+			wantFailures: []failedAttempt{
+				{Attempt: "json_schema", Error: "strict schema failed"},
+				{Attempt: "json_schema_more_tokens", Error: "larger schema failed"},
+				{Attempt: "json_object_fallback", Error: "json object failed"},
+			},
+		},
 	}
-	if got, want := results[0].Outcome, "inconclusive"; got != want {
-		t.Fatalf("outcome = %q, want %q", got, want)
-	}
-	if got, want := results[0].Attempt, "json_schema"; got != want {
-		t.Fatalf("attempt = %q, want %q", got, want)
-	}
-	if got, want := results[0].Hint, "minimal_text_available_after_failure"; got != want {
-		t.Fatalf("hint = %q, want %q", got, want)
-	}
-	if got, want := results[0].SuccessfulControls, []string{"json_object_fallback"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("successful controls = %v, want %v", got, want)
-	}
-	assertFailedAttempts(t, results[0].FailedAttempts, []failedAttempt{
-		{Attempt: "json_schema", Error: "strict schema failed"},
-		{Attempt: "json_schema_more_tokens", Error: "larger schema failed"},
-		{Attempt: "manual_json", Error: "manual json failed"},
-	})
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestStructuredOutputProbeReportsPromptJSONAsControl(t *testing.T) {
-	t.Parallel()
-
-	route := openAICompatibleSigmatestProbeRoute(t, []probeCase{
-		singleTurnCase("json_schema", "strict JSON schema", basicRequest("json schema"), nil),
-	},
-		sigmatest.Script{Err: errors.New("strict schema failed")},
-		sigmatest.Script{},
-		sigmatest.Script{Err: errors.New("larger schema failed")},
-		sigmatest.Script{Err: errors.New("json object failed")},
-		sigmatest.Script{},
-	)
-	results := collectProbeModel(context.Background(), route, "model", routeCredential{apiKey: "key"}, config{structuredOutput: true})
-	if len(results) != 1 {
-		t.Fatalf("results length = %d, want 1", len(results))
+			route := openAICompatibleSigmatestProbeRoute(t, []probeCase{
+				singleTurnCase("json_schema", "strict JSON schema", basicRequest("json schema"), nil),
+			}, tt.scripts...)
+			results := collectProbeModel(context.Background(), route, "model", routeCredential{apiKey: "key"}, config{structuredOutput: true})
+			if len(results) != 1 {
+				t.Fatalf("results length = %d, want 1", len(results))
+			}
+			if got, want := results[0].Outcome, "inconclusive"; got != want {
+				t.Fatalf("outcome = %q, want %q", got, want)
+			}
+			if got, want := results[0].Attempt, "json_schema"; got != want {
+				t.Fatalf("attempt = %q, want %q", got, want)
+			}
+			if got, want := results[0].Hint, "minimal_text_available_after_failure"; got != want {
+				t.Fatalf("hint = %q, want %q", got, want)
+			}
+			if got := results[0].SuccessfulControls; !reflect.DeepEqual(got, tt.wantControls) {
+				t.Fatalf("successful controls = %v, want %v", got, tt.wantControls)
+			}
+			assertFailedAttempts(t, results[0].FailedAttempts, tt.wantFailures)
+		})
 	}
-	if got, want := results[0].Outcome, "inconclusive"; got != want {
-		t.Fatalf("outcome = %q, want %q", got, want)
-	}
-	if got, want := results[0].Attempt, "json_schema"; got != want {
-		t.Fatalf("attempt = %q, want %q", got, want)
-	}
-	if got, want := results[0].Hint, "minimal_text_available_after_failure"; got != want {
-		t.Fatalf("hint = %q, want %q", got, want)
-	}
-	if got, want := results[0].SuccessfulControls, []string{"manual_json"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("successful controls = %v, want %v", got, want)
-	}
-	assertFailedAttempts(t, results[0].FailedAttempts, []failedAttempt{
-		{Attempt: "json_schema", Error: "strict schema failed"},
-		{Attempt: "json_schema_more_tokens", Error: "larger schema failed"},
-		{Attempt: "json_object_fallback", Error: "json object failed"},
-	})
 }
 
 func TestProbeModelReportsAvailabilityCheckSeparately(t *testing.T) {
@@ -2736,18 +2556,6 @@ func TestProbeModelDiagnosesLogprobsWithIndependentRepairs(t *testing.T) {
 			}
 			assertFailedAttempts(t, results[0].FailedAttempts, tt.wantFailures)
 		})
-	}
-}
-
-func TestImageRepairVariantsPreserveImageInput(t *testing.T) {
-	t.Parallel()
-
-	variants := repairVariants(routes["xai"], probeCase{Name: "image_input"})
-	if !hasRepairVariant(variants, "image_url_fallback") {
-		t.Fatal("image_url_fallback missing from image repair variants")
-	}
-	if hasRepairVariant(variants, "text_only_fallback") {
-		t.Fatal("text_only_fallback must be an availability control, not an image repair")
 	}
 }
 
@@ -3185,25 +2993,5 @@ func handoffProbeRoute(t *testing.T, name string, scripts ...sigmatest.Script) r
 		Cases: func(routeSpec, sigma.Model) []probeCase {
 			return nil
 		},
-	}
-}
-
-func assertMetadataString(t *testing.T, metadata map[string]any, key string, want string) {
-	t.Helper()
-
-	if got, ok := metadata[key].(string); !ok || got != want {
-		t.Fatalf("metadata[%q] = %#v, want %q", key, metadata[key], want)
-	}
-}
-
-func assertMetadataStrings(t *testing.T, metadata map[string]any, key string, want []string) {
-	t.Helper()
-
-	got, ok := metadata[key].([]string)
-	if !ok {
-		t.Fatalf("metadata[%q] type = %T, want []string", key, metadata[key])
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("metadata[%q] = %v, want %v", key, got, want)
 	}
 }

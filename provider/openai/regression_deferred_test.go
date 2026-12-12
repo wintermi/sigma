@@ -38,6 +38,8 @@ func TestRegressionDeferredRequestContracts(t *testing.T) {
 	t.Parallel()
 	for _, op := range []string{"submit", "fetch", "cancel"} {
 		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+
 			var gotURL string
 			var deadline bool
 			var marker any

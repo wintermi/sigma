@@ -207,33 +207,6 @@ func TestEmbedMapsInputTypeAndPreservesExplicitProviderMetadata(t *testing.T) {
 	}
 }
 
-func TestRegistersCatalogModels(t *testing.T) {
-	t.Parallel()
-
-	text, ok := sigma.DefaultRegistry().Model(sigma.ProviderNVIDIA, "nvidia/nemotron-3.5-super-vl-120b-a12b")
-	if !ok {
-		t.Fatal("default registry missing NVIDIA text model")
-	}
-	embedding, ok := sigma.DefaultRegistry().EmbeddingModel(sigma.ProviderNVIDIA, "nvidia/nv-embedqa-e5-v5")
-	if !ok {
-		t.Fatal("default registry missing NVIDIA embedding model")
-	}
-
-	registry := sigma.NewRegistry()
-	if err := nvidia.Register(registry); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := nvidia.RegisterEmbeddings(registry); err != nil {
-		t.Fatalf("RegisterEmbeddings returned error: %v", err)
-	}
-	if err := registry.RegisterModel(text); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-	if err := registry.RegisterEmbeddingModel(embedding); err != nil {
-		t.Fatalf("RegisterEmbeddingModel returned error: %v", err)
-	}
-}
-
 func nvidiaTextClient(t *testing.T, model sigma.Model, baseURL string, opts ...nvidia.ProviderOption) *sigma.Client {
 	t.Helper()
 

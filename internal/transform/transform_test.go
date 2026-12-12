@@ -156,90 +156,6 @@ func TestTransformClonesProviderDefinedToolOptions(t *testing.T) {
 	}
 }
 
-func TestTransformDropsAnthropicThinkingForOpenAIHandoff(t *testing.T) {
-	t.Parallel()
-
-	transformed, err := Transform(Input{
-		TargetModel: sigma.Model{
-			ID:       "gpt-4.1",
-			Provider: sigma.ProviderOpenAI,
-			API:      sigma.APIOpenAIResponses,
-		},
-		Request: sigma.Request{
-			Messages: []sigma.Message{
-				{
-					Role:     sigma.RoleAssistant,
-					Provider: sigma.ProviderAnthropic,
-					API:      sigma.APIAnthropicMessages,
-					Content: []sigma.ContentBlock{
-						sigma.Thinking("checking constraints", "sig"),
-						sigma.Text("I will call the tool."),
-						sigma.ToolCallBlock("call_weather", "weather", map[string]any{"city": "Melbourne"}),
-					},
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("Transform returned error: %v", err)
-	}
-
-	blocks := transformed.Messages[0].Content
-	if got, want := len(blocks), 2; got != want {
-		t.Fatalf("block count = %d, want %d (thinking dropped): %#v", got, want, blocks)
-	}
-	if got, want := blocks[0].Text, "I will call the tool."; got != want {
-		t.Fatalf("assistant text = %q, want %q", got, want)
-	}
-	toolCall := blocks[1]
-	if got, want := toolCall.ToolCallID, "call_weather"; got != want {
-		t.Fatalf("tool call id = %q, want %q", got, want)
-	}
-	if got, want := toolCall.ToolName, "weather"; got != want {
-		t.Fatalf("tool call name = %q, want %q", got, want)
-	}
-	if got, want := toolCall.ToolArguments.(map[string]any)["city"], "Melbourne"; got != want {
-		t.Fatalf("tool call city argument = %q, want %q", got, want)
-	}
-}
-
-func TestTransformDropsOpenAIThinkingForGoogleHandoff(t *testing.T) {
-	t.Parallel()
-
-	transformed, err := Transform(Input{
-		TargetModel: sigma.Model{
-			ID:               "gemini-2.5-pro",
-			Provider:         sigma.ProviderGoogle,
-			API:              sigma.APIGoogleGenerativeAI,
-			SupportsThinking: true,
-		},
-		Request: sigma.Request{
-			Messages: []sigma.Message{
-				{
-					Role:     sigma.RoleAssistant,
-					Provider: sigma.ProviderOpenAI,
-					API:      sigma.APIOpenAIResponses,
-					Content: []sigma.ContentBlock{
-						sigma.Text("Known facts."),
-						sigma.Thinking("private reasoning", ""),
-					},
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("Transform returned error: %v", err)
-	}
-
-	blocks := transformed.Messages[0].Content
-	if got, want := blocks[0].Text, "Known facts."; got != want {
-		t.Fatalf("assistant text = %q, want %q", got, want)
-	}
-	if got, want := len(blocks), 1; got != want {
-		t.Fatalf("block count = %d, want %d (thinking dropped): %#v", got, want, blocks)
-	}
-}
-
 func TestTransformRepairsToolCallToolResultSequences(t *testing.T) {
 	t.Parallel()
 
@@ -338,175 +254,173 @@ func TestTransformBridgesToolResultBeforeUserTurn(t *testing.T) {
 	}
 }
 
-func TestTransformSynthesizesUnansweredToolCallsBeforeUserTurn(t *testing.T) {
+func TestTransformSynthesizesUnansweredToolCalls(t *testing.T) {
 	t.Parallel()
 
-	request := sigma.Request{
-		Messages: []sigma.Message{
-			{
-				Role: sigma.RoleAssistant,
-				Content: []sigma.ContentBlock{
-					sigma.ToolCallBlock("call_unanswered", "lookup", map[string]any{"query": "weather"}),
-				},
+	unansweredCall := sigma.ToolCallBlock("call_unanswered", "lookup", map[string]any{"query": "weather"})
+	answeredCall := sigma.ToolCallBlock("call_answered", "lookup", map[string]any{"query": "weather"})
+	syntheticResult := sigma.Message{
+		Role:       sigma.RoleTool,
+		ToolCallID: "call_unanswered",
+		ToolName:   "lookup",
+		IsError:    true,
+		Content:    []sigma.ContentBlock{sigma.Text("No result provided")},
+	}
+
+	tests := []struct {
+		name     string
+		messages []sigma.Message
+		want     []sigma.Message
+	}{
+		{
+			name: "unanswered before user turn",
+			messages: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{unansweredCall}},
+				sigma.UserText("Never mind, answer directly."),
 			},
-			sigma.UserText("Never mind, answer directly."),
+			want: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{unansweredCall}},
+				syntheticResult,
+				sigma.UserText("Never mind, answer directly."),
+			},
 		},
-	}
-
-	transformed, err := Transform(Input{
-		TargetModel: sigma.Model{
-			ID:       "gpt-4.1",
-			Provider: sigma.ProviderOpenAI,
-			API:      sigma.APIOpenAIResponses,
-		},
-		Compatibility: Compatibility{
-			DropUnansweredToolCalls: true,
-		},
-		Request: request,
-	})
-	if err != nil {
-		t.Fatalf("Transform returned error: %v", err)
-	}
-
-	if got, want := len(transformed.Messages), 3; got != want {
-		t.Fatalf("message count = %d, want %d", got, want)
-	}
-	synthetic := transformed.Messages[1]
-	if got, want := synthetic.Role, sigma.RoleTool; got != want {
-		t.Fatalf("synthetic role = %q, want %q", got, want)
-	}
-	if got, want := synthetic.ToolCallID, "call_unanswered"; got != want {
-		t.Fatalf("synthetic tool call id = %q, want %q", got, want)
-	}
-	if got, want := synthetic.ToolName, "lookup"; got != want {
-		t.Fatalf("synthetic tool name = %q, want %q", got, want)
-	}
-	if !synthetic.IsError {
-		t.Fatal("synthetic tool result IsError = false, want true")
-	}
-	if got, want := synthetic.Content[0].Text, "No result provided"; got != want {
-		t.Fatalf("synthetic text = %q, want %q", got, want)
-	}
-	if got, want := transformed.Messages[2].Role, sigma.RoleUser; got != want {
-		t.Fatalf("remaining message role = %q, want %q", got, want)
-	}
-	if got, want := len(request.Messages[0].Content), 1; got != want {
-		t.Fatalf("original assistant content count = %d, want %d", got, want)
-	}
-}
-
-func TestTransformPreservesAnsweredToolCallsBeforeUserTurn(t *testing.T) {
-	t.Parallel()
-
-	transformed, err := Transform(Input{
-		TargetModel: sigma.Model{
-			ID:       "gpt-4.1",
-			Provider: sigma.ProviderOpenAI,
-			API:      sigma.APIOpenAIResponses,
-		},
-		Compatibility: Compatibility{
-			DropUnansweredToolCalls: true,
-		},
-		Request: sigma.Request{
-			Messages: []sigma.Message{
-				{
-					Role: sigma.RoleAssistant,
-					Content: []sigma.ContentBlock{
-						sigma.ToolCallBlock("call_answered", "lookup", map[string]any{"query": "weather"}),
-					},
-				},
+		{
+			name: "answered before user turn",
+			messages: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{answeredCall}},
+				sigma.ToolResult("call_answered", "18 C"),
+				sigma.UserText("Thanks."),
+			},
+			want: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{answeredCall}},
 				sigma.ToolResult("call_answered", "18 C"),
 				sigma.UserText("Thanks."),
 			},
 		},
-	})
-	if err != nil {
-		t.Fatalf("Transform returned error: %v", err)
-	}
-
-	if got, want := len(transformed.Messages), 3; got != want {
-		t.Fatalf("message count = %d, want %d", got, want)
-	}
-	toolCall := transformed.Messages[0].Content[0]
-	if got, want := toolCall.ToolCallID, "call_answered"; got != want {
-		t.Fatalf("tool call id = %q, want %q", got, want)
-	}
-}
-
-func TestTransformSynthesizesTrailingUnansweredToolCalls(t *testing.T) {
-	t.Parallel()
-
-	transformed, err := Transform(Input{
-		TargetModel: sigma.Model{
-			ID:       "gpt-4.1",
-			Provider: sigma.ProviderOpenAI,
-			API:      sigma.APIOpenAIResponses,
-		},
-		Compatibility: Compatibility{
-			DropUnansweredToolCalls: true,
-		},
-		Request: sigma.Request{
-			Messages: []sigma.Message{
+		{
+			name: "trailing unanswered",
+			messages: []sigma.Message{
 				{
 					Role: sigma.RoleAssistant,
 					Content: []sigma.ContentBlock{
 						sigma.Text("I can look that up."),
-						sigma.ToolCallBlock("call_unanswered", "lookup", map[string]any{"query": "weather"}),
+						unansweredCall,
 					},
 				},
 			},
+			want: []sigma.Message{
+				{
+					Role: sigma.RoleAssistant,
+					Content: []sigma.ContentBlock{
+						sigma.Text("I can look that up."),
+						unansweredCall,
+					},
+				},
+				syntheticResult,
+			},
 		},
-	})
-	if err != nil {
-		t.Fatalf("Transform returned error: %v", err)
 	}
 
-	if got, want := len(transformed.Messages), 2; got != want {
-		t.Fatalf("message count = %d, want %d", got, want)
-	}
-	blocks := transformed.Messages[0].Content
-	if got, want := len(blocks), 2; got != want {
-		t.Fatalf("assistant content count = %d, want %d", got, want)
-	}
-	if got, want := blocks[0].Text, "I can look that up."; got != want {
-		t.Fatalf("assistant text = %q, want %q", got, want)
-	}
-	synthetic := transformed.Messages[1]
-	if got, want := synthetic.ToolCallID, "call_unanswered"; got != want {
-		t.Fatalf("synthetic tool call id = %q, want %q", got, want)
-	}
-	if !synthetic.IsError {
-		t.Fatal("synthetic tool result IsError = false, want true")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			origAssistantBlocks := len(tt.messages[0].Content)
+			transformed, err := Transform(Input{
+				TargetModel: sigma.Model{
+					ID:       "gpt-4.1",
+					Provider: sigma.ProviderOpenAI,
+					API:      sigma.APIOpenAIResponses,
+				},
+				Compatibility: Compatibility{
+					DropUnansweredToolCalls: true,
+				},
+				Request: sigma.Request{Messages: tt.messages},
+			})
+			if err != nil {
+				t.Fatalf("Transform returned error: %v", err)
+			}
+			if !reflect.DeepEqual(transformed.Messages, tt.want) {
+				t.Fatalf("messages = %#v, want %#v", transformed.Messages, tt.want)
+			}
+			if got := len(tt.messages[0].Content); got != origAssistantBlocks {
+				t.Fatalf("original assistant content count = %d, want %d", got, origAssistantBlocks)
+			}
+		})
 	}
 }
 
 func TestTransformDropsDifferentModelThinking(t *testing.T) {
 	t.Parallel()
 
-	target := sigma.Model{
+	anthropicTarget := sigma.Model{
 		ID:               "claude-opus",
 		Provider:         sigma.ProviderAnthropic,
 		API:              sigma.APIAnthropicMessages,
 		SupportsThinking: true,
 	}
+	openAITarget := sigma.Model{
+		ID:       "gpt-4.1",
+		Provider: sigma.ProviderOpenAI,
+		API:      sigma.APIOpenAIResponses,
+	}
 	for _, tt := range []struct {
 		name    string
+		target  sigma.Model
 		message sigma.Message
+		want    []sigma.ContentBlock
 	}{
-		{name: "same provider different model", message: sigma.Message{Provider: sigma.ProviderAnthropic, API: sigma.APIAnthropicMessages, Model: "claude-sonnet"}},
-		{name: "different provider", message: sigma.Message{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, Model: "gpt-test"}},
+		{
+			name:   "same provider different model",
+			target: anthropicTarget,
+			message: sigma.Message{
+				Role:     sigma.RoleAssistant,
+				Provider: sigma.ProviderAnthropic,
+				API:      sigma.APIAnthropicMessages,
+				Model:    "claude-sonnet",
+				Content:  []sigma.ContentBlock{sigma.Thinking("private model state", "sig"), sigma.Text("answer")},
+			},
+			want: []sigma.ContentBlock{sigma.Text("answer")},
+		},
+		{
+			name:   "different provider",
+			target: anthropicTarget,
+			message: sigma.Message{
+				Role:     sigma.RoleAssistant,
+				Provider: sigma.ProviderOpenAI,
+				API:      sigma.APIOpenAIResponses,
+				Model:    "gpt-test",
+				Content:  []sigma.ContentBlock{sigma.Thinking("private model state", "sig"), sigma.Text("answer")},
+			},
+			want: []sigma.ContentBlock{sigma.Text("answer")},
+		},
+		{
+			name:   "different provider preserves tool call",
+			target: openAITarget,
+			message: sigma.Message{
+				Role:     sigma.RoleAssistant,
+				Provider: sigma.ProviderAnthropic,
+				API:      sigma.APIAnthropicMessages,
+				Content: []sigma.ContentBlock{
+					sigma.Thinking("checking constraints", "sig"),
+					sigma.Text("I will call the tool."),
+					sigma.ToolCallBlock("call_weather", "weather", map[string]any{"city": "Melbourne"}),
+				},
+			},
+			want: []sigma.ContentBlock{
+				sigma.Text("I will call the tool."),
+				sigma.ToolCallBlock("call_weather", "weather", map[string]any{"city": "Melbourne"}),
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			message := tt.message
-			message.Role = sigma.RoleAssistant
-			message.Content = []sigma.ContentBlock{sigma.Thinking("private model state", "sig"), sigma.Text("answer")}
-			transformed, err := Transform(Input{TargetModel: target, Request: sigma.Request{Messages: []sigma.Message{message}}})
+			transformed, err := Transform(Input{TargetModel: tt.target, Request: sigma.Request{Messages: []sigma.Message{tt.message}}})
 			if err != nil {
 				t.Fatalf("Transform returned error: %v", err)
 			}
-			if got, want := transformed.Messages[0].Content, []sigma.ContentBlock{sigma.Text("answer")}; !reflect.DeepEqual(got, want) {
-				t.Fatalf("content = %#v, want only the text block", got)
+			if got := transformed.Messages[0].Content; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("content = %#v, want %#v", got, tt.want)
 			}
 		})
 	}

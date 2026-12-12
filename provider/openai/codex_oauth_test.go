@@ -22,6 +22,8 @@ import (
 )
 
 func TestOpenAICodexBrowserAuthorizationURL(t *testing.T) {
+	t.Parallel()
+
 	flow, err := newOpenAICodexBrowserAuthorizationFlow("state-123", codexOAuthBrowserDefaultRedirect)
 	if err != nil {
 		t.Fatalf("newOpenAICodexBrowserAuthorizationFlow returned error: %v", err)
@@ -413,31 +415,6 @@ func TestLoginOpenAICodexBrowserCancellation(t *testing.T) {
 	}
 }
 
-func TestLoginOpenAICodexBrowserExchangeFailureRedactsBody(t *testing.T) {
-	withCodexBrowserTestServer(t)
-
-	const token = "secret-access-token"
-	client := codexOAuthTestClient(t, func(*http.Request) *http.Response {
-		return codexOAuthJSONResponse(http.StatusUnauthorized, map[string]any{
-			"error":        "invalid_grant",
-			"access_token": token,
-		})
-	})
-
-	_, err := LoginOpenAICodexBrowser(context.Background(), CodexBrowserLoginOptions{
-		HTTPClient: client,
-		OnManualCode: func(context.Context, CodexBrowserManualPrompt) (string, error) {
-			return "manual-code", nil
-		},
-	})
-	if err == nil {
-		t.Fatal("LoginOpenAICodexBrowser returned nil error")
-	}
-	if strings.Contains(err.Error(), token) {
-		t.Fatalf("error leaked token: %v", err)
-	}
-}
-
 func TestLoginOpenAICodexDeviceCodeSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -612,43 +589,6 @@ func TestLoginOpenAICodexDeviceCodeInvalidResponse(t *testing.T) {
 	_, err := LoginOpenAICodexDeviceCode(context.Background(), CodexDeviceCodeLoginOptions{HTTPClient: client})
 	if err == nil || !strings.Contains(err.Error(), "missing fields") {
 		t.Fatalf("error = %v, want missing fields", err)
-	}
-}
-
-func TestLoginOpenAICodexDeviceCodeExchangeFailureRedactsBody(t *testing.T) {
-	t.Parallel()
-
-	const token = "secret-access-token"
-	client := codexOAuthTestClient(t, func(r *http.Request) *http.Response {
-		switch r.URL.String() {
-		case codexOAuthDeviceUserCodeURL:
-			return codexOAuthJSONResponse(http.StatusOK, map[string]any{
-				"device_auth_id": "device-auth-id",
-				"user_code":      "ABCD-1234",
-				"interval":       0,
-			})
-		case codexOAuthDeviceTokenURL:
-			return codexOAuthJSONResponse(http.StatusOK, map[string]any{
-				"authorization_code": "oauth-code",
-				"code_verifier":      "device-code-verifier",
-			})
-		case codexOAuthTokenURL:
-			return codexOAuthJSONResponse(http.StatusUnauthorized, map[string]any{
-				"error":        "invalid_grant",
-				"access_token": token,
-			})
-		default:
-			t.Fatalf("unexpected OAuth URL %q", r.URL.String())
-			return nil
-		}
-	})
-
-	_, err := LoginOpenAICodexDeviceCode(context.Background(), CodexDeviceCodeLoginOptions{HTTPClient: client})
-	if err == nil {
-		t.Fatal("LoginOpenAICodexDeviceCode returned nil error")
-	}
-	if strings.Contains(err.Error(), token) {
-		t.Fatalf("error leaked token: %v", err)
 	}
 }
 

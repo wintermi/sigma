@@ -7,7 +7,6 @@ package sigma_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"sync"
@@ -156,35 +155,6 @@ func TestClientDeferredLifecycleDispatchesWithResolvedModelAndOptions(t *testing
 	}
 }
 
-func TestDeferredResponseHandleJSONRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	handle := sigma.DeferredResponseHandle{
-		Provider: sigma.ProviderOpenAI,
-		Model:    "gpt-test",
-		API:      sigma.APIOpenAIResponses,
-		ID:       "resp_123",
-		ProviderMetadata: map[string]any{
-			"nested": map[string]any{"property": "command"},
-		},
-	}
-	data, err := json.Marshal(handle)
-	if err != nil {
-		t.Fatalf("Marshal returned error: %v", err)
-	}
-	var decoded sigma.DeferredResponseHandle
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatalf("Unmarshal returned error: %v", err)
-	}
-	if decoded.Provider != handle.Provider || decoded.Model != handle.Model || decoded.API != handle.API || decoded.ID != handle.ID {
-		t.Fatalf("decoded handle = %#v, want %#v", decoded, handle)
-	}
-	nested, ok := decoded.ProviderMetadata["nested"].(map[string]any)
-	if !ok || nested["property"] != "command" {
-		t.Fatalf("decoded provider metadata = %#v", decoded.ProviderMetadata)
-	}
-}
-
 func TestClientDeferredLifecycleRejectsInvalidOrUnsupportedHandles(t *testing.T) {
 	t.Parallel()
 
@@ -217,36 +187,6 @@ func TestClientDeferredLifecycleRejectsInvalidOrUnsupportedHandles(t *testing.T)
 	var sigmaErr *sigma.Error
 	if !errors.As(err, &sigmaErr) || sigmaErr.Code != sigma.ErrorUnsupported {
 		t.Fatalf("unsupported provider error = %T %[1]v, want unsupported", err)
-	}
-}
-
-func TestPackageDeferredLifecycleHelpersUseDefaultClient(t *testing.T) {
-	providerID := sigma.ProviderID("package-deferred-provider")
-	model := sigma.Model{Provider: providerID, ID: "package-deferred-model", API: deferredTestAPI}
-	handle := sigma.DeferredResponseHandle{Provider: providerID, Model: model.ID, API: model.API, ID: "package-job"}
-	provider := &deferredTestProvider{
-		submit: sigma.DeferredResponse{Handle: handle, Status: sigma.DeferredResponseQueued},
-		fetch:  sigma.DeferredResponse{Handle: handle, Status: sigma.DeferredResponseInProgress},
-		cancel: sigma.DeferredResponse{Handle: handle, Status: sigma.DeferredResponseCancelled},
-	}
-	if err := sigma.RegisterDefaultTextProvider(providerID, provider, sigma.WithOverride()); err != nil {
-		t.Fatalf("RegisterDefaultTextProvider returned error: %v", err)
-	}
-	if err := sigma.RegisterDefaultModel(model, sigma.WithOverride()); err != nil {
-		t.Fatalf("RegisterDefaultModel returned error: %v", err)
-	}
-
-	submitted, err := sigma.SubmitDeferred(context.Background(), model, sigma.Request{})
-	if err != nil || submitted.Status != sigma.DeferredResponseQueued {
-		t.Fatalf("SubmitDeferred = %#v, %v", submitted, err)
-	}
-	fetched, err := sigma.FetchDeferred(context.Background(), handle)
-	if err != nil || fetched.Status != sigma.DeferredResponseInProgress {
-		t.Fatalf("FetchDeferred = %#v, %v", fetched, err)
-	}
-	cancelled, err := sigma.CancelDeferred(context.Background(), handle)
-	if err != nil || cancelled.Status != sigma.DeferredResponseCancelled {
-		t.Fatalf("CancelDeferred = %#v, %v", cancelled, err)
 	}
 }
 

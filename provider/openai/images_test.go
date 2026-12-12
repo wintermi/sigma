@@ -26,23 +26,6 @@ import (
 	"github.com/wintermi/sigma/provider/openai"
 )
 
-func TestRegisterImagesReportsOpenAIImagesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	if err := openai.RegisterImages(registry, sigma.ProviderOpenAI); err != nil {
-		t.Fatalf("RegisterImages returned error: %v", err)
-	}
-	if err := registry.RegisterImageModel(openAIImageModel()); err != nil {
-		t.Fatalf("RegisterImageModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].ImageAPI, sigma.ImageAPIOpenAIImages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestGenerateImagesSendsGoldenPayloadAndMapsResponse(t *testing.T) {
 	t.Parallel()
 

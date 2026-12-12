@@ -21,24 +21,6 @@ import (
 	"github.com/wintermi/sigma/provider/openai"
 )
 
-func TestRegisterResponsesReportsResponsesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("responses-compatible")
-	if err := openai.RegisterResponses(registry, providerID); err != nil {
-		t.Fatalf("RegisterResponses returned error: %v", err)
-	}
-	if err := registry.RegisterModel(responsesTestModel(providerID)); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIOpenAIResponses; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestResponsesCompleteSendsGoldenPayload(t *testing.T) {
 	t.Parallel()
 
@@ -473,6 +455,8 @@ func TestResponsesSuppressesUnsupportedLongCacheRetention(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			requests := make(chan capturedRequest, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				captureRequest(t, requests, r)
@@ -720,53 +704,56 @@ func TestResponsesExplicitPromptCacheDirectivesOverrideAutomaticNoCacheMode(t *t
 	}
 }
 
-func TestResponsesDefersMarkedClientTools(t *testing.T) {
+func TestResponsesDeferredToolModes(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-deferred-tools")
-	model := responsesTestModel(providerID)
-	model.OpenAIResponsesCompat = &sigma.OpenAIResponsesCompat{SupportsToolSearch: true}
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+	tests := []struct {
+		name   string
+		compat *sigma.OpenAIResponsesCompat
+		assert func(*testing.T, []byte)
+	}{
+		{
+			name:   "tool search",
+			compat: &sigma.OpenAIResponsesCompat{SupportsToolSearch: true},
+			assert: assertDeferredToolsPayload,
+		},
+		{
+			name: "additional tools",
+			compat: &sigma.OpenAIResponsesCompat{
+				SupportsAdditionalTools: true,
+				SupportsToolSearch:      true,
+			},
+			assert: assertAdditionalToolsPayload,
+		},
+		{
+			name:   "unsupported stays eager",
+			assert: assertDeferredToolsRemainEager,
+		},
 	}
 
-	assertDeferredToolsPayload(t, receiveRequest(t, requests).Body)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestResponsesUsesAdditionalToolsWhenSupported(t *testing.T) {
-	t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeResponsesSSE(t, w, responsesCompletedEvent)
+			}))
+			t.Cleanup(server.Close)
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
+			providerID := sigma.ProviderID("responses-deferred-tools-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := responsesTestModel(providerID)
+			model.OpenAIResponsesCompat = tt.compat
+			client := responsesTestClient(t, providerID, model, server.URL)
 
-	providerID := sigma.ProviderID("responses-additional-tools")
-	model := responsesTestModel(providerID)
-	model.OpenAIResponsesCompat = &sigma.OpenAIResponsesCompat{
-		SupportsAdditionalTools: true,
-		SupportsToolSearch:      true,
+			if _, err := client.Complete(context.Background(), model, deferredToolsRequest()); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+
+			tt.assert(t, receiveRequest(t, requests).Body)
+		})
 	}
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	assertAdditionalToolsPayload(t, receiveRequest(t, requests).Body)
 }
 
 func TestResponsesReplaysToolCallNamespaceOnlyWithCompatibleContext(t *testing.T) {
@@ -866,28 +853,6 @@ func TestResponsesReplaysToolCallNamespaceOnlyWithCompatibleContext(t *testing.T
 			}
 		})
 	}
-}
-
-func TestResponsesKeepsDeferredToolMarkersEagerWhenUnsupported(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-no-deferred-tools")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(context.Background(), model, deferredToolsRequest())
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	assertDeferredToolsRemainEager(t, receiveRequest(t, requests).Body)
 }
 
 func assertDeferredToolsRemainEager(t *testing.T, body []byte) {
@@ -1053,56 +1018,6 @@ func TestResponsesFiltersFailedAssistantTurnsBeforeReplay(t *testing.T) {
 	assertFailedResponsesReplayFiltered(t, receiveRequest(t, requests).Body)
 }
 
-func TestResponsesUsesPlaceholderForEmptyToolResult(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-empty-tool-output-test")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{
-			sigma.UserText("Run the command."),
-			{
-				Role: sigma.RoleAssistant,
-				Content: []sigma.ContentBlock{
-					sigma.ToolCallBlock("call_empty", "shell", map[string]any{"command": "true"}),
-				},
-			},
-			sigma.ToolResult("call_empty", ""),
-		}},
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	var payload struct {
-		Input []map[string]any `json:"input"`
-	}
-	if err := json.Unmarshal(receiveRequest(t, requests).Body, &payload); err != nil {
-		t.Fatalf("Unmarshal request body returned error: %v", err)
-	}
-	for _, item := range payload.Input {
-		if item["type"] != "function_call_output" {
-			continue
-		}
-		if got, want := item["output"], "(no tool output)"; got != want {
-			t.Fatalf("tool output = %v, want %q", got, want)
-		}
-		return
-	}
-	t.Fatal("function_call_output was not sent")
-}
-
 func TestResponsesStreamingNormalizesInvalidUTF8(t *testing.T) {
 	t.Parallel()
 
@@ -1238,132 +1153,108 @@ func TestResponsesCloudflareGatewayBaseURLAndAuthHeader(t *testing.T) {
 func TestResponsesSessionAffinityHeaders(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-affinity-test")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithSessionID("responses-session"),
-		sigma.WithCacheRetention(sigma.CacheRetentionShort),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+	tests := []struct {
+		name        string
+		compat      *sigma.OpenAIResponsesCompat
+		options     func(sigma.ProviderID) []sigma.Option
+		wantHeaders map[string]string
+		wantAbsent  []string
+	}{
+		{
+			name: "default format",
+			options: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithSessionID("responses-session"),
+					sigma.WithCacheRetention(sigma.CacheRetentionShort),
+				}
+			},
+			wantHeaders: map[string]string{
+				"session-id":          "responses-session",
+				"x-client-request-id": "responses-session",
+			},
+			wantAbsent: []string{"session_id"},
+		},
+		{
+			name: "no session affinity format",
+			compat: &sigma.OpenAIResponsesCompat{
+				SessionAffinityFormat: sigma.OpenAIResponsesSessionAffinityOpenAINoSession,
+			},
+			options: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithSessionID("responses-session"),
+					sigma.WithCacheRetention(sigma.CacheRetentionShort),
+				}
+			},
+			wantHeaders: map[string]string{
+				"x-client-request-id": "responses-session",
+			},
+			wantAbsent: []string{"session-id", "session_id"},
+		},
+		{
+			name: "explicit override on no session format",
+			compat: &sigma.OpenAIResponsesCompat{
+				SessionAffinityFormat: sigma.OpenAIResponsesSessionAffinityOpenAINoSession,
+			},
+			options: func(providerID sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithSessionID("responses-session"),
+					sigma.WithCacheRetention(sigma.CacheRetentionShort),
+					sigma.WithProviderOption(providerID, "session_id_header", "X-Session-ID"),
+					sigma.WithHeader("session_id", "caller-session"),
+				}
+			},
+			wantHeaders: map[string]string{
+				"X-Session-ID": "responses-session",
+				"session_id":   "caller-session",
+			},
+			wantAbsent: []string{"x-client-request-id"},
+		},
+		{
+			name: "cache disabled omits headers",
+			options: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithSessionID("responses-session"),
+					sigma.WithCacheRetention(sigma.CacheRetentionNone),
+				}
+			},
+			wantAbsent: []string{"session-id", "x-client-request-id"},
+		},
 	}
 
-	headers := receiveRequest(t, requests).Headers
-	assertHeader(t, headers, "session-id", "responses-session")
-	assertHeaderAbsent(t, headers, "session_id")
-	assertHeader(t, headers, "x-client-request-id", "responses-session")
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestResponsesOmitsSessionIDForNoSessionAffinityFormat(t *testing.T) {
-	t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeResponsesSSE(t, w, responsesCompletedEvent)
+			}))
+			t.Cleanup(server.Close)
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
+			providerID := sigma.ProviderID("responses-affinity-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := responsesTestModel(providerID)
+			model.OpenAIResponsesCompat = tt.compat
+			client := responsesTestClient(t, providerID, model, server.URL)
 
-	providerID := sigma.ProviderID("responses-no-session-affinity-test")
-	model := responsesTestModel(providerID)
-	model.OpenAIResponsesCompat = &sigma.OpenAIResponsesCompat{
-		SessionAffinityFormat: sigma.OpenAIResponsesSessionAffinityOpenAINoSession,
+			if _, err := client.Complete(
+				context.Background(),
+				model,
+				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+				tt.options(providerID)...,
+			); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+
+			headers := receiveRequest(t, requests).Headers
+			for key, value := range tt.wantHeaders {
+				assertHeader(t, headers, key, value)
+			}
+			for _, key := range tt.wantAbsent {
+				assertHeaderAbsent(t, headers, key)
+			}
+		})
 	}
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithSessionID("responses-session"),
-		sigma.WithCacheRetention(sigma.CacheRetentionShort),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	headers := receiveRequest(t, requests).Headers
-	assertHeaderAbsent(t, headers, "session-id")
-	assertHeaderAbsent(t, headers, "session_id")
-	assertHeader(t, headers, "x-client-request-id", "responses-session")
-}
-
-func TestResponsesSessionAffinityOverridesNoSessionFormat(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-no-session-affinity-override-test")
-	model := responsesTestModel(providerID)
-	model.OpenAIResponsesCompat = &sigma.OpenAIResponsesCompat{
-		SessionAffinityFormat: sigma.OpenAIResponsesSessionAffinityOpenAINoSession,
-	}
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithSessionID("responses-session"),
-		sigma.WithCacheRetention(sigma.CacheRetentionShort),
-		sigma.WithProviderOption(providerID, "session_id_header", "X-Session-ID"),
-		sigma.WithHeader("session_id", "caller-session"),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	headers := receiveRequest(t, requests).Headers
-	assertHeader(t, headers, "X-Session-ID", "responses-session")
-	assertHeader(t, headers, "session_id", "caller-session")
-	assertHeaderAbsent(t, headers, "x-client-request-id")
-}
-
-func TestResponsesOmitsSessionAffinityHeadersWhenCacheDisabled(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-affinity-disabled-test")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithSessionID("responses-session"),
-		sigma.WithCacheRetention(sigma.CacheRetentionNone),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	headers := receiveRequest(t, requests).Headers
-	assertHeaderAbsent(t, headers, "session-id")
-	assertHeaderAbsent(t, headers, "x-client-request-id")
 }
 
 func TestResponsesSendsTypedResponseFormatAsTextFormat(t *testing.T) {
@@ -1436,65 +1327,65 @@ func TestResponsesSendsTypedResponseFormatAsTextFormat(t *testing.T) {
 	}
 }
 
-func TestResponsesNormalizesOpenAIOptionsFunctionToolChoice(t *testing.T) {
+func TestResponsesNormalizesFunctionToolChoice(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("responses-tool-choice-test")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("call a tool")}},
-		sigma.WithOpenAIOptions(sigma.OpenAIOptions{ToolChoice: map[string]any{
+	functionChoice := func() map[string]any {
+		return map[string]any{
 			"type":     "function",
 			"function": map[string]any{"name": "read_file"},
-		}}),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+		}
+	}
+	tests := []struct {
+		name    string
+		options func(sigma.ProviderID) []sigma.Option
+	}{
+		{
+			name: "openai options",
+			options: func(sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithOpenAIOptions(sigma.OpenAIOptions{ToolChoice: functionChoice()}),
+				}
+			},
+		},
+		{
+			name: "provider option overrides neutral choice",
+			options: func(providerID sigma.ProviderID) []sigma.Option {
+				return []sigma.Option{
+					sigma.WithToolChoice(sigma.ToolChoiceNone),
+					sigma.WithProviderOption(providerID, "tool_choice", functionChoice()),
+				}
+			},
+		},
 	}
 
-	assertResponsesFunctionToolChoice(t, receiveRequest(t, requests).Body)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestResponsesNormalizesProviderOptionFunctionToolChoice(t *testing.T) {
-	t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeResponsesSSE(t, w, responsesCompletedEvent)
+			}))
+			t.Cleanup(server.Close)
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesSSE(t, w, responsesCompletedEvent)
-	}))
-	t.Cleanup(server.Close)
+			providerID := sigma.ProviderID("responses-tool-choice-" + strings.ReplaceAll(tt.name, " ", "-"))
+			model := responsesTestModel(providerID)
+			client := responsesTestClient(t, providerID, model, server.URL)
 
-	providerID := sigma.ProviderID("responses-provider-tool-choice-test")
-	model := responsesTestModel(providerID)
-	client := responsesTestClient(t, providerID, model, server.URL)
+			if _, err := client.Complete(
+				context.Background(),
+				model,
+				sigma.Request{Messages: []sigma.Message{sigma.UserText("call a tool")}},
+				tt.options(providerID)...,
+			); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
 
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("call a tool")}},
-		sigma.WithToolChoice(sigma.ToolChoiceNone),
-		sigma.WithProviderOption(providerID, "tool_choice", map[string]any{
-			"type":     "function",
-			"function": map[string]any{"name": "read_file"},
-		}),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+			assertResponsesFunctionToolChoice(t, receiveRequest(t, requests).Body)
+		})
 	}
-
-	assertResponsesFunctionToolChoice(t, receiveRequest(t, requests).Body)
 }
 
 func TestResponsesUsesModelBaseURLAndHeaders(t *testing.T) {

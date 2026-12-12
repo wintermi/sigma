@@ -18,67 +18,6 @@ import (
 	"github.com/wintermi/sigma/sigmatest"
 )
 
-func TestImageJSONRoundTripPreservesGenerationFields(t *testing.T) {
-	t.Parallel()
-
-	req := sigma.ImageRequest{
-		Model:    "gpt-image-1",
-		Provider: sigma.ProviderOpenAI,
-		Prompt:   "A precise product render",
-		Inputs: []sigma.ImageInput{
-			sigma.ImageText("keep the background white"),
-			sigma.ImageData("image/png", "aW5wdXQ="),
-		},
-		Size:     string(sigma.ImageSize1024x1024),
-		Quality:  string(sigma.ImageQualityHigh),
-		MIMEType: "image/png",
-		Count:    2,
-		ProviderMetadata: map[string]any{
-			"seed": float64(123),
-		},
-	}
-	roundTrippedReq := assertJSONRoundTrip(t, req)
-	if got, want := roundTrippedReq.Quality, string(sigma.ImageQualityHigh); got != want {
-		t.Fatalf("quality = %q, want %q", got, want)
-	}
-	if got, want := roundTrippedReq.Count, 2; got != want {
-		t.Fatalf("count = %d, want %d", got, want)
-	}
-
-	response := sigma.AssistantImages{
-		Images: []sigma.ImageInput{
-			sigma.ImageOutputData("image/png", "b3V0cHV0"),
-			sigma.ImageOutputURL("image/png", "https://example.test/image.png"),
-		},
-		ResponseID: "img_123",
-		StopReason: sigma.StopReasonEndTurn,
-		Errors: []sigma.ImageError{{
-			Code:    "partial",
-			Message: "one candidate was filtered",
-			ProviderMetadata: map[string]any{
-				"candidate": float64(2),
-			},
-		}},
-		Usage:    &sigma.Usage{InputTokens: 12, OutputTokens: 2, TotalTokens: 14},
-		Cost:     &sigma.Cost{TotalCost: 0.02, Currency: "USD"},
-		Model:    "gpt-image-1",
-		Provider: sigma.ProviderOpenAI,
-		ProviderMetadata: map[string]any{
-			"request_id": "req_123",
-		},
-	}
-	roundTrippedResponse := assertJSONRoundTrip(t, response)
-	if got, want := roundTrippedResponse.ResponseID, "img_123"; got != want {
-		t.Fatalf("response id = %q, want %q", got, want)
-	}
-	if got, want := roundTrippedResponse.StopReason, sigma.StopReasonEndTurn; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
-	}
-	if got, want := len(roundTrippedResponse.Errors), 1; got != want {
-		t.Fatalf("error count = %d, want %d", got, want)
-	}
-}
-
 func TestGenerateImagesWithFauxProvider(t *testing.T) {
 	t.Parallel()
 

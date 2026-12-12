@@ -381,52 +381,36 @@ func TestCompleteSendsProviderDefinedToolsPayload(t *testing.T) {
 	goldentest.AssertJSON(t, request.Body, "provider/google/generative/provider_defined_tools_payload.json")
 }
 
-func TestCompleteSendsTypedGoogleToolChoice(t *testing.T) {
+func TestCompleteSendsGoogleToolChoice(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeGoogleSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("google-tool-choice-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{
-			Messages: []sigma.Message{sigma.UserText("Pick a tool.")},
-			Tools: []sigma.Tool{{
-				Name:        "lookup",
-				Description: "Lookup records",
-				InputSchema: sigma.Schema{"type": "object"},
-			}},
+	tests := []struct {
+		name     string
+		options  []sigma.Option
+		wantMode string
+	}{
+		{
+			name:     "neutral auto",
+			options:  []sigma.Option{sigma.WithToolChoice(sigma.ToolChoiceAuto)},
+			wantMode: "AUTO",
 		},
-		sigma.WithToolChoice(sigma.ToolChoiceNone),
-		sigma.WithGoogleOptions(sigma.GoogleOptions{ToolChoice: "any"}),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+		{
+			name:     "neutral none",
+			options:  []sigma.Option{sigma.WithToolChoice(sigma.ToolChoiceNone)},
+			wantMode: "NONE",
+		},
+		{
+			name: "typed overrides neutral",
+			options: []sigma.Option{
+				sigma.WithToolChoice(sigma.ToolChoiceNone),
+				sigma.WithGoogleOptions(sigma.GoogleOptions{ToolChoice: "any"}),
+			},
+			wantMode: "ANY",
+		},
 	}
 
-	payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
-	toolConfig := payload["toolConfig"].(map[string]any)
-	functionCalling := toolConfig["functionCallingConfig"].(map[string]any)
-	if got, want := functionCalling["mode"], "ANY"; got != want {
-		t.Fatalf("tool choice mode = %v, want %v", got, want)
-	}
-}
-
-func TestCompleteSendsProviderNeutralGoogleToolChoice(t *testing.T) {
-	t.Parallel()
-
-	for _, choice := range []sigma.ToolChoice{sigma.ToolChoiceAuto, sigma.ToolChoiceNone} {
-		choice := choice
-		t.Run(string(choice), func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			requests := make(chan capturedRequest, 1)
@@ -436,7 +420,7 @@ func TestCompleteSendsProviderNeutralGoogleToolChoice(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			providerID := sigma.ProviderID("google-neutral-tool-choice-" + string(choice))
+			providerID := sigma.ProviderID("google-tool-choice-" + strings.ReplaceAll(tt.name, " ", "-"))
 			model := googleTestModel(providerID)
 			client := googleTestClient(t, providerID, model, server.URL)
 
@@ -445,9 +429,9 @@ func TestCompleteSendsProviderNeutralGoogleToolChoice(t *testing.T) {
 				model,
 				sigma.Request{
 					Messages: []sigma.Message{sigma.UserText("Use a tool.")},
-					Tools:    []sigma.Tool{{Name: "lookup", InputSchema: sigma.Schema{"type": "object"}}},
+					Tools:    []sigma.Tool{{Name: "lookup", Description: "Lookup records", InputSchema: sigma.Schema{"type": "object"}}},
 				},
-				sigma.WithToolChoice(choice),
+				tt.options...,
 			)
 			if err != nil {
 				t.Fatalf("Complete returned error: %v", err)
@@ -456,8 +440,8 @@ func TestCompleteSendsProviderNeutralGoogleToolChoice(t *testing.T) {
 			payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
 			toolConfig := payload["toolConfig"].(map[string]any)
 			functionCalling := toolConfig["functionCallingConfig"].(map[string]any)
-			if got, want := functionCalling["mode"], strings.ToUpper(string(choice)); got != want {
-				t.Fatalf("tool choice mode = %#v, want %q", got, want)
+			if got := functionCalling["mode"]; got != tt.wantMode {
+				t.Fatalf("tool choice mode = %#v, want %q", got, tt.wantMode)
 			}
 			if tools, ok := payload["tools"].([]any); !ok || len(tools) != 1 {
 				t.Fatalf("tools = %#v, want one tool", payload["tools"])
@@ -589,128 +573,132 @@ func TestDisabledThinkingPayloadsForGeminiFamilies(t *testing.T) {
 func TestAssistantReplayOnlyKeepsSameModelBase64ThoughtSignatures(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeGoogleSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
+	const validSignature = "AAAAAAAAAAAAAAAAAAAAAA=="
 
-	providerID := sigma.ProviderID("google-signature-replay-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
-	validSignature := "AAAAAAAAAAAAAAAAAAAAAA=="
+	t.Run("text blocks", func(t *testing.T) {
+		t.Parallel()
 
-	_, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{
-			{
-				Role:     sigma.RoleAssistant,
-				Provider: providerID,
-				API:      sigma.APIGoogleGenerativeAI,
-				Model:    model.ID,
-				Content: []sigma.ContentBlock{
-					withProviderSignature(sigma.Text("same model"), validSignature),
-					withProviderSignature(sigma.Text("invalid signature"), "not_base64"),
+		requests := make(chan capturedRequest, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			captureRequest(t, requests, r)
+			writeGoogleSSE(t, w, completedEvent)
+		}))
+		t.Cleanup(server.Close)
+
+		providerID := sigma.ProviderID("google-signature-replay-test")
+		model := googleTestModel(providerID)
+		client := googleTestClient(t, providerID, model, server.URL)
+
+		_, err := client.Complete(context.Background(), model, sigma.Request{
+			Messages: []sigma.Message{
+				{
+					Role:     sigma.RoleAssistant,
+					Provider: providerID,
+					API:      sigma.APIGoogleGenerativeAI,
+					Model:    model.ID,
+					Content: []sigma.ContentBlock{
+						withProviderSignature(sigma.Text("same model"), validSignature),
+						withProviderSignature(sigma.Text("invalid signature"), "not_base64"),
+					},
+				},
+				{
+					Role:     sigma.RoleAssistant,
+					Provider: sigma.ProviderAnthropic,
+					API:      sigma.APIAnthropicMessages,
+					Model:    "claude-sonnet",
+					Content:  []sigma.ContentBlock{withProviderSignature(sigma.Text("other provider"), validSignature)},
 				},
 			},
-			{
-				Role:     sigma.RoleAssistant,
-				Provider: sigma.ProviderAnthropic,
-				API:      sigma.APIAnthropicMessages,
-				Model:    "claude-sonnet",
-				Content:  []sigma.ContentBlock{withProviderSignature(sigma.Text("other provider"), validSignature)},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
-	data, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatalf("marshal payload: %v", err)
-	}
-	if got, want := strings.Count(string(data), "thoughtSignature"), 1; got != want {
-		t.Fatalf("thoughtSignature count = %d, want %d\n%s", got, want, data)
-	}
-}
-
-func TestAssistantToolCallReplayOnlyKeepsSameModelBase64ThoughtSignatures(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeGoogleSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("google-tool-signature-replay-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
-	validSignature := "AAAAAAAAAAAAAAAAAAAAAA=="
-
-	_, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{
-			{
-				Role:     sigma.RoleAssistant,
-				Provider: providerID,
-				API:      sigma.APIGoogleGenerativeAI,
-				Model:    model.ID,
-				Content: []sigma.ContentBlock{
-					withProviderSignature(sigma.ToolCallBlock("call_valid", "lookup", map[string]any{"query": "valid"}), validSignature),
-					withProviderSignature(sigma.ToolCallBlock("call_invalid", "lookup", map[string]any{"query": "invalid"}), "not_base64"),
-					sigma.ToolCallBlock("call_unsigned", "lookup", map[string]any{"query": "unsigned"}),
-				},
-			},
-			{
-				Role:     sigma.RoleAssistant,
-				Provider: sigma.ProviderAnthropic,
-				API:      sigma.APIAnthropicMessages,
-				Model:    "claude-sonnet",
-				Content: []sigma.ContentBlock{
-					withProviderSignature(sigma.ToolCallBlock("call_foreign", "lookup", map[string]any{"query": "foreign"}), validSignature),
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
-	contents := payload["contents"].([]any)
-	toolParts := make(map[string]map[string]any)
-	for _, content := range contents {
-		parts, ok := content.(map[string]any)["parts"].([]any)
-		if !ok {
-			continue
+		})
+		if err != nil {
+			t.Fatalf("Complete returned error: %v", err)
 		}
-		for _, part := range parts {
-			typed, ok := part.(map[string]any)
+
+		payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		if got, want := strings.Count(string(data), "thoughtSignature"), 1; got != want {
+			t.Fatalf("thoughtSignature count = %d, want %d\n%s", got, want, data)
+		}
+	})
+
+	t.Run("tool calls", func(t *testing.T) {
+		t.Parallel()
+
+		requests := make(chan capturedRequest, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			captureRequest(t, requests, r)
+			writeGoogleSSE(t, w, completedEvent)
+		}))
+		t.Cleanup(server.Close)
+
+		providerID := sigma.ProviderID("google-tool-signature-replay-test")
+		model := googleTestModel(providerID)
+		client := googleTestClient(t, providerID, model, server.URL)
+
+		_, err := client.Complete(context.Background(), model, sigma.Request{
+			Messages: []sigma.Message{
+				{
+					Role:     sigma.RoleAssistant,
+					Provider: providerID,
+					API:      sigma.APIGoogleGenerativeAI,
+					Model:    model.ID,
+					Content: []sigma.ContentBlock{
+						withProviderSignature(sigma.ToolCallBlock("call_valid", "lookup", map[string]any{"query": "valid"}), validSignature),
+						withProviderSignature(sigma.ToolCallBlock("call_invalid", "lookup", map[string]any{"query": "invalid"}), "not_base64"),
+						sigma.ToolCallBlock("call_unsigned", "lookup", map[string]any{"query": "unsigned"}),
+					},
+				},
+				{
+					Role:     sigma.RoleAssistant,
+					Provider: sigma.ProviderAnthropic,
+					API:      sigma.APIAnthropicMessages,
+					Model:    "claude-sonnet",
+					Content: []sigma.ContentBlock{
+						withProviderSignature(sigma.ToolCallBlock("call_foreign", "lookup", map[string]any{"query": "foreign"}), validSignature),
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("Complete returned error: %v", err)
+		}
+
+		payload := decodeRequestPayload(t, receiveRequest(t, requests).Body)
+		contents := payload["contents"].([]any)
+		toolParts := make(map[string]map[string]any)
+		for _, content := range contents {
+			parts, ok := content.(map[string]any)["parts"].([]any)
 			if !ok {
 				continue
 			}
-			call, ok := typed["functionCall"].(map[string]any)
-			if !ok {
-				continue
+			for _, part := range parts {
+				typed, ok := part.(map[string]any)
+				if !ok {
+					continue
+				}
+				call, ok := typed["functionCall"].(map[string]any)
+				if !ok {
+					continue
+				}
+				id, _ := call["id"].(string)
+				toolParts[id] = typed
 			}
-			id, _ := call["id"].(string)
-			toolParts[id] = typed
 		}
-	}
-	if got, want := len(toolParts), 4; got != want {
-		t.Fatalf("tool-call parts = %d, want %d", got, want)
-	}
-	if got, want := toolParts["call_valid"]["thoughtSignature"], validSignature; got != want {
-		t.Fatalf("valid tool signature = %v, want %q", got, want)
-	}
-	for _, id := range []string{"call_invalid", "call_unsigned", "call_foreign"} {
-		if _, ok := toolParts[id]["thoughtSignature"]; ok {
-			t.Fatalf("tool call %q retained a non-native thought signature: %#v", id, toolParts[id])
+		if got, want := len(toolParts), 4; got != want {
+			t.Fatalf("tool-call parts = %d, want %d", got, want)
 		}
-	}
+		if got, want := toolParts["call_valid"]["thoughtSignature"], validSignature; got != want {
+			t.Fatalf("valid tool signature = %v, want %q", got, want)
+		}
+		for _, id := range []string{"call_invalid", "call_unsigned", "call_foreign"} {
+			if _, ok := toolParts[id]["thoughtSignature"]; ok {
+				t.Fatalf("tool call %q retained a non-native thought signature: %#v", id, toolParts[id])
+			}
+		}
+	})
 }
 
 func TestToolResultsMergeAndRouteImagesByGeminiVersion(t *testing.T) {
@@ -1014,34 +1002,6 @@ data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]}}]}
 	if got, want := final.Usage.Raw["candidatesTokenCount"], float64(5); got != want {
 		t.Fatalf("raw candidates token count = %v, want %v", got, want)
 	}
-}
-
-func TestImagePayloadUsesGooglePartShapes(t *testing.T) {
-	t.Parallel()
-
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeGoogleSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("google-image-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(context.Background(), model, sigma.Request{
-		Messages: []sigma.Message{sigma.UserContent(
-			sigma.ImageBase64("image/png", "aGk="),
-			sigma.ImageURL("image/jpeg", "https://example.test/cat.jpg"),
-		)},
-	})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	request := receiveRequest(t, requests)
-	goldentest.AssertJSON(t, request.Body, "provider/google/generative/image_payload.json")
 }
 
 func TestStreamingMapsTextThinkingUsageAndMetadata(t *testing.T) {
@@ -1496,57 +1456,52 @@ func TestStreamErrorEventEndsWithError(t *testing.T) {
 	}
 }
 
-func TestMalformedFunctionCallFinishReasonMapsToErrorWithoutToolCalls(t *testing.T) {
+func TestErrorFinishReasonWithoutToolCallsIsProviderError(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeGoogleSSE(t, w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"partial"}]},"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1,"totalTokenCount":2}}
+	tests := []struct {
+		finishReason   string
+		text           string
+		rejectToolWord bool
+	}{
+		{finishReason: "MALFORMED_FUNCTION_CALL", text: "partial"},
+		{finishReason: "OTHER", text: "the answer is", rejectToolWord: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.finishReason, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeGoogleSSE(t, w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"`+tt.text+`"}]},"finishReason":"`+tt.finishReason+`"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":3,"totalTokenCount":4}}
 `)
-	}))
-	t.Cleanup(server.Close)
+			}))
+			t.Cleanup(server.Close)
 
-	providerID := sigma.ProviderID("google-malformed-function-call-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
+			providerID := sigma.ProviderID("google-finish-error-" + strings.ToLower(tt.finishReason))
+			model := googleTestModel(providerID)
+			client := googleTestClient(t, providerID, model, server.URL)
 
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if !errors.Is(err, sigma.ErrProviderResponse) {
-		t.Fatalf("Complete error = %v, want ErrProviderResponse", err)
-	}
-	if got, want := final.StopReason, sigma.StopReasonError; got != want {
-		t.Fatalf("stop reason = %q, want %q", got, want)
-	}
-	if got := len(final.Content); got != 1 || final.Content[0].Type != sigma.ContentBlockText {
-		t.Fatalf("content = %#v, want text only", final.Content)
-	}
-	if got, want := final.ProviderMetadata["finishReason"], "MALFORMED_FUNCTION_CALL"; got != want {
-		t.Fatalf("raw finish reason = %v, want %v", got, want)
-	}
-}
-
-func TestOtherFinishReasonIsProviderError(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeGoogleSSE(t, w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"the answer is"}]},"finishReason":"OTHER"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":3,"totalTokenCount":4}}
-`)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("google-other-finish-reason-test")
-	model := googleTestModel(providerID)
-	client := googleTestClient(t, providerID, model, server.URL)
-
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	var providerErr *sigma.ProviderError
-	if !errors.As(err, &providerErr) || !errors.Is(err, sigma.ErrProviderResponse) {
-		t.Fatalf("Complete error = %v, want provider response error", err)
-	}
-	if message := err.Error(); !strings.Contains(message, "OTHER") || strings.Contains(message, "tool call") {
-		t.Fatalf("error = %q, want it to name the OTHER finish reason only", message)
-	}
-	if len(final.Content) != 1 || final.Content[0].Text != "the answer is" {
-		t.Fatalf("final content = %#v, want the partial text", final.Content)
+			final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
+			var providerErr *sigma.ProviderError
+			if !errors.As(err, &providerErr) || !errors.Is(err, sigma.ErrProviderResponse) {
+				t.Fatalf("Complete error = %v, want provider response error", err)
+			}
+			if got, want := final.StopReason, sigma.StopReasonError; got != want {
+				t.Fatalf("stop reason = %q, want %q", got, want)
+			}
+			if len(final.Content) != 1 || final.Content[0].Type != sigma.ContentBlockText || final.Content[0].Text != tt.text {
+				t.Fatalf("content = %#v, want text %q", final.Content, tt.text)
+			}
+			if got := final.ProviderMetadata["finishReason"]; got != tt.finishReason {
+				t.Fatalf("raw finish reason = %v, want %q", got, tt.finishReason)
+			}
+			if tt.rejectToolWord {
+				if message := err.Error(); !strings.Contains(message, tt.finishReason) || strings.Contains(message, "tool call") {
+					t.Fatalf("error = %q, want it to name %s finish reason only", message, tt.finishReason)
+				}
+			}
+		})
 	}
 }
 

@@ -26,21 +26,6 @@ type capturedEmbeddingRequest struct {
 	Body          string
 }
 
-func TestRegisterReportsEmbeddingsAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("bedrock-embeddings-compatible")
-	if err := RegisterEmbeddings(registry, providerID, WithCredentialDetector(fakeCredentialDetector{})); err != nil {
-		t.Fatalf("RegisterEmbeddings returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].EmbeddingAPI, sigma.EmbeddingAPIBedrockEmbeddings; got != want {
-		t.Fatalf("embedding API = %q, want %q", got, want)
-	}
-}
-
 func TestTitanV2EmbeddingsInvokeModelPayloadAndResponse(t *testing.T) {
 	t.Parallel()
 
@@ -277,15 +262,14 @@ func bedrockEmbeddingTestClient(t *testing.T, model sigma.EmbeddingModel, endpoi
 	t.Helper()
 
 	registry := sigma.NewRegistry()
-	if err := registry.RegisterEmbeddingProvider(
+	if err := RegisterEmbeddings(
+		registry,
 		model.Provider,
-		NewEmbeddingsProvider(
-			WithEndpoint(endpoint),
-			WithRegion("us-east-1"),
-			WithCredentialDetector(fakeCredentialDetector{info: CredentialInfo{Source: CredentialSourceAuthResolver, BearerToken: "bedrock-token"}}),
-		),
+		WithEndpoint(endpoint),
+		WithRegion("us-east-1"),
+		WithCredentialDetector(fakeCredentialDetector{info: CredentialInfo{Source: CredentialSourceAuthResolver, BearerToken: "bedrock-token"}}),
 	); err != nil {
-		t.Fatalf("RegisterEmbeddingProvider returned error: %v", err)
+		t.Fatalf("RegisterEmbeddings returned error: %v", err)
 	}
 	if err := registry.RegisterEmbeddingModel(model); err != nil {
 		t.Fatalf("RegisterEmbeddingModel returned error: %v", err)

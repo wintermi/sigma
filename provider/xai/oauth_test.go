@@ -93,90 +93,82 @@ func TestLoginXAIDeviceCodeReportsDeviceAndReturnsCredentials(t *testing.T) {
 	}
 }
 
-func TestPollXAIDeviceCodeWaitsBeforePollingAndHonorsSlowDown(t *testing.T) {
+// Polling waits before each attempt, increases on slow_down (or adopts the
+// server's new interval when provided), and enforces a one-second minimum.
+func TestPollXAIDeviceCodeSlowDownAndIntervals(t *testing.T) {
 	t.Parallel()
 
-	responses := []string{
-		`{"error":"authorization_pending"}`,
-		`{"error":"slow_down"}`,
-		`{"access_token":"access-token","refresh_token":"refresh-token"}`,
-	}
-	client := xaiOAuthTestHTTPClient(t, func(r *http.Request) *http.Response {
-		if got, want := r.URL.Path, "/oauth2/token"; got != want {
-			t.Fatalf("path = %q, want %q", got, want)
-		}
-		if len(responses) == 0 {
-			t.Fatal("unexpected token poll")
-		}
-		body := responses[0]
-		responses = responses[1:]
-		status := http.StatusBadRequest
-		if strings.Contains(body, "access-token") {
-			status = http.StatusOK
-		}
-		return xaiOAuthJSONResponse(status, body)
-	})
-
-	var waits []time.Duration
-	credentials, err := pollXAIDeviceCodeWithWait(
-		context.Background(),
-		client,
-		xaiOAuthTestClientConfig,
-		xaiDeviceCode{DeviceCode: "device-code", Interval: 2, ExpiresIn: time.Hour},
-		func() time.Time { return time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC) },
-		func(_ context.Context, duration time.Duration) error {
-			waits = append(waits, duration)
-			return nil
+	tests := []struct {
+		name      string
+		interval  float64
+		responses []string
+		wantWaits []time.Duration
+	}{
+		{
+			name:     "default slow down increment",
+			interval: 2,
+			responses: []string{
+				`{"error":"authorization_pending"}`,
+				`{"error":"slow_down"}`,
+				`{"access_token":"access-token","refresh_token":"refresh-token"}`,
+			},
+			wantWaits: []time.Duration{2 * time.Second, 2 * time.Second, 7 * time.Second},
 		},
-	)
-	if err != nil {
-		t.Fatalf("pollXAIDeviceCodeWithWait returned error: %v", err)
-	}
-	if got, want := waits, []time.Duration{2 * time.Second, 2 * time.Second, 7 * time.Second}; !equalDurations(got, want) {
-		t.Fatalf("waits = %v, want %v", got, want)
-	}
-	if got, want := credentials.RefreshToken, "refresh-token"; got != want {
-		t.Fatalf("refresh token = %q, want %q", got, want)
-	}
-}
-
-// slow_down carries the server's new interval, which replaces the increment,
-// and every interval is at least one second.
-func TestPollXAIDeviceCodeUsesSlowDownIntervalAndMinimum(t *testing.T) {
-	t.Parallel()
-
-	responses := []string{
-		`{"error":"slow_down","interval":9}`,
-		`{"error":"slow_down","interval":0.2}`,
-		`{"access_token":"access-token","refresh_token":"refresh-token"}`,
-	}
-	client := xaiOAuthTestHTTPClient(t, func(*http.Request) *http.Response {
-		body := responses[0]
-		responses = responses[1:]
-		status := http.StatusBadRequest
-		if strings.Contains(body, "access-token") {
-			status = http.StatusOK
-		}
-		return xaiOAuthJSONResponse(status, body)
-	})
-
-	var waits []time.Duration
-	_, err := pollXAIDeviceCodeWithWait(
-		context.Background(),
-		client,
-		xaiOAuthTestClientConfig,
-		xaiDeviceCode{DeviceCode: "device-code", Interval: 0.01, ExpiresIn: time.Hour},
-		func() time.Time { return time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC) },
-		func(_ context.Context, duration time.Duration) error {
-			waits = append(waits, duration)
-			return nil
+		{
+			name:     "server interval and minimum",
+			interval: 0.01,
+			responses: []string{
+				`{"error":"slow_down","interval":9}`,
+				`{"error":"slow_down","interval":0.2}`,
+				`{"access_token":"access-token","refresh_token":"refresh-token"}`,
+			},
+			wantWaits: []time.Duration{time.Second, 9 * time.Second, time.Second},
 		},
-	)
-	if err != nil {
-		t.Fatalf("pollXAIDeviceCodeWithWait returned error: %v", err)
 	}
-	if got, want := waits, []time.Duration{time.Second, 9 * time.Second, time.Second}; !equalDurations(got, want) {
-		t.Fatalf("waits = %v, want %v", got, want)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			responses := append([]string(nil), tt.responses...)
+			client := xaiOAuthTestHTTPClient(t, func(r *http.Request) *http.Response {
+				if got, want := r.URL.Path, "/oauth2/token"; got != want {
+					t.Fatalf("path = %q, want %q", got, want)
+				}
+				if len(responses) == 0 {
+					t.Fatal("unexpected token poll")
+				}
+				body := responses[0]
+				responses = responses[1:]
+				status := http.StatusBadRequest
+				if strings.Contains(body, "access-token") {
+					status = http.StatusOK
+				}
+				return xaiOAuthJSONResponse(status, body)
+			})
+
+			var waits []time.Duration
+			credentials, err := pollXAIDeviceCodeWithWait(
+				context.Background(),
+				client,
+				xaiOAuthTestClientConfig,
+				xaiDeviceCode{DeviceCode: "device-code", Interval: tt.interval, ExpiresIn: time.Hour},
+				func() time.Time { return time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC) },
+				func(_ context.Context, duration time.Duration) error {
+					waits = append(waits, duration)
+					return nil
+				},
+			)
+			if err != nil {
+				t.Fatalf("pollXAIDeviceCodeWithWait returned error: %v", err)
+			}
+			if !equalDurations(waits, tt.wantWaits) {
+				t.Fatalf("waits = %v, want %v", waits, tt.wantWaits)
+			}
+			if got, want := credentials.RefreshToken, "refresh-token"; got != want {
+				t.Fatalf("refresh token = %q, want %q", got, want)
+			}
+		})
 	}
 }
 

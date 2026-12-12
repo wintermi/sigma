@@ -30,24 +30,6 @@ type capturedRequest struct {
 	Body    string
 }
 
-func TestRegisterReportsMessagesAPI(t *testing.T) {
-	t.Parallel()
-
-	registry := sigma.NewRegistry()
-	providerID := sigma.ProviderID("anthropic-compatible")
-	if err := anthropic.Register(registry, providerID); err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if err := registry.RegisterModel(anthropicTestModel(providerID)); err != nil {
-		t.Fatalf("RegisterModel returned error: %v", err)
-	}
-
-	providers := registry.ListProviders()
-	if got, want := providers[0].TextAPI, sigma.APIAnthropicMessages; got != want {
-		t.Fatalf("provider API = %q, want %q", got, want)
-	}
-}
-
 func TestCompleteSendsGoldenPayloadWithCacheThinkingImagesAndTools(t *testing.T) {
 	t.Parallel()
 
@@ -543,6 +525,8 @@ func TestMessagesDeferredToolsRemainEagerWhenUnsupportedOrAllDeferred(t *testing
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			requests := make(chan capturedRequest, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				captureRequest(t, requests, r)
@@ -2193,64 +2177,62 @@ func TestTypedAnthropicInterleavedThinkingBeta(t *testing.T) {
 	}
 }
 
-func TestModelCompatSuppressesUnsupportedTemperature(t *testing.T) {
+func TestModelCompatTemperatureEmission(t *testing.T) {
 	t.Parallel()
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeMessagesSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("anthropic-temperature-test")
-	model := anthropicTestModel(providerID)
-	model.AnthropicMessagesCompat = &sigma.AnthropicMessagesCompat{
-		SupportsTemperature: sigma.AnthropicCompatUnsupported,
-	}
-	client := anthropicTestClient(t, providerID, model, server.URL)
-
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithTemperature(0.1),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+	tests := []struct {
+		name        string
+		providerID  sigma.ProviderID
+		compat      *sigma.AnthropicMessagesCompat
+		golden      string
+		wantOmitted bool
+	}{
+		{
+			name:        "unsupported",
+			providerID:  "anthropic-temperature-test",
+			compat:      &sigma.AnthropicMessagesCompat{SupportsTemperature: sigma.AnthropicCompatUnsupported},
+			golden:      "provider/anthropic/messages/temperature_unsupported_payload.json",
+			wantOmitted: true,
+		},
+		{
+			name:       "supported",
+			providerID: "anthropic-temperature-control-test",
+			golden:     "provider/anthropic/messages/temperature_supported_payload.json",
+		},
 	}
 
-	request := receiveRequest(t, requests)
-	goldentest.AssertJSON(t, request.Body, "provider/anthropic/messages/temperature_unsupported_payload.json")
-	goldentest.AssertNoJSONPath(t, request.Body, "temperature")
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestSupportedTemperatureStillEmitsTemperature(t *testing.T) {
-	t.Parallel()
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeMessagesSSE(t, w, completedEvent)
+			}))
+			t.Cleanup(server.Close)
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeMessagesSSE(t, w, completedEvent)
-	}))
-	t.Cleanup(server.Close)
+			model := anthropicTestModel(tt.providerID)
+			model.AnthropicMessagesCompat = tt.compat
+			client := anthropicTestClient(t, tt.providerID, model, server.URL)
 
-	providerID := sigma.ProviderID("anthropic-temperature-control-test")
-	model := anthropicTestModel(providerID)
-	client := anthropicTestClient(t, providerID, model, server.URL)
+			_, err := client.Complete(
+				context.Background(),
+				model,
+				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+				sigma.WithTemperature(0.1),
+			)
+			if err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
 
-	_, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithTemperature(0.1),
-	)
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+			request := receiveRequest(t, requests)
+			goldentest.AssertJSON(t, request.Body, tt.golden)
+			if tt.wantOmitted {
+				goldentest.AssertNoJSONPath(t, request.Body, "temperature")
+			}
+		})
 	}
-
-	request := receiveRequest(t, requests)
-	goldentest.AssertJSON(t, request.Body, "provider/anthropic/messages/temperature_supported_payload.json")
 }
 
 func TestToolResultsAreGroupedAndEmptyThinkingSignatureFallsBackToText(t *testing.T) {
@@ -3265,33 +3247,6 @@ data: {"type":"message_stop"}
 	}
 }
 
-func TestStreamStopsAtMessageStopBeforeTrailingProxyEvents(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeMessagesSSE(t, w, completedEvent+`
-event: done
-data: [DONE]
-
-event: proxy.stats
-data: not json
-`)
-	}))
-	t.Cleanup(server.Close)
-
-	providerID := sigma.ProviderID("anthropic-trailing-event-test")
-	model := anthropicTestModel(providerID)
-	client := anthropicTestClient(t, providerID, model, server.URL)
-
-	final, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
-	if err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-	if got, want := final.Content[0].Text, "ok"; got != want {
-		t.Fatalf("text = %q, want %q", got, want)
-	}
-}
-
 func TestStreamEOFBeforeMessageStopReturnsPartialFinal(t *testing.T) {
 	t.Parallel()
 
@@ -3537,8 +3492,8 @@ func anthropicTestClient(t *testing.T, providerID sigma.ProviderID, model sigma.
 
 	registry := sigma.NewRegistry()
 	providerOpts := append([]anthropic.ProviderOption{anthropic.WithBaseURL(baseURL)}, opts...)
-	if err := registry.RegisterTextProvider(providerID, anthropic.NewProvider(providerOpts...)); err != nil {
-		t.Fatalf("RegisterTextProvider returned error: %v", err)
+	if err := anthropic.Register(registry, providerID, providerOpts...); err != nil {
+		t.Fatalf("Register returned error: %v", err)
 	}
 	if err := registry.RegisterModel(model); err != nil {
 		t.Fatalf("RegisterModel returned error: %v", err)

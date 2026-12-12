@@ -65,165 +65,175 @@ func TestAIGatewayRoutesCatalogByAPI(t *testing.T) {
 	}
 }
 
-func TestAIGatewayResponsesResolvesPlaceholdersAndUsesGatewayAuth(t *testing.T) {
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesCompleted(w)
-	}))
-	t.Cleanup(server.Close)
+func TestAIGatewayResolvesPlaceholdersAndUsesGatewayAuth(t *testing.T) {
+	t.Parallel()
 
-	model := cloudflareResponsesModel()
-	registry := sigma.NewRegistry()
-	if err := cloudflare.RegisterAIGatewayResponses(
-		registry,
-		cloudflare.WithBaseURL(server.URL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
-	); err != nil {
-		t.Fatalf("RegisterAIGatewayResponses returned error: %v", err)
+	tests := []struct {
+		name         string
+		model        sigma.Model
+		register     func(*sigma.Registry, string) error
+		write        func(http.ResponseWriter)
+		wantPath     string
+		absentHeader string
+	}{
+		{
+			name:  "responses",
+			model: cloudflareResponsesModel(),
+			register: func(registry *sigma.Registry, baseURL string) error {
+				return cloudflare.RegisterAIGatewayResponses(
+					registry,
+					cloudflare.WithBaseURL(baseURL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
+				)
+			},
+			write:        writeResponsesCompleted,
+			wantPath:     "/account/gateway/openai/responses",
+			absentHeader: "Authorization",
+		},
+		{
+			name:  "anthropic",
+			model: cloudflareAnthropicModel(),
+			register: func(registry *sigma.Registry, baseURL string) error {
+				return cloudflare.RegisterAIGatewayAnthropic(
+					registry,
+					cloudflare.WithAnthropicBaseURL(baseURL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic/v1"),
+				)
+			},
+			write:        writeAnthropicCompleted,
+			wantPath:     "/account/gateway/anthropic/v1/messages",
+			absentHeader: "X-Api-Key",
+		},
 	}
-	registerModel(t, registry, model)
 
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithAPIKey("cf-token"),
-		cloudflare.WithAIGatewayAccountID("account"),
-		cloudflare.WithAIGatewayID("gateway"),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	request := receiveRequest(t, requests)
-	if got, want := request.Path, "/account/gateway/openai/responses"; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				tt.write(w)
+			}))
+			t.Cleanup(server.Close)
+
+			registry := sigma.NewRegistry()
+			if err := tt.register(registry, server.URL); err != nil {
+				t.Fatalf("register returned error: %v", err)
+			}
+			registerModel(t, registry, tt.model)
+
+			client := sigma.NewClient(sigma.WithRegistry(registry))
+			if _, err := client.Complete(
+				context.Background(),
+				tt.model,
+				sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+				sigma.WithAPIKey("cf-token"),
+				cloudflare.WithAIGatewayAccountID("account"),
+				cloudflare.WithAIGatewayID("gateway"),
+			); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+
+			request := receiveRequest(t, requests)
+			if got := request.Path; got != tt.wantPath {
+				t.Fatalf("path = %q, want %q", got, tt.wantPath)
+			}
+			assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer cf-token")
+			assertHeader(t, request.Headers, tt.absentHeader, "")
+		})
 	}
-	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer cf-token")
-	assertHeader(t, request.Headers, "Authorization", "")
 }
 
-func TestAIGatewayAnthropicResolvesPlaceholdersAndUsesGatewayAuth(t *testing.T) {
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeAnthropicCompleted(w)
-	}))
-	t.Cleanup(server.Close)
-
-	model := cloudflareAnthropicModel()
-	registry := sigma.NewRegistry()
-	if err := cloudflare.RegisterAIGatewayAnthropic(
-		registry,
-		cloudflare.WithAnthropicBaseURL(server.URL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic/v1"),
-	); err != nil {
-		t.Fatalf("RegisterAIGatewayAnthropic returned error: %v", err)
-	}
-	registerModel(t, registry, model)
-
-	client := sigma.NewClient(sigma.WithRegistry(registry))
-	if _, err := client.Complete(
-		context.Background(),
-		model,
-		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
-		sigma.WithAPIKey("cf-token"),
-		cloudflare.WithAIGatewayAccountID("account"),
-		cloudflare.WithAIGatewayID("gateway"),
-	); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	request := receiveRequest(t, requests)
-	if got, want := request.Path, "/account/gateway/anthropic/v1/messages"; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
-	}
-	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer cf-token")
-	assertHeader(t, request.Headers, "X-Api-Key", "")
-}
-
-func TestAIGatewayCompletionsUsesStoredProviderConfig(t *testing.T) {
+func TestAIGatewayUsesStoredProviderConfig(t *testing.T) {
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "env-account")
 	t.Setenv("CLOUDFLARE_GATEWAY_ID", "env-gateway")
 
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeChatCompletionsCompleted(w)
-	}))
-	t.Cleanup(server.Close)
-
-	model := cloudflareCompletionsModel()
-	registry := sigma.NewRegistry()
-	if err := cloudflare.RegisterAIGateway(
-		registry,
-		cloudflare.WithBaseURL(server.URL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
-	); err != nil {
-		t.Fatalf("RegisterAIGateway returned error: %v", err)
-	}
-	if err := cloudflare.RegisterAIGatewayAuth(registry); err != nil {
-		t.Fatalf("RegisterAIGatewayAuth returned error: %v", err)
-	}
-	registerModel(t, registry, model)
-
-	client := sigma.NewClient(
-		sigma.WithRegistry(registry),
-		sigma.WithCredentialStore(storedCloudflareStore(t, sigma.ProviderCloudflareAIGateway, map[string]string{
-			"CLOUDFLARE_ACCOUNT_ID": "stored-account",
-			"CLOUDFLARE_GATEWAY_ID": "stored-gateway",
-		})),
-		sigma.WithStoredProviderAuth(),
-	)
-	if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	request := receiveRequest(t, requests)
-	if got, want := request.Path, "/stored-account/stored-gateway/openai/chat/completions"; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
-	}
-	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer stored-token")
-	assertHeader(t, request.Headers, "Authorization", "")
-}
-
-func TestAIGatewayResponsesUsesStoredProviderConfig(t *testing.T) {
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeResponsesCompleted(w)
-	}))
-	t.Cleanup(server.Close)
-
-	model := cloudflareResponsesModel()
-	registry := sigma.NewRegistry()
-	if err := cloudflare.RegisterAIGatewayResponses(
-		registry,
-		cloudflare.WithBaseURL(server.URL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
-	); err != nil {
-		t.Fatalf("RegisterAIGatewayResponses returned error: %v", err)
-	}
-	if err := cloudflare.RegisterAIGatewayAuth(registry); err != nil {
-		t.Fatalf("RegisterAIGatewayAuth returned error: %v", err)
-	}
-	registerModel(t, registry, model)
-
-	client := sigma.NewClient(
-		sigma.WithRegistry(registry),
-		sigma.WithCredentialStore(storedCloudflareStore(t, sigma.ProviderCloudflareAIGateway, map[string]string{
-			"CLOUDFLARE_ACCOUNT_ID": "stored-account",
-			"CLOUDFLARE_GATEWAY_ID": "stored-gateway",
-		})),
-		sigma.WithStoredProviderAuth(),
-	)
-	if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
+	tests := []struct {
+		name         string
+		model        sigma.Model
+		register     func(*sigma.Registry, string) error
+		write        func(http.ResponseWriter)
+		wantPath     string
+		absentHeader string
+	}{
+		{
+			name:  "completions",
+			model: cloudflareCompletionsModel(),
+			register: func(registry *sigma.Registry, baseURL string) error {
+				return cloudflare.RegisterAIGateway(
+					registry,
+					cloudflare.WithBaseURL(baseURL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
+				)
+			},
+			write:        writeChatCompletionsCompleted,
+			wantPath:     "/stored-account/stored-gateway/openai/chat/completions",
+			absentHeader: "Authorization",
+		},
+		{
+			name:  "responses",
+			model: cloudflareResponsesModel(),
+			register: func(registry *sigma.Registry, baseURL string) error {
+				return cloudflare.RegisterAIGatewayResponses(
+					registry,
+					cloudflare.WithBaseURL(baseURL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/openai"),
+				)
+			},
+			write:        writeResponsesCompleted,
+			wantPath:     "/stored-account/stored-gateway/openai/responses",
+			absentHeader: "Authorization",
+		},
+		{
+			name:  "anthropic",
+			model: cloudflareAnthropicModel(),
+			register: func(registry *sigma.Registry, baseURL string) error {
+				return cloudflare.RegisterAIGatewayAnthropic(
+					registry,
+					cloudflare.WithAnthropicBaseURL(baseURL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic/v1"),
+				)
+			},
+			write:        writeAnthropicCompleted,
+			wantPath:     "/stored-account/stored-gateway/anthropic/v1/messages",
+			absentHeader: "X-Api-Key",
+		},
 	}
 
-	request := receiveRequest(t, requests)
-	if got, want := request.Path, "/stored-account/stored-gateway/openai/responses"; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				tt.write(w)
+			}))
+			t.Cleanup(server.Close)
+
+			registry := sigma.NewRegistry()
+			if err := tt.register(registry, server.URL); err != nil {
+				t.Fatalf("register returned error: %v", err)
+			}
+			if err := cloudflare.RegisterAIGatewayAuth(registry); err != nil {
+				t.Fatalf("RegisterAIGatewayAuth returned error: %v", err)
+			}
+			registerModel(t, registry, tt.model)
+
+			client := sigma.NewClient(
+				sigma.WithRegistry(registry),
+				sigma.WithCredentialStore(storedCloudflareStore(t, sigma.ProviderCloudflareAIGateway, map[string]string{
+					"CLOUDFLARE_ACCOUNT_ID": "stored-account",
+					"CLOUDFLARE_GATEWAY_ID": "stored-gateway",
+				})),
+				sigma.WithStoredProviderAuth(),
+			)
+			if _, err := client.Complete(context.Background(), tt.model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+
+			request := receiveRequest(t, requests)
+			if got := request.Path; got != tt.wantPath {
+				t.Fatalf("path = %q, want %q", got, tt.wantPath)
+			}
+			assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer stored-token")
+			assertHeader(t, request.Headers, tt.absentHeader, "")
+		})
 	}
-	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer stored-token")
-	assertHeader(t, request.Headers, "Authorization", "")
 }
 
 func TestAIGatewayResponsesStoredAPIKeyFallsBackToEnvironmentProviderConfig(t *testing.T) {
@@ -266,47 +276,6 @@ func TestAIGatewayResponsesStoredAPIKeyFallsBackToEnvironmentProviderConfig(t *t
 	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer stored-token")
 }
 
-func TestAIGatewayAnthropicUsesStoredProviderConfig(t *testing.T) {
-	requests := make(chan capturedRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captureRequest(t, requests, r)
-		writeAnthropicCompleted(w)
-	}))
-	t.Cleanup(server.Close)
-
-	model := cloudflareAnthropicModel()
-	registry := sigma.NewRegistry()
-	if err := cloudflare.RegisterAIGatewayAnthropic(
-		registry,
-		cloudflare.WithAnthropicBaseURL(server.URL+"/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}/anthropic/v1"),
-	); err != nil {
-		t.Fatalf("RegisterAIGatewayAnthropic returned error: %v", err)
-	}
-	if err := cloudflare.RegisterAIGatewayAuth(registry); err != nil {
-		t.Fatalf("RegisterAIGatewayAuth returned error: %v", err)
-	}
-	registerModel(t, registry, model)
-
-	client := sigma.NewClient(
-		sigma.WithRegistry(registry),
-		sigma.WithCredentialStore(storedCloudflareStore(t, sigma.ProviderCloudflareAIGateway, map[string]string{
-			"CLOUDFLARE_ACCOUNT_ID": "stored-account",
-			"CLOUDFLARE_GATEWAY_ID": "stored-gateway",
-		})),
-		sigma.WithStoredProviderAuth(),
-	)
-	if _, err := client.Complete(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}); err != nil {
-		t.Fatalf("Complete returned error: %v", err)
-	}
-
-	request := receiveRequest(t, requests)
-	if got, want := request.Path, "/stored-account/stored-gateway/anthropic/v1/messages"; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
-	}
-	assertHeader(t, request.Headers, "cf-aig-authorization", "Bearer stored-token")
-	assertHeader(t, request.Headers, "X-Api-Key", "")
-}
-
 func TestAIGatewayResponsesFallsBackToEnvironmentPlaceholders(t *testing.T) {
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "env-account")
 	t.Setenv("CLOUDFLARE_GATEWAY_ID", "env-gateway")
@@ -345,6 +314,8 @@ func TestAIGatewayResponsesFallsBackToEnvironmentPlaceholders(t *testing.T) {
 }
 
 func TestAIGatewayResponsesReportsMissingPlaceholderBeforeNetwork(t *testing.T) {
+	t.Parallel()
+
 	model := cloudflareResponsesModel()
 	registry := sigma.NewRegistry()
 	if err := cloudflare.RegisterAIGatewayResponses(
@@ -371,6 +342,8 @@ func TestAIGatewayResponsesReportsMissingPlaceholderBeforeNetwork(t *testing.T) 
 }
 
 func TestWorkersAIResolvesPlaceholderAndUsesBearerAuth(t *testing.T) {
+	t.Parallel()
+
 	requests := make(chan capturedRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		captureRequest(t, requests, r)
@@ -525,6 +498,8 @@ func TestWorkersAIStoredAPIKeyFallsBackToEnvironmentProviderConfig(t *testing.T)
 }
 
 func TestWorkersAIReportsMissingPlaceholderBeforeNetwork(t *testing.T) {
+	t.Parallel()
+
 	requests := make(chan capturedRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		captureRequest(t, requests, r)
