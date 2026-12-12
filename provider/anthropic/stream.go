@@ -253,7 +253,7 @@ func (p *streamParser) captureMessage(message streamMessage) error {
 	}
 	for index, content := range message.Content {
 		if supportedHostedResult(content.Type) {
-			if err := p.captureHostedResult(content); err != nil {
+			if err := p.captureHostedResult(index, content); err != nil {
 				return err
 			}
 		} else {
@@ -303,21 +303,21 @@ func (p *streamParser) handleContentBlockStop(ctx context.Context, index int) er
 
 func (p *streamParser) handleContentBlockStart(ctx context.Context, index int, content streamContent) error {
 	if supportedHostedResult(content.Type) {
-		return p.captureHostedResult(content)
+		return p.captureHostedResult(index, content)
 	}
 	switch content.Type {
 	case "fallback":
 		// A server-side fallback marks where one model's output gives way to
 		// another's. Before any output it is invisible; after output the two
 		// answers would be merged into one turn.
-		if len(p.text)+len(p.thinking)+len(p.toolCalls)+len(p.hostedResults) > 0 {
+		if p.nextBlock > 0 {
 			return sigma.NewProviderError(p.model.Provider, sigma.APIAnthropicMessages, p.model.ID, 0, "", 0,
 				[]byte(`{"error":{"type":"unsupported_fallback","message":"Anthropic performed an unsupported mid-output model fallback"}}`),
 				sigma.ErrProviderResponse)
 		}
 		return nil
 	case "text": //nolint:goconst
-		state := p.textState(index)
+		state := p.textState(index, content.Text)
 		if len(content.Citations) > 0 {
 			state.ProviderMetadata = addCitations(state.ProviderMetadata, content.Citations)
 		}
@@ -343,7 +343,7 @@ func (p *streamParser) handleContentBlockStart(ctx context.Context, index int, c
 func (p *streamParser) captureContent(index int, content streamContent) {
 	switch content.Type {
 	case "text":
-		state := p.textState(index)
+		state := p.textState(index, content.Text)
 		if content.Text != "" {
 			state.Set(content.Text)
 		}
@@ -401,7 +401,7 @@ func (p *streamParser) handleDelta(ctx context.Context, index int, delta streamD
 		return p.emitToolCall(ctx, index, delta.PartialJSON)
 	case "citations_delta":
 		if len(delta.Citation) > 0 {
-			state := p.textState(index)
+			state := p.textState(index, "")
 			state.ProviderMetadata = addCitations(state.ProviderMetadata, []map[string]any{delta.Citation})
 		}
 		return nil
@@ -424,7 +424,10 @@ func (p *streamParser) emitStart(ctx context.Context) error {
 }
 
 func (p *streamParser) emitText(ctx context.Context, index int, delta string) error {
-	state := p.textState(index)
+	if delta == "" {
+		return nil
+	}
+	state := p.textState(index, delta)
 	if !state.Started {
 		if err := p.writer.Emit(ctx, sigma.Event{
 			Kind:         sigma.EventKindTextStart,
@@ -433,9 +436,6 @@ func (p *streamParser) emitText(ctx context.Context, index int, delta string) er
 			return err
 		}
 		state.Started = true
-	}
-	if delta == "" {
-		return nil
 	}
 	text := state.Append(delta)
 	return p.writer.Emit(ctx, sigma.Event{
@@ -498,7 +498,7 @@ func (p *streamParser) emitToolCall(ctx context.Context, index int, argumentsDel
 func (p *streamParser) finalize(ctx context.Context) sigma.AssistantMessage {
 	contentByIndex := make(map[int]sigma.ContentBlock)
 	for _, state := range p.sortedText() {
-		if state.String() == "" && state.ProviderMetadata[hostedReplayKey] == nil && len(p.hostedResults[state.ContentIndex]) == 0 {
+		if state.ContentIndex < 0 {
 			continue
 		}
 		block := sigma.Text(state.String())
@@ -648,11 +648,16 @@ func anthropicToolCall(state *streamblocks.ToolCall) sigma.ToolCall {
 	return state.ToolCall()
 }
 
-func (p *streamParser) textState(index int) *streamblocks.Text {
+// Citations can precede the first text. Defer the public index until the
+// block contributes text or becomes a hosted result anchor.
+func (p *streamParser) textState(index int, text string) *streamblocks.Text {
 	state := p.text[index]
 	if state == nil {
-		state = &streamblocks.Text{ContentIndex: p.nextContentIndex()}
+		state = &streamblocks.Text{ContentIndex: -1}
 		p.text[index] = state
+	}
+	if state.ContentIndex < 0 && text != "" {
+		state.ContentIndex = p.nextContentIndex()
 	}
 	return state
 }

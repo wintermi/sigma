@@ -52,7 +52,7 @@ func (c *streamContent) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (p *streamParser) captureHostedResult(content streamContent) error {
+func (p *streamParser) captureHostedResult(index int, content streamContent) error {
 	id, _ := content.Raw["tool_use_id"].(string)
 	found := false
 	for _, call := range p.toolCalls {
@@ -66,6 +66,10 @@ func (p *streamParser) captureHostedResult(content streamContent) error {
 	}
 	if p.hostedResults == nil {
 		p.hostedResults = make(map[int][]map[string]any)
+	}
+	// An otherwise empty text block is retained when it anchors replay data.
+	if state := p.text[index-1]; state != nil && state.ContentIndex < 0 {
+		state.ContentIndex = p.nextContentIndex()
 	}
 	anchor := p.nextBlock - 1
 	p.hostedResults[anchor] = append(p.hostedResults[anchor], content.Raw)
