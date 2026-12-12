@@ -191,6 +191,33 @@ func TestValidateToolCallWithOptionsWrapsNestedArrays(t *testing.T) {
 			want: map[string]any{"grid": []any{[]any{json.Number("5")}, []any{json.Number("6")}}},
 		},
 		{
+			name: "repeated wrap guard keeps wrapped slice in union",
+			schema: sigma.Schema{
+				"type": "object",
+				"$defs": map[string]any{
+					"x": map[string]any{
+						"allOf": []any{
+							map[string]any{"type": "array"},
+							map[string]any{
+								"anyOf": []any{
+									map[string]any{"prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}}},
+									map[string]any{"items": map[string]any{"type": "integer"}},
+								},
+							},
+						},
+					},
+				},
+				"properties": map[string]any{
+					"a": map[string]any{
+						"$ref":        "#/$defs/x",
+						"prefixItems": []any{map[string]any{"not": map[string]any{"type": "integer"}}},
+					},
+				},
+			},
+			args: `{"a":"5"}`,
+			want: map[string]any{"a": []any{[]any{json.Number("5")}}},
+		},
+		{
 			name: "recursive tree",
 			schema: sigma.Schema{
 				"type":       "object",

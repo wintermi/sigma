@@ -152,6 +152,9 @@ func (context *validationContext) coerceWrappedValue(schema map[string]any, valu
 	}
 	key := at.location + pointer
 	if slices.Contains(at.wraps, key) {
+		if at.fromSingle {
+			return []any{value}, nil
+		}
 		return value, nil
 	}
 	element, err := context.coerceValue(items, value, path+"[0]", toolName, schemaPosition{location: key, wraps: append(slices.Clip(at.wraps), key)})
@@ -261,7 +264,7 @@ func (context *validationContext) coerceNestedValue(schema map[string]any, value
 	case []any:
 		// A reference or branch may have wrapped the same value already.
 		// Apply sibling item rules with its wrap history, as for a direct wrap.
-		if at.fromSingle {
+		if at.fromSingle && len(container) == 1 {
 			return context.coerceWrappedValue(schema, container[0], path, toolName, at)
 		}
 		if err := context.coerceArray(schema, container, path, toolName, at); err != nil {
