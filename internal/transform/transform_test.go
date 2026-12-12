@@ -766,6 +766,23 @@ func TestTransformRepairsInstructionsBeforeRoleConversion(t *testing.T) {
 	}
 }
 
+func TestGroupToolResultsKeepsReusedIDsAndParallelResultsInOrder(t *testing.T) {
+	t.Parallel()
+	first := sigma.Message{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("a", "first", nil)}}
+	second := sigma.Message{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{
+		sigma.ToolCallBlock("a", "second", nil), sigma.ToolCallBlock("b", "other", nil),
+	}}
+	messages := []sigma.Message{
+		first, sigma.ToolResult("a", "first result"),
+		second, sigma.ToolResult("b", "immediate"), sigma.UserText("continue"), sigma.ToolResult("a", "delayed"),
+	}
+	want := []sigma.Message{first, messages[1], second, messages[3], messages[5], messages[4]}
+	got := GroupToolResults(messages)
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(GroupToolResults(got), want) {
+		t.Fatalf("incorrectly grouped results: %v", got)
+	}
+}
+
 func TestDelayedToolResultOnlyAnswersNearestCallWithReusedID(t *testing.T) {
 	t.Parallel()
 	call := func(name string) sigma.Message {

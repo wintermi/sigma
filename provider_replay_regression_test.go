@@ -157,6 +157,49 @@ func TestProviderNumericPersistenceReplay(t *testing.T) {
 	}
 }
 
+func TestDelayedToolResultReplayOrder(t *testing.T) {
+	t.Parallel()
+	for _, route := range []string{"openai", "anthropic", "responses"} {
+		t.Run(route, func(t *testing.T) {
+			t.Parallel()
+			client, model, wire := replayClient(t, route, replayAnthropicStart+replayAnthropicDone)
+			req := sigma.Request{Messages: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("call_a", "lookup", map[string]any{})}},
+				sigma.UserText("next question"),
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("call_b", "read", map[string]any{})}},
+				sigma.ToolResult("call_b", "immediate answer"),
+				sigma.ToolResult("call_a", "delayed answer"),
+			}}
+			// Only the outgoing request matters for this replay check.
+			_, _ = client.Complete(t.Context(), model, req)
+			var payload struct {
+				Messages []json.RawMessage
+				Input    []json.RawMessage
+			}
+			if err := json.Unmarshal(wire.body, &payload); err != nil {
+				t.Fatal(err)
+			}
+			items := payload.Messages
+			want := []string{"call_a", "delayed answer", "next question", "call_b", "immediate answer"}
+			if route == "responses" {
+				items = payload.Input
+				want = []string{"call_a", "next question", "call_b", "immediate answer", "delayed answer"}
+			}
+			if len(items) != len(want) {
+				t.Fatalf("expected one result per call: %s", wire.body)
+			}
+			for i, text := range want {
+				if !strings.Contains(string(items[i]), text) {
+					t.Fatalf("want %q at index %d: %s", text, i, wire.body)
+				}
+			}
+			if req.Messages[1].Role != sigma.RoleUser || req.Messages[4].ToolCallID != "call_a" {
+				t.Fatal("reordered caller history")
+			}
+		})
+	}
+}
+
 func TestAnthropicHostedPersistenceReplay(t *testing.T) {
 	t.Parallel()
 	for _, route := range []string{"anthropic", "vertex-anthropic"} {

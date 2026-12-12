@@ -146,6 +146,48 @@ func Transform(input Input) (sigma.Request, error) {
 	return output, nil
 }
 
+// GroupToolResults moves delayed results next to their calls for protocols
+// that require all results before the next turn. Run it after replay repair.
+func GroupToolResults(messages []sigma.Message) []sigma.Message {
+	endByCall := make(map[string]int)
+	before := make(map[int][]int)
+	moved := make(map[int]bool)
+	for i, message := range messages {
+		switch message.Role {
+		case sigma.RoleUser, sigma.RoleDeveloper:
+			continue
+		case sigma.RoleAssistant:
+			end := i + 1
+			for end < len(messages) && messages[end].Role == sigma.RoleTool {
+				end++
+			}
+			for _, call := range message.Content {
+				if isClientToolCall(call) {
+					endByCall[call.ToolCallID] = end
+				}
+			}
+		case sigma.RoleTool:
+			if end, ok := endByCall[message.ToolCallID]; ok && i >= end {
+				before[end] = append(before[end], i)
+				moved[i] = true
+			}
+		}
+	}
+	if len(moved) == 0 {
+		return messages
+	}
+	grouped := make([]sigma.Message, 0, len(messages))
+	for i, message := range messages {
+		for _, index := range before[i] {
+			grouped = append(grouped, messages[index])
+		}
+		if !moved[i] {
+			grouped = append(grouped, message)
+		}
+	}
+	return grouped
+}
+
 // DropUnansweredToolCalls returns a copy of req with synthetic error tool
 // results inserted for replayed assistant tool calls that have no result.
 func DropUnansweredToolCalls(req sigma.Request) sigma.Request {

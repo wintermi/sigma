@@ -72,6 +72,7 @@ func messagesPayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 	if compat.claudeCodeIdentity {
 		normalizeToolName = toClaudeCodeToolName
 	}
+	transformed.Messages = transform.GroupToolResults(transformed.Messages)
 	deferredTools := transform.PlanDeferredTools(transformed, compat.supportsToolReferences, normalizeToolName)
 	clientToolNames := make(map[string]struct{})
 	for _, tool := range transformed.Tools {
