@@ -371,8 +371,7 @@ func responsesMessage(model sigma.Model, message sigma.Message, messageIndex int
 			"content":          content,
 		}}, nil
 	case sigma.RoleAssistant:
-		// Call IDs can be reused in later turns. Only the current turn can supply a result's name.
-		clear(toolNamesByCallID)
+		// Each result uses the most recent preceding call with its ID.
 		recordResponsesToolNames(toolNamesByCallID, message, ids)
 		return responsesAssistantItems(model, message, messageIndex, ids, deferredTools, grammarToolInputProperties, storedItems)
 	case sigma.RoleTool:

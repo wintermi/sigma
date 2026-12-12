@@ -344,3 +344,24 @@ func TestResponsesToolResultUsesPrecedingTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestResponsesRetainsEarlierToolNameUntilIDIsReused(t *testing.T) {
+	t.Parallel()
+	req := sigma.Request{Messages: []sigma.Message{
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("a|ctc_1", "parse", map[string]any{"command": "x"})}},
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("a", "read", map[string]any{})}},
+		sigma.ToolResult("a", "ok"), sigma.ToolResult("a|ctc_1", "parsed"),
+	}}
+	data, err := sigma.MarshalRequest(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sigma.UnmarshalRequest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := responsesInput(sigma.Model{}, restored, responsesDeferredToolsNone, nil, map[string]string{"parse": "command"}, false)
+	if err != nil || len(items) != 4 || items[3]["type"] != "custom_tool_call_output" || items[3]["call_id"] != items[0]["call_id"] || items[3]["call_id"] == items[2]["call_id"] {
+		t.Fatalf("lost distinct results: %v, %v", items, err)
+	}
+}
