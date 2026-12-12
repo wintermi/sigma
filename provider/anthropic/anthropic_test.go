@@ -3884,32 +3884,17 @@ func TestOAuthNormalizesToolChoiceName(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		opt  func() (sigma.Option, func(*testing.T))
+		name          string
+		tool          string
+		raw           bool
+		addBashClient bool
+		want          string
 	}{
-		{
-			name: "typed tool choice",
-			opt: func() (sigma.Option, func(*testing.T)) {
-				return sigma.WithAnthropicOptions(sigma.AnthropicOptions{
-					ToolChoice: &sigma.AnthropicToolChoice{
-						Type: sigma.AnthropicToolChoiceTool,
-						Name: "read",
-					},
-				}), nil
-			},
-		},
-		{
-			name: "raw provider option tool_choice",
-			opt: func() (sigma.Option, func(*testing.T)) {
-				rawChoice := map[string]any{"type": "tool", "name": "read"}
-				return sigma.WithProviderOption(sigma.ProviderAnthropic, "tool_choice", rawChoice), func(t *testing.T) {
-					t.Helper()
-					if got, want := rawChoice["name"], "read"; got != want {
-						t.Fatalf("caller raw tool_choice mutated: got %v, want %q", got, want)
-					}
-				}
-			},
-		},
+		{name: "typed client tool", tool: "read", want: "Read"},
+		{name: "raw client tool", tool: "read", raw: true, want: "Read"},
+		{name: "typed provider tool", tool: "bash", want: "bash"},
+		{name: "raw provider tool", tool: "bash", raw: true, want: "bash"},
+		{name: "provider tool alongside similarly named client", tool: "bash", addBashClient: true, want: "bash"},
 	}
 
 	for _, tt := range tests {
@@ -3927,9 +3912,24 @@ func TestOAuthNormalizesToolChoiceName(t *testing.T) {
 			client := anthropicTestClient(t, model.Provider, model, server.URL)
 			req := sigma.Request{
 				Messages: []sigma.Message{sigma.UserText("test")},
-				Tools:    []sigma.Tool{{Name: "read", InputSchema: sigma.Schema{"type": "object"}}},
+				Tools: []sigma.Tool{
+					{Name: "read", InputSchema: sigma.Schema{"type": "object"}},
+					{Name: "bash", ProviderDefinedType: "bash_20250124"},
+				},
 			}
-			opt, checkCaller := tt.opt()
+			if tt.addBashClient {
+				req.Tools = append(req.Tools, sigma.Tool{Name: "Bash", InputSchema: sigma.Schema{"type": "object"}})
+			}
+			var opt sigma.Option
+			var rawChoice map[string]any
+			if tt.raw {
+				rawChoice = map[string]any{"type": "tool", "name": tt.tool}
+				opt = sigma.WithProviderOption(sigma.ProviderAnthropic, "tool_choice", rawChoice)
+			} else {
+				opt = sigma.WithAnthropicOptions(sigma.AnthropicOptions{
+					ToolChoice: &sigma.AnthropicToolChoice{Type: sigma.AnthropicToolChoiceTool, Name: tt.tool},
+				})
+			}
 			if _, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("sk-ant-oat-fixture"), opt); err != nil {
 				t.Fatalf("Complete returned error: %v", err)
 			}
@@ -3939,11 +3939,11 @@ func TestOAuthNormalizesToolChoiceName(t *testing.T) {
 			if !ok {
 				t.Fatalf("tool_choice = %#v, want map", body["tool_choice"])
 			}
-			if got, want := choice["name"], "Read"; got != want {
+			if got, want := choice["name"], tt.want; got != want {
 				t.Fatalf("tool_choice name = %v, want %q", got, want)
 			}
-			if checkCaller != nil {
-				checkCaller(t)
+			if tt.raw && rawChoice["name"] != tt.tool {
+				t.Fatalf("caller raw tool_choice mutated: got %v, want %q", rawChoice["name"], tt.tool)
 			}
 		})
 	}

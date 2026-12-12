@@ -127,7 +127,19 @@ func messagesPayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		}
 		payload["tools"] = tools
 	}
-	if err := addProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, normalizeToolName); err != nil {
+	normalizeChoiceName := func(name string) string {
+		normalized := normalizeToolName(name)
+		if _, client := clientToolNames[normalized]; !client || normalized == name {
+			return name
+		}
+		for _, tool := range transformed.Tools {
+			if tool.ProviderDefinedType != "" && tool.Name == name {
+				return name
+			}
+		}
+		return normalized
+	}
+	if err := addProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, normalizeChoiceName); err != nil {
 		return nil, err
 	}
 	if opts.AnthropicOptions != nil && opts.AnthropicOptions.EnableRefusalFallbacks {
