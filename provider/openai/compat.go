@@ -42,9 +42,7 @@ type completionsCompat struct {
 	openRouterRouting                           *sigma.OpenRouterRoutingPreference
 	vercelAIGatewayRouting                      *sigma.VercelAIGatewayRoutingPreference
 	deferredToolsMode                           deferredToolsMode
-	// classifiesEmptyNativeStops enables OpenRouter's native reason handling
-	// for empty turns. Unknown reasons preserve the original end-turn stop.
-	classifiesEmptyNativeStops bool
+	classifyEmptyStop                           func(sigma.Model, string) (sigma.StopReason, error)
 }
 
 type deferredToolsMode string
@@ -162,7 +160,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 			compat.cacheControlFormat = sigma.OpenAICompletionsCacheControlAnthropic
 		}
 		compat.openRouterRouting = &sigma.OpenRouterRoutingPreference{}
-		compat.classifiesEmptyNativeStops = true
+		compat.classifyEmptyStop = openRouterEmptyStop
 	case provider == sigma.ProviderDeepSeek || strings.Contains(host, "deepseek.com"):
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningUnsupported
 		compat.supportsStreamingUsage = true

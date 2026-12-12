@@ -30,7 +30,7 @@ func TestStreamAlternativesRemainSeparate(t *testing.T) {
 		for _, frame := range frames {
 			wire.WriteString("data: " + frame + "\n\n")
 		}
-		final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenAI, ID: "test"}, nil, true, false)
+		final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenAI, ID: "test"}, nil, completionsCompat{supportsFinishReason: true})
 		writer.Close()
 		<-done
 		if err != nil {

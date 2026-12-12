@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -147,7 +146,6 @@ type completionStreamParser struct {
 	metadata         map[string]any
 	sources          []map[string]any
 	reasoningDetails reasoningDetails
-	sawFinishReason  bool
 	sawLegacyCall    bool
 }
 
@@ -155,7 +153,7 @@ type completionCustomToolCall struct {
 	closed bool
 }
 
-func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, supportsFinishReason, classifiesEmptyNativeStops bool) (sigma.AssistantMessage, error) {
+func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, compat completionsCompat) (sigma.AssistantMessage, error) {
 	parser := completionStreamParser{
 		writer:          writer,
 		model:           model,
@@ -178,42 +176,9 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		}
 		return parser.handleEvent(ctx, event)
 	})
-	if err != nil {
-		return parser.finalize(ctx), err
-	}
-	if !parser.sawFinishReason && (supportsFinishReason || !sawDone) {
-		return parser.finalize(ctx), errors.New("openai completions: stream ended without finish_reason")
-	}
-	if parser.finishReason == sigma.StopReasonUnknown {
-		return parser.finalize(ctx), nativeFinishReasonError(model, parser.rawFinishReason, parser.nativeReason)
-	}
 	final := parser.finalize(ctx)
-	if parser.sawLegacyCall {
-		return final, completionsStreamProviderError(model, &streamError{Message: "Unsupported legacy function call"})
-	}
-	if final.StopReason == sigma.StopReasonToolCalls {
-		final.StopReason, err = parser.toolFinishReason()
-		return final, err
-	}
-	if classifiesEmptyNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
-		final.StopReason, err = openRouterEmptyStop(model, parser.nativeReason)
-		return final, err
-	}
-	return final, nil
-}
-
-// OpenRouter can report a filter or generation failure as a normal stop.
-// Preserve turns that produced visible output or a tool call.
-func emptyCompletionStop(final sigma.AssistantMessage) bool {
-	if final.StopReason != sigma.StopReasonEndTurn {
-		return false
-	}
-	for _, block := range final.Content {
-		if block.Type == sigma.ContentBlockToolCall || block.Type == sigma.ContentBlockText && strings.TrimSpace(block.Text) != "" {
-			return false
-		}
-	}
-	return true
+	final.StopReason, err = compat.finish(&parser, sawDone, err)
+	return final, err
 }
 
 func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Event) error {
@@ -268,7 +233,6 @@ func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Even
 			if err := providerFinishReasonError(p.model, *choice.FinishReason); err != nil {
 				return err
 			}
-			p.sawFinishReason = true
 			p.finishReason = stopReason(*choice.FinishReason)
 		}
 		if len(choice.Logprobs) > 0 && !bytes.Equal(bytes.TrimSpace(choice.Logprobs), []byte("null")) {
@@ -685,13 +649,6 @@ func (p *completionStreamParser) finalize(ctx context.Context) sigma.AssistantMe
 		first.ProviderMetadata[orderedReasoningDetailsMetadataKey] = validatedReasoningDetails(reasoningDetails)
 		p.final.Content[0] = first
 	}
-	if p.finishReason != "" {
-		p.final.StopReason = p.finishReason
-	} else if len(p.toolCalls) > 0 {
-		p.final.StopReason = sigma.StopReasonToolCalls
-	} else {
-		p.final.StopReason = sigma.StopReasonEndTurn
-	}
 	if p.usage != nil {
 		usage, cost := sigma.AccountUsage(p.model, *p.usage)
 		p.final.Usage = &usage
@@ -891,89 +848,6 @@ func streamContentText(raw json.RawMessage) (string, bool, error) {
 		builder.WriteString(part.Text)
 	}
 	return builder.String(), found, nil
-}
-
-// Some compatible servers end a plain answer with tool_calls. Recover only
-// when the stream contains visible text and no invocation data.
-func (p *completionStreamParser) toolFinishReason() (sigma.StopReason, error) {
-	if len(p.toolCalls) == 0 {
-		if p.rawFinishReason == "tool_calls" && p.text != nil && strings.TrimSpace(p.text.String()) != "" {
-			return sigma.StopReasonEndTurn, nil
-		}
-		return sigma.StopReasonError, completionsStreamProviderError(p.model, &streamError{Message: "Tool call finish reason without a supported tool call"})
-	}
-	for _, call := range p.toolCalls {
-		if strings.TrimSpace(call.Name()) == "" || strings.TrimSpace(call.ID()) == "" {
-			return sigma.StopReasonError, completionsStreamProviderError(p.model, &streamError{Message: "Incomplete tool call identity"})
-		}
-	}
-	return sigma.StopReasonToolCalls, nil
-}
-
-func stopReason(reason string) sigma.StopReason {
-	switch reason {
-	case "stop", "end":
-		return sigma.StopReasonEndTurn
-	case "length":
-		return sigma.StopReasonMaxTokens
-	case "tool_calls", "function_call":
-		return sigma.StopReasonToolCalls
-	case "content_filter":
-		return sigma.StopReasonContentFilter
-	default:
-		return sigma.StopReasonUnknown
-	}
-}
-
-// openRouterEmptyStop classifies the upstream reason when OpenRouter reports
-// a normal stop without visible output. Unknown native reasons stay successful.
-func openRouterEmptyStop(model sigma.Model, native string) (sigma.StopReason, error) {
-	reason := strings.ToLower(native)
-	switch reason {
-	case "safety", "recitation", "language", "blocklist", "prohibited_content", "spii",
-		"image_safety", "image_prohibited_content", "image_recitation", "refusal",
-		"guardrail_intervened", "content_filter":
-		return sigma.StopReasonContentFilter, nil
-	case "length", "max_tokens":
-		return sigma.StopReasonMaxTokens, nil
-	case "model_context_window_exceeded":
-		return sigma.StopReasonError, nativeFinishReasonError(model, reason, native)
-	case "malformed_response", "malformed_function_call", "unexpected_tool_call",
-		"too_many_tool_calls", "missing_thought_signature", "other", "finish_reason_unspecified",
-		"image_other", "no_image", "error", "insufficient_system_resource":
-		return sigma.StopReasonError, completionsStreamProviderError(model, &streamError{
-			Message: "Provider returned an empty response (native_finish_reason: " + native + ")",
-		})
-	default:
-		return sigma.StopReasonEndTurn, nil
-	}
-}
-
-func providerFinishReasonError(model sigma.Model, reason string) error {
-	switch reason {
-	case "network_error", "model_context_window_exceeded":
-		return finishReasonError(model, reason)
-	default:
-		return nil
-	}
-}
-
-func finishReasonError(model sigma.Model, reason string) error {
-	return nativeFinishReasonError(model, reason, "")
-}
-
-// nativeFinishReasonError appends a differing native finish reason to the
-// message, keeping the "Provider finish_reason:" prefix classification matches.
-func nativeFinishReasonError(model sigma.Model, reason string, nativeReason string) error {
-	message := "Provider finish_reason: " + reason
-	if nativeReason != "" && nativeReason != reason {
-		message += " (native_finish_reason: " + nativeReason + ")"
-	}
-	return completionsStreamProviderError(model, &streamError{
-		Message: message,
-		Type:    reason,
-		Code:    reason,
-	})
 }
 
 func intPtr(value int) *int {

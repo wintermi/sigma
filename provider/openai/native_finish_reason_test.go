@@ -16,10 +16,10 @@ import (
 
 func parseOpenRouterTestStream(t *testing.T, frames ...string) (sigma.AssistantMessage, error) {
 	t.Helper()
-	return parseNativeReasonTestStream(t, true, frames...)
+	return parseNativeReasonTestStream(t, sigma.ProviderOpenRouter, "", frames...)
 }
 
-func parseNativeReasonTestStream(t *testing.T, classifiesEmptyNativeStops bool, frames ...string) (sigma.AssistantMessage, error) {
+func parseNativeReasonTestStream(t *testing.T, provider sigma.ProviderID, baseURL string, frames ...string) (sigma.AssistantMessage, error) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -34,7 +34,8 @@ func parseNativeReasonTestStream(t *testing.T, classifiesEmptyNativeStops bool, 
 	for _, frame := range frames {
 		wire.WriteString("data: " + frame + "\n\n")
 	}
-	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, nil, true, classifiesEmptyNativeStops)
+	model := sigma.Model{Provider: provider, ID: "google/gemini-test"}
+	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, model, nil, openAICompletionsCompat(model, baseURL))
 	writer.Close()
 	<-done
 	return final, err
@@ -129,20 +130,18 @@ func TestCompletionsStreamFlagsEmptyFailedNativeStopsOnlyForOpenRouter(t *testin
 		`{"choices":[{"delta":{"reasoning":"Let me think."}}]}`,
 		`{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"MALFORMED_RESPONSE"}]}`,
 	}
-	if _, err := parseNativeReasonTestStream(t, false, frames...); err != nil {
-		t.Fatalf("parseCompletionsStream returned error without the OpenRouter check: %v", err)
-	}
 	for _, tt := range []struct {
-		model   sigma.Model
-		baseURL string
-		want    bool
+		provider sigma.ProviderID
+		baseURL  string
+		wantErr  bool
 	}{
-		{model: sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, want: true},
-		{model: sigma.Model{Provider: "custom", ID: "google/gemini-test"}, baseURL: "https://openrouter.ai/api/v1", want: true},
-		{model: sigma.Model{Provider: sigma.ProviderOpenAI, ID: "gpt-test"}, baseURL: "https://api.openai.com/v1"},
+		{provider: sigma.ProviderOpenRouter, wantErr: true},
+		{provider: "custom", baseURL: "https://openrouter.ai/api/v1", wantErr: true},
+		{provider: sigma.ProviderOpenAI, baseURL: "https://api.openai.com/v1"},
 	} {
-		if got := openAICompletionsCompat(tt.model, tt.baseURL).classifiesEmptyNativeStops; got != tt.want {
-			t.Errorf("%s at %q: classifiesEmptyNativeStops = %v, want %v", tt.model.Provider, tt.baseURL, got, tt.want)
+		_, err := parseNativeReasonTestStream(t, tt.provider, tt.baseURL, frames...)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s at %q: got %v, want error=%t", tt.provider, tt.baseURL, err, tt.wantErr)
 		}
 	}
 }
@@ -173,7 +172,7 @@ func TestCompletionsStreamReportsNativeFinishReason(t *testing.T) {
 
 func TestCompletionsRejectsReusedIDAcrossStreamIndexes(t *testing.T) {
 	t.Parallel()
-	_, err := parseNativeReasonTestStream(t, false,
+	_, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "",
 		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"dup","function":{"name":"first","arguments":"{}"}}]}}]}`,
 		`{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"dup","function":{"name":"second","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
 	if !errors.Is(err, sigma.ErrProviderResponse) {
@@ -192,11 +191,11 @@ func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 		{`{"choices":[{"delta":{"content":"answer","function_call":{"name":"read"}},"finish_reason":"function_call"}]}`},
 		{`{"choices":[{"delta":{"content":"answer","tool_calls":[{"id":"bad","function":{"arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`},
 	} {
-		if _, err := parseNativeReasonTestStream(t, false, frames...); !errors.Is(err, sigma.ErrProviderResponse) {
+		if _, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "", frames...); !errors.Is(err, sigma.ErrProviderResponse) {
 			t.Fatalf("frames %v: expected a provider error, got %v", frames, err)
 		}
 	}
-	final, err := parseNativeReasonTestStream(t, false, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
+	final, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "", `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
 	if err != nil || len(final.Content) != 1 || final.StopReason != sigma.StopReasonToolCalls {
 		t.Fatalf("valid tool call failed: %v, %v", final, err)
 	}
@@ -219,6 +218,14 @@ func TestOpenRouterFilteredStopsDoNotAdviseRetry(t *testing.T) {
 		if err != nil || visible.StopReason != sigma.StopReasonEndTurn {
 			t.Fatalf("%s changed visible turn: %v, %v", reason, visible, err)
 		}
+	}
+}
+
+func TestOpenRouterToolFinishTakesPrecedenceOverNativeStop(t *testing.T) {
+	t.Parallel()
+	final, err := parseOpenRouterTestStream(t, `{"choices":[{"delta":{},"finish_reason":"tool_calls","native_finish_reason":"SAFETY"}]}`)
+	if !errors.Is(err, sigma.ErrProviderResponse) || final.StopReason != sigma.StopReasonError {
+		t.Fatalf("empty tool finish was reclassified: %v, %v", final.StopReason, err)
 	}
 }
 
@@ -260,7 +267,7 @@ func TestOpenRouterEmptyNativeLimits(t *testing.T) {
 
 func TestCompletionsKeepsVisibleAnswerWithoutToolData(t *testing.T) {
 	t.Parallel()
-	final, err := parseNativeReasonTestStream(t, false,
+	final, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "",
 		`{"choices":[{"delta":{"content":"answer"}}]}`,
 		`{"choices":[{"delta":{"tool_calls":[]},"finish_reason":"tool_calls"}]}`)
 	if err != nil || final.StopReason != sigma.StopReasonEndTurn || len(final.Content) != 1 || final.Content[0].Text != "answer" || final.ProviderMetadata["finish_reason"] != "tool_calls" {
