@@ -28,8 +28,10 @@ classification, recommendation, or other similarity workflows. Do not use
 ## Basic Usage
 
 ```go
-registry := sigma.NewRegistry()
-_ = openai.RegisterEmbeddings(registry, sigma.ProviderOpenAI)
+registry := sigma.DefaultRegistry()
+if err := openai.RegisterEmbeddings(registry, sigma.ProviderOpenAI); err != nil {
+	return err
+}
 
 client := sigma.NewClient(sigma.WithRegistry(registry))
 model, ok := client.GetEmbeddingModel(sigma.ProviderOpenAI, "text-embedding-3-small")
