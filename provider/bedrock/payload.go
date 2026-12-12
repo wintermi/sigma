@@ -171,6 +171,7 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		return ConverseRequest{}, err
 	}
 
+	transformed.Messages = transform.GroupToolResults(transformed.Messages)
 	messages, err := converseMessages(model, transformed)
 	if err != nil {
 		return ConverseRequest{}, err

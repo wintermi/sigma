@@ -66,6 +66,7 @@ func generativePayload(model sigma.Model, req sigma.Request, opts sigma.Options)
 		return nil, err
 	}
 
+	transformed.Messages = transform.GroupToolResults(transformed.Messages)
 	contents, err := googleContents(model, transformed)
 	if err != nil {
 		return nil, err

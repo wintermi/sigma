@@ -49,6 +49,33 @@ func TestConverseMergesConsecutiveTurnsOfOneRole(t *testing.T) {
 	}
 }
 
+func TestConverseGroupsDelayedToolResultsWithTheirCalls(t *testing.T) {
+	t.Parallel()
+	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
+	req := sigma.Request{Messages: []sigma.Message{
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("call_a", "lookup", map[string]any{})}},
+		sigma.UserText("next question"),
+		{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("call_b", "read", map[string]any{})}},
+		sigma.ToolResult("call_b", "immediate answer"),
+		sigma.ToolResult("call_a", "delayed answer"),
+	}}
+	payload, err := conversePayload(model, req, sigma.Options{}, Config{Region: "us-east-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Messages) != 4 {
+		t.Fatalf("expected two call/result pairs, got %+v", payload.Messages)
+	}
+	first, second := payload.Messages[1].Content, payload.Messages[3].Content
+	if len(first) != 2 || first[0].ToolResult == nil || first[0].ToolResult.ToolUseID != "call_a" ||
+		len(first[0].ToolResult.Content) != 1 || first[0].ToolResult.Content[0].Text != "delayed answer" || first[1].Text != "next question" {
+		t.Fatalf("expected delayed result before user text, got %+v", first)
+	}
+	if len(second) != 1 || second[0].ToolResult == nil || second[0].ToolResult.ToolUseID != "call_b" {
+		t.Fatalf("expected only the second result, got %+v", second)
+	}
+}
+
 // Claude with thinking enabled rejects an assistant turn that does not start
 // with its reasoning, so a kept partial turn merged ahead of a signed turn
 // must not lead the merged turn with its text.

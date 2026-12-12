@@ -159,7 +159,7 @@ func TestProviderNumericPersistenceReplay(t *testing.T) {
 
 func TestDelayedToolResultReplayOrder(t *testing.T) {
 	t.Parallel()
-	for _, route := range []string{"openai", "anthropic", "responses"} {
+	for _, route := range []string{"openai", "anthropic", "responses", "google", "vertex-google"} {
 		t.Run(route, func(t *testing.T) {
 			t.Parallel()
 			client, model, wire := replayClient(t, route, replayAnthropicStart+replayAnthropicDone)
@@ -175,13 +175,18 @@ func TestDelayedToolResultReplayOrder(t *testing.T) {
 			var payload struct {
 				Messages []json.RawMessage
 				Input    []json.RawMessage
+				Contents []json.RawMessage
 			}
 			if err := json.Unmarshal(wire.body, &payload); err != nil {
 				t.Fatal(err)
 			}
 			items := payload.Messages
 			want := []string{"call_a", "delayed answer", "next question", "call_b", "immediate answer"}
-			if route == "responses" {
+			switch route {
+			case "google", "vertex-google":
+				items = payload.Contents
+				want = []string{"lookup", "delayed answer", "next question", "read", "immediate answer"}
+			case "responses":
 				items = payload.Input
 				want = []string{"call_a", "next question", "call_b", "immediate answer", "delayed answer"}
 			}
