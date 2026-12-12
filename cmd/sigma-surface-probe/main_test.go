@@ -378,9 +378,7 @@ func TestOpenCodeProbeCasesFollowRoutedAPI(t *testing.T) {
 	}
 }
 
-// DeepSeek-format models, OpenCode Go Hy3 and Hy4, and Qwen3.7 Plus take only
-// the thinking object; the raw scalar forms fail upstream without saying
-// anything about sigma.
+// DeepSeek-format models and OpenCode Go Hy4 reject scalar thinking controls.
 func TestProbeCasesSkipRejectedScalarThinkingControls(t *testing.T) {
 	t.Parallel()
 
@@ -390,10 +388,8 @@ func TestProbeCasesSkipRejectedScalarThinkingControls(t *testing.T) {
 		scalar bool
 	}{
 		{id: "deepseek-v4-pro"},
-		{id: "hy3"},
 		{id: "hy4"},
-		{id: "qwen3.7-plus"},
-		{id: "hy4-preview", scalar: true},
+		{id: "hy4-flash", scalar: true},
 	} {
 		cases := route.Cases(route, route.Model(route, tt.id))
 		for _, name := range []string{"thinking_string_none", "thinking_bool_false"} {
@@ -417,7 +413,7 @@ func TestProbeCasesCheckReasoningEffortNoneWhereSigmaSendsIt(t *testing.T) {
 		id   string
 		want bool
 	}{
-		{id: "hy3", want: true},
+		{id: "hy4-flash", want: true},
 		{id: "hy4", want: true},
 		{id: "minimax-m3"},
 		{id: "glm-5.3"},

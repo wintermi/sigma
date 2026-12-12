@@ -20,8 +20,17 @@ import (
 
 func TestAstraCatalogReasoningAndToolReplay(t *testing.T) {
 	t.Parallel()
-	for _, provider := range []sigma.ProviderID{sigma.ProviderOpenAI, sigma.ProviderOpenAICodex} {
-		t.Run(string(provider), func(t *testing.T) {
+	for _, tc := range []struct {
+		provider sigma.ProviderID
+		id       sigma.ModelID
+	}{
+		{sigma.ProviderOpenAI, "gpt-6-astra"},
+		{sigma.ProviderOpenAICodex, "gpt-6-astra"},
+		{sigma.ProviderOpenAI, "gpt-6.3-astra"},
+		{sigma.ProviderOpenAICodex, "gpt-6.3-astra"},
+	} {
+		provider := tc.provider
+		t.Run(fmt.Sprintf("%s/%s", provider, tc.id), func(t *testing.T) {
 			t.Parallel()
 			var calls atomic.Int32
 			requests := make(chan capturedRequest, 1)
@@ -31,7 +40,7 @@ func TestAstraCatalogReasoningAndToolReplay(t *testing.T) {
 				writeResponsesSSE(t, w, responsesCompletedEvent)
 			}))
 			t.Cleanup(server.Close)
-			model, client := astraCatalogClient(t, provider, server.URL)
+			model, client := astraCatalogClient(t, provider, tc.id, server.URL)
 			for _, level := range []sigma.ThinkingLevel{
 				sigma.ThinkingLevelOff, sigma.ThinkingLevelMinimal,
 				sigma.ThinkingLevelLow, sigma.ThinkingLevelMedium, sigma.ThinkingLevelHigh,
@@ -67,7 +76,7 @@ func TestAstraCatalogReasoningAndToolReplay(t *testing.T) {
 					if provider == sigma.ProviderOpenAICodex {
 						wantPath = "/codex/responses"
 					}
-					if request.Path != wantPath || payload["model"] != "gpt-6-astra" {
+					if request.Path != wantPath || payload["model"] != string(tc.id) {
 						t.Fatalf("wrong route/model: %s, %v", request.Path, payload["model"])
 					}
 					// GPT-6 sends the effort as a trailing configuration_update item
@@ -128,7 +137,7 @@ func TestAstraCatalogUsagePricing(t *testing.T) {
 `, tier.name, inputTokens))
 					}))
 					t.Cleanup(server.Close)
-					model, client := astraCatalogClient(t, provider, server.URL)
+					model, client := astraCatalogClient(t, provider, "gpt-6-astra", server.URL)
 					final, err := client.Complete(context.Background(), model,
 						sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}})
 					if err != nil {
@@ -176,11 +185,11 @@ func TestAstraCatalogUsagePricing(t *testing.T) {
 	}
 }
 
-func astraCatalogClient(t *testing.T, provider sigma.ProviderID, baseURL string) (sigma.Model, *sigma.Client) {
+func astraCatalogClient(t *testing.T, provider sigma.ProviderID, id sigma.ModelID, baseURL string) (sigma.Model, *sigma.Client) {
 	t.Helper()
-	model, ok := sigma.DefaultRegistry().Model(provider, "gpt-6-astra")
+	model, ok := sigma.DefaultRegistry().Model(provider, id)
 	if !ok {
-		t.Fatalf("missing catalog model %s/gpt-6-astra", provider)
+		t.Fatalf("missing catalog model %s/%s", provider, id)
 	}
 	if model.ContextWindow != 272000 || model.MaxOutputTokens != 128000 || model.DefaultTransport != sigma.TransportSSE {
 		t.Fatalf("unexpected Astra limits or default transport: %+v", model)

@@ -2053,14 +2053,12 @@ func skipOpenAICompatibleProbeCase(route routeSpec, model sigma.Model, name stri
 }
 
 // rejectsScalarThinking reports models that accept only a thinking object.
-// DeepSeek-format models take the object sigma sends. OpenCode Go Hy3, Hy4,
-// and Qwen3.7 Plus share their catalog format with siblings that accept
-// scalar forms, so they are matched by ID.
+// OpenCode Go Hy4 shares its format with siblings that accept scalar forms.
 func rejectsScalarThinking(model sigma.Model) bool {
 	if model.OpenAICompletionsCompat != nil && model.OpenAICompletionsCompat.ReasoningFormat == sigma.OpenAICompletionsReasoningDeepSeek {
 		return true
 	}
-	return model.Provider == sigma.ProviderOpenCodeGo && (model.ID == "hy3" || model.ID == "hy4" || model.ID == "qwen3.7-plus")
+	return model.Provider == sigma.ProviderOpenCodeGo && model.ID == "hy4"
 }
 
 func modelUnsupportedThinkingOff(model sigma.Model) bool {

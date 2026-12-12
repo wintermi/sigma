@@ -15,9 +15,9 @@ import (
 func TestResponsesPayloadOmitsToolItemIDWhenReasoningIsDropped(t *testing.T) {
 	t.Parallel()
 
-	model, ok := sigma.GetModel(sigma.ProviderOpenAI, "o3")
+	model, ok := sigma.GetModel(sigma.ProviderOpenAI, "gpt-6.3-astra")
 	if !ok {
-		t.Fatal("o3 not in catalog")
+		t.Fatal("gpt-6.3-astra not in catalog")
 	}
 	reasoning := func(id string, encrypted string) sigma.ContentBlock {
 		block := sigma.Thinking("", "")
@@ -99,9 +99,9 @@ func TestResponsesPayloadOmitsToolItemIDWhenReasoningIsDropped(t *testing.T) {
 func TestResponsesPayloadReplacesMessageIDWithoutItsReasoning(t *testing.T) {
 	t.Parallel()
 
-	model, ok := sigma.GetModel(sigma.ProviderOpenAI, "o3")
+	model, ok := sigma.GetModel(sigma.ProviderOpenAI, "gpt-6.3-astra")
 	if !ok {
-		t.Fatal("o3 not in catalog")
+		t.Fatal("gpt-6.3-astra not in catalog")
 	}
 	reasoning := func(encrypted string) sigma.ContentBlock {
 		block := sigma.Thinking("", "")

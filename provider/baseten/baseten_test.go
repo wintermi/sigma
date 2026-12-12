@@ -146,6 +146,7 @@ func TestCompleteUsesBasetenThinkingControls(t *testing.T) {
 		name        string
 		modelID     sigma.ModelID
 		level       sigma.ThinkingLevel
+		omitToggle  bool
 		wantEnabled bool
 		wantEffort  string
 	}{
@@ -153,6 +154,7 @@ func TestCompleteUsesBasetenThinkingControls(t *testing.T) {
 		{name: "glm off", modelID: "zai-org/GLM-5.2", level: sigma.ThinkingLevelOff, wantEffort: "none"},
 		{name: "glm high", modelID: "zai-org/GLM-5.2", level: sigma.ThinkingLevelHigh, wantEnabled: true, wantEffort: "high"},
 		{name: "glm max", modelID: "zai-org/GLM-5.2", level: sigma.ThinkingLevel("max"), wantEnabled: true, wantEffort: "max"},
+		{name: "gpt oss medium", modelID: "openai/gpt-oss-120b", level: sigma.ThinkingLevelMedium, omitToggle: true, wantEffort: "medium"},
 	}
 
 	for _, tt := range tests {
@@ -190,8 +192,11 @@ func TestCompleteUsesBasetenThinkingControls(t *testing.T) {
 			if err := json.Unmarshal((<-requests).Body, &body); err != nil {
 				t.Fatalf("decode request body: %v", err)
 			}
-			args, ok := body["chat_template_args"].(map[string]any)
-			if !ok || args["enable_thinking"] != tt.wantEnabled {
+			if tt.omitToggle {
+				if _, ok := body["chat_template_args"]; ok {
+					t.Fatalf("chat_template_args = %#v, want absent", body["chat_template_args"])
+				}
+			} else if args, ok := body["chat_template_args"].(map[string]any); !ok || args["enable_thinking"] != tt.wantEnabled {
 				t.Fatalf("chat_template_args = %#v, want enable_thinking %t", body["chat_template_args"], tt.wantEnabled)
 			}
 			if tt.wantEffort == "" {
