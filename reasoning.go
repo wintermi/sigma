@@ -5,6 +5,8 @@
 
 package sigma
 
+import "slices"
+
 // SupportsInput reports whether model metadata allows a request content kind.
 // Models with no explicit input list are treated as text-only for backwards
 // compatibility with earlier metadata.
@@ -34,9 +36,9 @@ func (model Model) SupportsReasoning() bool {
 // SupportsThinkingLevel reports whether level can be requested for model.
 // For models that advertise SupportsThinking, levels up to high are supported
 // by default, while xhigh and max require an explicit ThinkingLevelMap entry;
-// map entries also override provider values. Use UnsupportedThinkingLevels to
-// reject a level. Without SupportsThinking, ThinkingLevelMap lists every
-// supported level.
+// map entries also override provider values. Custom levels can be listed in
+// ThinkingLevels alongside a partial map. Without SupportsThinking, a nonempty
+// map lists every supported level. UnsupportedThinkingLevels takes precedence.
 func (model Model) SupportsThinkingLevel(level ThinkingLevel) bool {
 	if level == "" {
 		return false
@@ -47,30 +49,22 @@ func (model Model) SupportsThinkingLevel(level ThinkingLevel) bool {
 	if level == ThinkingLevelOff {
 		return true
 	}
-	if len(model.ThinkingLevelMap) > 0 {
-		if _, ok := model.ThinkingLevelMap[level]; ok {
-			return true
-		}
-		return model.SupportsThinking && !requiresExplicitThinkingLevel(level)
+	if _, mapped := model.ThinkingLevelMap[level]; mapped {
+		return true
 	}
-	if len(model.ThinkingLevels) > 0 {
-		for _, supported := range model.ThinkingLevels {
-			if supported == level {
-				return true
-			}
-		}
+	if len(model.ThinkingLevelMap) == 0 && len(model.ThinkingLevels) > 0 {
+		return slices.Contains(model.ThinkingLevels, level)
+	}
+	if !model.SupportsThinking {
 		return false
 	}
-	return model.SupportsThinking && !requiresExplicitThinkingLevel(level)
-}
-
-// Extended and custom levels require explicit model support.
-func requiresExplicitThinkingLevel(level ThinkingLevel) bool {
 	switch level {
 	case ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh:
+		return true
+	case ThinkingLevelXHigh, ThinkingLevelMax:
 		return false
 	default:
-		return true
+		return slices.Contains(model.ThinkingLevels, level)
 	}
 }
 

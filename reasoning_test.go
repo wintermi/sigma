@@ -233,4 +233,19 @@ func TestThinkingLevelRequiresExplicitCustomSupport(t *testing.T) {
 	if !model.SupportsThinkingLevel("custom") {
 		t.Fatal("explicit level rejected")
 	}
+	model.ThinkingLevelMap = map[sigma.ThinkingLevel]string{sigma.ThinkingLevelOff: "none"}
+	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "custom" {
+		t.Fatalf("partial map lost listed level: %q, %v", got, ok)
+	}
+	if model.SupportsThinkingLevel("hgh") {
+		t.Fatal("partial map and list accepted an unlisted level")
+	}
+	model.ThinkingLevelMap["custom"] = "special"
+	if got, ok := model.ProviderThinkingLevel("custom"); !ok || got != "special" {
+		t.Fatalf("list overrode mapped level: %q, %v", got, ok)
+	}
+	model.UnsupportedThinkingLevels = []sigma.ThinkingLevel{"custom"}
+	if _, ok := model.ProviderThinkingLevel("custom"); ok {
+		t.Fatal("unsupported level accepted despite explicit exclusion")
+	}
 }

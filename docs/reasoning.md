@@ -26,8 +26,9 @@ if model.SupportsReasoning() && model.SupportsThinkingLevel(sigma.ThinkingLevelM
 provider expects when `ThinkingLevelMap` is present.
 On models with `SupportsThinking`, levels through `high` are supported and use
 the level text unless the map overrides them, while `xhigh` and `max` require a
-map entry, including on models with no map. `UnsupportedThinkingLevels`
-rejects a level.
+map entry, including on models with no map. A partial map also accepts custom
+levels listed in `ThinkingLevels` and forwards their names unless mapped.
+`UnsupportedThinkingLevels` takes precedence over both the list and the map.
 
 ## Request Options
 
