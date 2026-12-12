@@ -19,7 +19,7 @@ func parseOpenRouterTestStream(t *testing.T, frames ...string) (sigma.AssistantM
 	return parseNativeReasonTestStream(t, true, frames...)
 }
 
-func parseNativeReasonTestStream(t *testing.T, flagsEmptyFailedNativeStops bool, frames ...string) (sigma.AssistantMessage, error) {
+func parseNativeReasonTestStream(t *testing.T, classifiesEmptyNativeStops bool, frames ...string) (sigma.AssistantMessage, error) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -34,7 +34,7 @@ func parseNativeReasonTestStream(t *testing.T, flagsEmptyFailedNativeStops bool,
 	for _, frame := range frames {
 		wire.WriteString("data: " + frame + "\n\n")
 	}
-	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, nil, true, flagsEmptyFailedNativeStops)
+	final, err := parseCompletionsStream(ctx, strings.NewReader(wire.String()), writer, sigma.Model{Provider: sigma.ProviderOpenRouter, ID: "google/gemini-test"}, nil, true, classifiesEmptyNativeStops)
 	writer.Close()
 	<-done
 	return final, err
@@ -120,8 +120,8 @@ func TestCompletionsStreamFlagsEmptyStopWithFailedNativeReason(t *testing.T) {
 	}
 }
 
-// The clean-stop allowlist is OpenRouter's; other providers that send
-// native_finish_reason keep an empty turn as a successful stop.
+// Other providers keep an empty turn as a successful stop even when
+// they supply a native finish reason.
 func TestCompletionsStreamFlagsEmptyFailedNativeStopsOnlyForOpenRouter(t *testing.T) {
 	t.Parallel()
 
@@ -141,8 +141,8 @@ func TestCompletionsStreamFlagsEmptyFailedNativeStopsOnlyForOpenRouter(t *testin
 		{model: sigma.Model{Provider: "custom", ID: "google/gemini-test"}, baseURL: "https://openrouter.ai/api/v1", want: true},
 		{model: sigma.Model{Provider: sigma.ProviderOpenAI, ID: "gpt-test"}, baseURL: "https://api.openai.com/v1"},
 	} {
-		if got := openAICompletionsCompat(tt.model, tt.baseURL).flagsEmptyFailedNativeStops; got != tt.want {
-			t.Errorf("%s at %q: flagsEmptyFailedNativeStops = %v, want %v", tt.model.Provider, tt.baseURL, got, tt.want)
+		if got := openAICompletionsCompat(tt.model, tt.baseURL).classifiesEmptyNativeStops; got != tt.want {
+			t.Errorf("%s at %q: classifiesEmptyNativeStops = %v, want %v", tt.model.Provider, tt.baseURL, got, tt.want)
 		}
 	}
 }
@@ -214,5 +214,41 @@ func TestOpenRouterFilteredStopsDoNotAdviseRetry(t *testing.T) {
 		if err != nil || visible.StopReason != sigma.StopReasonEndTurn {
 			t.Fatalf("%s changed visible turn: %v, %v", reason, visible, err)
 		}
+	}
+}
+
+func TestOpenRouterEmptyNativeLimits(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{"length", "MAX_TOKENS", "model_context_window_exceeded"} {
+		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+			frame := `{"choices":[{"delta":{},"finish_reason":"stop","native_finish_reason":"` + reason + `"}]}`
+			final, err := parseOpenRouterTestStream(t, frame)
+			if final.ProviderMetadata["native_finish_reason"] != reason {
+				t.Fatalf("lost native reason: %v", final.ProviderMetadata)
+			}
+			if reason != "model_context_window_exceeded" {
+				if err != nil || final.StopReason != sigma.StopReasonMaxTokens {
+					t.Fatalf("expected output limit, got %s, %v", final.StopReason, err)
+				}
+				return
+			}
+			class := sigma.ClassifyError(err)
+			if class.Class != sigma.ErrorClassContextOverflow || class.RetryHint.Retryable {
+				t.Fatalf("expected context overflow, got %+v", class)
+			}
+			small := sigma.ModelRef{Provider: sigma.ProviderOpenRouter, ID: "small"}
+			large := sigma.ModelRef{Provider: sigma.ProviderOpenRouter, ID: "large"}
+			policy := sigma.RoutePolicy{Tiers: map[sigma.RouteTier][]sigma.ModelRef{sigma.RouteTierSimple: {small, large}}}
+			windows := map[sigma.ModelRef]int{small: 8192, large: 32768}
+			lookup := func(ref sigma.ModelRef) (sigma.Model, bool) {
+				window, ok := windows[ref]
+				return sigma.Model{ContextWindow: window}, ok
+			}
+			advice := policy.Fallback(sigma.RouteDecision{Tier: sigma.RouteTierSimple, Model: small}, nil, err, sigma.WithRouteModelLookup(lookup))
+			if advice.Action != sigma.RouteActionFallback || advice.Model != large {
+				t.Fatalf("expected larger model, got %+v", advice)
+			}
+		})
 	}
 }

@@ -19,8 +19,9 @@ and change behavior, but it must not break the stable API defined in
 
 - Empty OpenRouter turns with a native filter or guardrail stop now return
   `StopReasonContentFilter` with the native reason in provider metadata.
-  Applications should inspect the stop reason. Malformed generation still
-  receives transient retry advice.
+  Native output limits return `StopReasonMaxTokens`. A native context-window
+  overflow now lets routing select a model with a larger context window.
+  Malformed generation still receives transient retry advice.
 
 ## Deferred work
 

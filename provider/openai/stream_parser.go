@@ -153,7 +153,7 @@ type completionCustomToolCall struct {
 	closed bool
 }
 
-func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, supportsFinishReason, flagsEmptyFailedNativeStops bool) (sigma.AssistantMessage, error) {
+func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.StreamWriter, model sigma.Model, grammarTools map[string]string, supportsFinishReason, classifiesEmptyNativeStops bool) (sigma.AssistantMessage, error) {
 	parser := completionStreamParser{
 		writer:          writer,
 		model:           model,
@@ -189,15 +189,9 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 	if final.StopReason == sigma.StopReasonToolCalls && len(parser.toolCalls) == 0 {
 		return final, completionsStreamProviderError(model, &streamError{Message: "Tool call finish reason without a supported tool call"})
 	}
-	if flagsEmptyFailedNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
-		switch strings.ToLower(parser.nativeReason) {
-		case "safety", "recitation", "language", "blocklist", "prohibited_content", "spii", "image_safety", "image_prohibited_content", "image_recitation", "refusal", "guardrail_intervened", "content_filter":
-			final.StopReason = sigma.StopReasonContentFilter
-		case "malformed_response", "malformed_function_call", "unexpected_tool_call", "too_many_tool_calls", "missing_thought_signature", "other", "finish_reason_unspecified", "image_other", "no_image", "model_context_window_exceeded", "max_tokens", "length", "error", "insufficient_system_resource":
-			return final, completionsStreamProviderError(model, &streamError{
-				Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
-			})
-		}
+	if classifiesEmptyNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
+		final.StopReason, err = openRouterEmptyStop(model, parser.nativeReason)
+		return final, err
 	}
 	return final, nil
 }
@@ -902,6 +896,30 @@ func stopReason(reason string) sigma.StopReason {
 		return sigma.StopReasonContentFilter
 	default:
 		return sigma.StopReasonUnknown
+	}
+}
+
+// openRouterEmptyStop classifies the upstream reason when OpenRouter reports
+// a normal stop without visible output. Unknown native reasons stay successful.
+func openRouterEmptyStop(model sigma.Model, native string) (sigma.StopReason, error) {
+	reason := strings.ToLower(native)
+	switch reason {
+	case "safety", "recitation", "language", "blocklist", "prohibited_content", "spii",
+		"image_safety", "image_prohibited_content", "image_recitation", "refusal",
+		"guardrail_intervened", "content_filter":
+		return sigma.StopReasonContentFilter, nil
+	case "length", "max_tokens":
+		return sigma.StopReasonMaxTokens, nil
+	case "model_context_window_exceeded":
+		return sigma.StopReasonError, nativeFinishReasonError(model, reason, native)
+	case "malformed_response", "malformed_function_call", "unexpected_tool_call",
+		"too_many_tool_calls", "missing_thought_signature", "other", "finish_reason_unspecified",
+		"image_other", "no_image", "error", "insufficient_system_resource":
+		return sigma.StopReasonError, completionsStreamProviderError(model, &streamError{
+			Message: "Provider returned an empty response (native_finish_reason: " + native + ")",
+		})
+	default:
+		return sigma.StopReasonEndTurn, nil
 	}
 }
 
