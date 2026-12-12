@@ -96,12 +96,12 @@ func WithAnthropicMessagesCompat(compat anthropic.MessagesCompat) AnthropicProvi
 	return anthropic.WithMessagesCompat(compat)
 }
 
-// Register adds a GitHub Copilot Chat Completions provider to registry.
+// Register routes GitHub Copilot requests by the registered model API.
 func Register(registry *sigma.Registry, opts ...ProviderOption) error {
 	if registry == nil {
 		return &sigma.Error{Code: sigma.ErrorUnsupported, Message: "registry is required"}
 	}
-	return registry.RegisterTextProvider(sigma.ProviderGitHubCopilot, NewProvider(opts...))
+	return registry.RegisterTextProvider(sigma.ProviderGitHubCopilot, openai.NewGatewayProvider(DefaultBaseURL, defaultAnthropicBaseURL, opts...))
 }
 
 // RegisterResponses adds a GitHub Copilot Responses provider to registry.
@@ -120,9 +120,9 @@ func RegisterAnthropic(registry *sigma.Registry, opts ...AnthropicProviderOption
 	return registry.RegisterTextProvider(sigma.ProviderGitHubCopilot, NewAnthropicProvider(opts...))
 }
 
-// RegisterDefault adds a GitHub Copilot Chat Completions provider to sigma's default registry.
+// RegisterDefault registers all GitHub Copilot text routes on the default registry.
 func RegisterDefault(opts ...ProviderOption) error {
-	return sigma.RegisterDefaultTextProvider(sigma.ProviderGitHubCopilot, NewProvider(opts...))
+	return sigma.RegisterDefaultTextProvider(sigma.ProviderGitHubCopilot, openai.NewGatewayProvider(DefaultBaseURL, defaultAnthropicBaseURL, opts...))
 }
 
 // RegisterResponsesDefault adds a GitHub Copilot Responses provider to sigma's default registry.

@@ -306,28 +306,23 @@ are unchanged.
 ### GitHub Copilot
 
 ```go
-gpt := sigma.DefaultRegistry()
-if err := githubcopilot.RegisterResponses(gpt); err != nil {
+registry := sigma.DefaultRegistry()
+if err := githubcopilot.Register(registry); err != nil {
 	log.Fatal(err)
 }
-gptClient := sigma.NewClient(sigma.WithRegistry(gpt))
-
-claude := sigma.DefaultRegistry()
-if err := githubcopilot.RegisterAnthropic(claude); err != nil {
-	log.Fatal(err)
-}
-claudeClient := sigma.NewClient(sigma.WithRegistry(claude))
+client := sigma.NewClient(sigma.WithRegistry(registry))
 ```
 
 Environment: `COPILOT_GITHUB_TOKEN`.
 
-`provider/githubcopilot` is a thin wrapper over the shared OpenAI-compatible and
-Anthropic-compatible adapters. Use `Register` for Chat Completions models,
-`RegisterResponses` for Responses models, and `RegisterAnthropic` for
-Anthropic Messages models. A registry holds one text adapter per provider ID,
-and all three register as `github-copilot`, so register each API you use on its
-own registry, as above; a second registration on the same registry returns an
-error. The wrapper applies the Copilot base URL, the
+`githubcopilot.Register` and `RegisterDefault` route each model to Chat
+Completions, Responses or Anthropic Messages using its registered API.
+One client can use all three routes. An explicit `WithBaseURL`, HTTP client
+or header configuration applies to all three. To restrict a registry to one
+route, use `RegisterResponses`, `RegisterAnthropic` or register `NewProvider`
+directly for Chat Completions.
+
+The wrapper applies the Copilot base URL, the
 Copilot dynamic initiator/intent/vision headers, static model headers from
 metadata, and bearer-token auth. Stored Copilot OAuth credentials and
 `GitHubCopilotOAuthTokenProvider` route business, enterprise, and data-residency

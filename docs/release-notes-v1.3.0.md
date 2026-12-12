@@ -13,7 +13,9 @@ and change behavior, but it must not break the stable API defined in
 
 ## Added
 
-- Nothing yet.
+- GitHub Copilot now routes Chat Completions, Responses and Anthropic
+  Messages models through one `githubcopilot.Register` call. The explicit
+  single-protocol registrations remain available.
 
 ## Compatibility
 

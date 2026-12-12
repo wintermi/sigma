@@ -62,13 +62,7 @@ func TestRequestsUseTheAccountCopilotEndpoint(t *testing.T) {
 				t.Fatalf("default registry missing github-copilot %s", tt.modelID)
 			}
 			registry := sigma.NewRegistry()
-			register := githubcopilot.Register
-			if model.API == sigma.APIAnthropicMessages {
-				register = func(registry *sigma.Registry, _ ...githubcopilot.ProviderOption) error {
-					return githubcopilot.RegisterAnthropic(registry)
-				}
-			}
-			if err := register(registry); err != nil {
+			if err := githubcopilot.Register(registry); err != nil {
 				t.Fatalf("register returned error: %v", err)
 			}
 			if err := registry.RegisterModel(model); err != nil {

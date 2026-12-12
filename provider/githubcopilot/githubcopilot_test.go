@@ -19,6 +19,51 @@ import (
 	"github.com/wintermi/sigma/provider/githubcopilot"
 )
 
+func TestCopilotCatalogRoutesByAPI(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	httpClient := githubCopilotOAuthTestClient(func(r *http.Request) *http.Response {
+		captureRequest(t, requests, r)
+		w := httptest.NewRecorder()
+		switch r.URL.Path {
+		case "/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`+"\n\n")
+		case "/responses":
+			writeResponsesCompleted(w)
+		case "/v1/messages":
+			writeAnthropicCompleted(w)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		return w.Result()
+	})
+	registry := sigma.DefaultRegistry()
+	if err := githubcopilot.Register(registry, githubcopilot.WithHTTPClient(httpClient), githubcopilot.WithHeader("X-Test", "gateway")); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	paths := map[sigma.API]string{sigma.APIOpenAICompletions: "/chat/completions", sigma.APIOpenAIResponses: "/responses", sigma.APIAnthropicMessages: "/v1/messages"}
+	for _, model := range registry.ListModels() {
+		if model.Provider != sigma.ProviderGitHubCopilot {
+			continue
+		}
+		ref := sigma.Model{ID: model.ID, Provider: model.Provider}
+		answer, err := client.CompleteText(t.Context(), ref, "hello", sigma.WithAPIKey("fixture"))
+		if err != nil || answer != "ok" {
+			t.Fatalf("%s: got %q, %v", model.ID, answer, err)
+		}
+		req := receiveRequest(t, requests)
+		if req.Path != paths[model.API] {
+			t.Fatalf("%s: got %s for %s", model.ID, req.Path, model.API)
+		}
+		assertHeader(t, req.Headers, "Authorization", "Bearer fixture")
+		assertHeader(t, req.Headers, "X-Initiator", "user")
+		assertHeader(t, req.Headers, "X-Test", "gateway")
+	}
+}
+
 func TestGeneratedFableUsesAnthropicMessagesWithReasoningAndCopilotHeaders(t *testing.T) {
 	t.Parallel()
 
