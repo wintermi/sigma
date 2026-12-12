@@ -61,8 +61,6 @@ func (model Model) SupportsThinkingLevel(level ThinkingLevel) bool {
 	switch level {
 	case ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh:
 		return true
-	case ThinkingLevelXHigh, ThinkingLevelMax:
-		return false
 	default:
 		return slices.Contains(model.ThinkingLevels, level)
 	}

@@ -130,13 +130,15 @@ func TestModelThinkingLevels(t *testing.T) {
 			},
 		},
 		{
-			name: "partial map preserves listed custom level and rejects unlisted",
+			name: "partial map preserves listed custom and extended levels and rejects unlisted",
 			model: sigma.Model{
 				SupportsThinking: true,
-				ThinkingLevels:   []sigma.ThinkingLevel{"custom"},
+				ThinkingLevels:   []sigma.ThinkingLevel{sigma.ThinkingLevelXHigh, "custom"},
 				ThinkingLevelMap: map[sigma.ThinkingLevel]string{sigma.ThinkingLevelOff: "none"},
 			},
 			checks: []levelCheck{
+				{level: sigma.ThinkingLevelXHigh, supported: true, checkProvider: true, providerValue: "xhigh"},
+				{level: sigma.ThinkingLevelMax, supported: false, checkProvider: true},
 				{level: sigma.ThinkingLevel("custom"), supported: true, checkProvider: true, providerValue: "custom"},
 				{level: sigma.ThinkingLevel("hgh"), supported: false},
 			},
