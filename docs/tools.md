@@ -178,7 +178,9 @@ such as `1`, `1.0`, and `1e0` compare equally; object key membership and array
 order remain significant. Opt-in primitive coercion resolves local references
 against the original schema root, including nested unions and recursive
 structures, preserves already-valid union values, and validates the result
-against the complete schema.
+against the complete schema. Coercion follows up to 256 nested `$ref` entries
+on a single path to bound recursive array wrapping. References in sibling
+elements count independently.
 Coercion does not mutate caller-owned schemas or arguments.
 
 Models often send `null` for an optional property they mean to omit. For every

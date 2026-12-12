@@ -16,6 +16,11 @@ import (
 	"strings"
 )
 
+// A sibling schema can wrap an array element before a recursive reference
+// visits it. Each visit then has a new path, so the path guard alone cannot
+// bound the stack. Count only references active on the current coercion path.
+const maxCoercionReferences = 256
+
 // schemaPosition is where coercion stands in the schema: location is the JSON
 // Pointer of the schema being applied, and wraps lists the locations of the
 // items schemas the current value has been wrapped against on its way there.
@@ -69,6 +74,9 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 		key := referenceGuardKey(ref, path)
 		if _, active := context.coercing[key]; active {
 			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
+		}
+		if len(context.coercing) >= maxCoercionReferences {
+			return nil, toolValidationError(toolName, path, "bounded reference nesting", ref, "coercion exceeded the reference depth limit", nil)
 		}
 		context.coercing[key] = struct{}{}
 		targetPosition := at

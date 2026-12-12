@@ -24,10 +24,19 @@ func TestValidateToolCallWithOptionsStopsWrappingThroughRecursiveArrays(t *testi
 	tests := []struct {
 		name string
 		defs map[string]any
+		args string
 	}{
 		{
 			name: "self-referencing tuple prefix",
 			defs: map[string]any{"x": map[string]any{"type": "array", "prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}}}},
+		},
+		{
+			name: "recursive tuple after allOf wraps a child",
+			defs: map[string]any{"x": map[string]any{
+				"allOf":       []any{map[string]any{"items": map[string]any{"type": "array"}}},
+				"prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}},
+			}},
+			args: `{"a":[1]}`,
 		},
 		{
 			name: "recursive tuple after allOf wraps a scalar",
@@ -87,12 +96,36 @@ func TestValidateToolCallWithOptionsStopsWrappingThroughRecursiveArrays(t *testi
 				"properties": map[string]any{"a": map[string]any{"$ref": "#/$defs/x"}},
 				"$defs":      tt.defs,
 			}}}
-			call := sigma.ToolCall{Name: "nest", Arguments: `{"a":5}`}
+			args := tt.args
+			if args == "" {
+				args = `{"a":5}`
+			}
+			call := sigma.ToolCall{Name: "nest", Arguments: args}
 			_, err := sigma.ValidateToolCallWithOptions(tools, call, sigma.ToolValidationOptions{CoercePrimitives: true})
 			if !errors.Is(err, sigma.ErrToolValidation) {
 				t.Fatalf("ValidateToolCallWithOptions error = %v, want a tool validation error", err)
 			}
 		})
+	}
+}
+
+func TestCoercionReferenceDepthIsIndependentAcrossSiblings(t *testing.T) {
+	t.Parallel()
+	tools := []sigma.Tool{{Name: "nest", InputSchema: sigma.Schema{
+		"type":       "object",
+		"properties": map[string]any{"a": map[string]any{"$ref": "#/$defs/x"}},
+		"$defs": map[string]any{"x": map[string]any{
+			"type": "array", "items": map[string]any{"$ref": "#/$defs/x"},
+		}},
+	}}}
+	siblings := make([]any, 300)
+	for i := range siblings {
+		siblings[i] = []any{[]any{}}
+	}
+	call := sigma.ToolCall{Name: "nest", Arguments: map[string]any{"a": siblings}}
+	got, err := sigma.ValidateToolCallWithOptions(tools, call, sigma.ToolValidationOptions{CoercePrimitives: true})
+	if err != nil || !reflect.DeepEqual(got["a"], siblings) {
+		t.Fatalf("valid nested arrays changed or were rejected: %v", err)
 	}
 }
 
