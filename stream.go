@@ -145,31 +145,40 @@ func (w *streamWriter) Emit(ctx context.Context, event Event) error {
 			Message: "terminal events must be sent with Done or Error",
 		}
 	}
-	w.partial.apply(event)
 	if w.partial.unobserved.Load() {
+		w.partial.apply(event)
 		return mapStreamStateError(w.producer.Emit(ctx, event))
 	}
 	if event.PartialMessage == nil {
-		partial := w.partial.snapshot(true, false)
-		event.PartialMessage = &partial
-	}
-	if event.PartialMessage.StopReason == "" {
-		partial := *event.PartialMessage
+		partial := w.partial.applyAndSnapshot(event)
 		partial.StopReason = StopReasonPending
 		event.PartialMessage = &partial
+	} else {
+		w.partial.apply(event)
+		if event.PartialMessage.StopReason == "" {
+			partial := *event.PartialMessage
+			partial.StopReason = StopReasonPending
+			event.PartialMessage = &partial
+		}
 	}
 	// Parsers and the accumulator retain their own values. Only the outgoing
 	// tool payloads are copied, so consumer mutations cannot change later events
 	// or the terminal result, and parsers can keep their decoded argument cache.
 	if event.PartialToolCall != nil {
 		partial := *event.PartialToolCall
-		partial.ProviderMetadata, _ = cloneJSONValue(partial.ProviderMetadata, cloneProviderOptions).(map[string]any)
+		if partial.ProviderMetadata != nil {
+			partial.ProviderMetadata, _ = cloneJSONValue(partial.ProviderMetadata, cloneProviderOptions).(map[string]any)
+		}
 		event.PartialToolCall = &partial
 	}
 	if event.ToolCall != nil {
 		call := *event.ToolCall
-		call.Arguments = cloneJSONValue(call.Arguments, cloneProviderOptions)
-		call.ProviderMetadata, _ = cloneJSONValue(call.ProviderMetadata, cloneProviderOptions).(map[string]any)
+		if call.Arguments != nil {
+			call.Arguments = cloneJSONValue(call.Arguments, cloneProviderOptions)
+		}
+		if call.ProviderMetadata != nil {
+			call.ProviderMetadata, _ = cloneJSONValue(call.ProviderMetadata, cloneProviderOptions).(map[string]any)
+		}
 		event.ToolCall = &call
 	}
 	if err := mapStreamStateError(w.producer.Emit(ctx, event)); err != nil {
@@ -249,11 +258,17 @@ func Collect(ctx context.Context, stream *Stream) (AssistantMessage, error) {
 	}
 }
 
+type partialEntry struct {
+	index int
+	block *partialBlock
+}
+
 type partialAccumulator struct {
 	ctx                   context.Context
 	identity              streamstate.TextIdentity
 	mu                    sync.Mutex
 	blocks                map[int]*partialBlock
+	ordered               []partialEntry
 	providerThinkingLevel string
 	// unobserved is set when only the terminal event will be read, as by
 	// Complete, so events need no partial message or payload copies.
@@ -307,12 +322,23 @@ func (t *accumulatedText) String() string {
 }
 
 func newPartialAccumulator() *partialAccumulator {
-	return &partialAccumulator{blocks: make(map[int]*partialBlock)}
+	return &partialAccumulator{}
 }
 
 func (a *partialAccumulator) apply(event Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.applyLocked(event)
+}
+
+func (a *partialAccumulator) applyAndSnapshot(event Event) AssistantMessage {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.applyLocked(event)
+	return a.snapshotLocked(true, false)
+}
+
+func (a *partialAccumulator) applyLocked(event Event) {
 	if event.PartialMessage != nil && event.PartialMessage.ProviderThinkingLevel != "" {
 		a.providerThinkingLevel = event.PartialMessage.ProviderThinkingLevel
 	}
@@ -384,11 +410,33 @@ func (a *partialAccumulator) apply(event Event) {
 }
 
 func (a *partialAccumulator) block(index int, kind ContentBlockType) *partialBlock {
-	block := a.blocks[index]
-	if block == nil {
-		block = &partialBlock{kind: kind}
-		a.blocks[index] = block
+	n := len(a.ordered)
+	if n > 0 && a.ordered[n-1].index == index {
+		return ensurePartialBlockKind(a.ordered[n-1].block, kind)
 	}
+	if block := a.blocks[index]; block != nil {
+		return ensurePartialBlockKind(block, kind)
+	}
+	pos := n
+	if n > 0 && a.ordered[n-1].index > index {
+		pos = sort.Search(n, func(i int) bool {
+			return a.ordered[i].index >= index
+		})
+	}
+	block := &partialBlock{kind: kind}
+	if a.blocks == nil {
+		a.blocks = make(map[int]*partialBlock, 2)
+	}
+	a.blocks[index] = block
+	a.ordered = append(a.ordered, partialEntry{})
+	if pos < n {
+		copy(a.ordered[pos+1:], a.ordered[pos:])
+	}
+	a.ordered[pos] = partialEntry{index: index, block: block}
+	return block
+}
+
+func ensurePartialBlockKind(block *partialBlock, kind ContentBlockType) *partialBlock {
 	if block.kind == "" {
 		block.kind = kind
 	}
@@ -420,23 +468,34 @@ func (a *partialAccumulator) final() AssistantMessage {
 func (a *partialAccumulator) snapshot(includeStarted bool, decodeArguments bool) AssistantMessage {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.snapshotLocked(includeStarted, decodeArguments)
+}
 
-	if len(a.blocks) == 0 && a.providerThinkingLevel == "" {
+func (a *partialAccumulator) snapshotLocked(includeStarted bool, decodeArguments bool) AssistantMessage {
+	if len(a.ordered) == 0 && a.providerThinkingLevel == "" {
 		return AssistantMessage{}
 	}
-	indexes := make([]int, 0, len(a.blocks))
-	for index, block := range a.blocks {
-		if block.include(includeStarted) {
-			indexes = append(indexes, index)
+	if includeStarted {
+		content := make([]ContentBlock, len(a.ordered))
+		for i, entry := range a.ordered {
+			content[i] = entry.block.contentBlock(decodeArguments)
+		}
+		return AssistantMessage{Content: content, ProviderThinkingLevel: a.providerThinkingLevel}
+	}
+	count := 0
+	for _, entry := range a.ordered {
+		if entry.block.include(false) {
+			count++
 		}
 	}
-	if len(indexes) == 0 && a.providerThinkingLevel == "" {
+	if count == 0 && a.providerThinkingLevel == "" {
 		return AssistantMessage{}
 	}
-	sort.Ints(indexes)
-	content := make([]ContentBlock, 0, len(indexes))
-	for _, index := range indexes {
-		content = append(content, a.blocks[index].contentBlock(decodeArguments))
+	content := make([]ContentBlock, 0, count)
+	for _, entry := range a.ordered {
+		if entry.block.include(false) {
+			content = append(content, entry.block.contentBlock(decodeArguments))
+		}
 	}
 	return AssistantMessage{Content: content, ProviderThinkingLevel: a.providerThinkingLevel}
 }

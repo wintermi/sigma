@@ -48,12 +48,15 @@ type Producer[T, F any] struct {
 	err      error
 }
 
+var replyChanPool = sync.Pool{
+	New: func() any {
+		return make(chan error, 1)
+	},
+}
+
 type request[T, F any] struct {
 	event    T
-	final    F
-	hasFinal bool
-	err      error
-	terminal bool
+	terminal *Terminal[T, F]
 	reply    chan error
 }
 
@@ -125,12 +128,10 @@ func (p *Producer[T, F]) Emit(ctx context.Context, event T) error {
 
 // Finish sends a terminal event.
 func (p *Producer[T, F]) Finish(ctx context.Context, terminal Terminal[T, F]) error {
+	t := terminal
 	return p.send(ctx, request[T, F]{
 		event:    terminal.Event,
-		final:    terminal.Final,
-		hasFinal: terminal.HasFinal,
-		err:      terminal.Err,
-		terminal: true,
+		terminal: &t,
 	})
 }
 
@@ -148,22 +149,32 @@ func (p *Producer[T, F]) send(ctx context.Context, req request[T, F]) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	req.reply = make(chan error, 1)
+	reply, ok := replyChanPool.Get().(chan error)
+	if !ok || reply == nil {
+		reply = make(chan error, 1)
+	}
+	req.reply = reply
 
 	select {
 	case p.in <- req:
 	case <-ctx.Done():
+		replyChanPool.Put(reply)
 		return ctx.Err()
 	case <-p.closed:
+		replyChanPool.Put(reply)
 		return ErrClosed
 	case <-p.done:
+		replyChanPool.Put(reply)
 		return ErrClosed
 	}
 
 	select {
-	case err := <-req.reply:
+	case err := <-reply:
+		replyChanPool.Put(reply)
 		return err
 	case <-ctx.Done():
+		// Do not return reply to the pool: run() still holds a reference
+		// and will send on it once delivery finishes or aborts.
 		return ctx.Err()
 	}
 }
@@ -172,59 +183,73 @@ func (p *Producer[T, F]) run() {
 	defer close(p.done)
 	defer close(p.events)
 
-	var active *request[T, F]
+	var active request[T, F]
+	hasActive := false
 	terminated := false
 
 	for {
-		if active == nil && terminated {
+		if !hasActive && terminated {
 			return
 		}
 
 		var out chan T
 		var event T
-		if active != nil {
+		if hasActive {
 			out = p.events
 			event = active.event
 		}
 
 		var in chan request[T, F]
-		if active == nil && !terminated {
+		if !hasActive && !terminated {
 			in = p.in
 		}
 
 		select {
 		case req := <-in:
-			if req.terminal {
-				p.record(req.final, req.hasFinal, req.err)
+			if req.terminal != nil {
+				p.record(req.terminal.Final, req.terminal.HasFinal, req.terminal.Err)
 				p.closeWrites()
 				terminated = true
 			}
-			active = &req
+			if p.ctx.Err() == nil {
+				select {
+				case p.events <- req.event:
+					req.reply <- nil
+					if req.terminal != nil {
+						return
+					}
+					continue
+				default:
+				}
+			}
+			active = req
+			hasActive = true
 
 		case out <- event:
 			active.reply <- nil
-			if active.terminal {
+			if active.terminal != nil {
 				return
 			}
-			active = nil
+			active = request[T, F]{}
+			hasActive = false
 
 		case <-p.ctx.Done():
-			p.abort(p.ctx.Err(), active)
+			p.abort(p.ctx.Err(), active, hasActive)
 			return
 
 		case request := <-p.abortCh:
-			p.abort(request.err, active)
+			p.abort(request.err, active, hasActive)
 			close(request.ack)
 			return
 
 		case ack := <-p.close:
 			if err := p.ctx.Err(); err != nil {
-				p.abort(err, active)
+				p.abort(err, active, hasActive)
 				close(ack)
 				return
 			}
 			p.closeWrites()
-			if active != nil {
+			if hasActive {
 				active.reply <- ErrClosed
 			}
 			close(ack)
@@ -233,8 +258,8 @@ func (p *Producer[T, F]) run() {
 	}
 }
 
-func (p *Producer[T, F]) abort(err error, active *request[T, F]) {
-	if active != nil && active.terminal {
+func (p *Producer[T, F]) abort(err error, active request[T, F], hasActive bool) {
+	if hasActive && active.terminal != nil {
 		// Acceptance commits the outcome even when its event cannot be delivered.
 		active.reply <- ErrClosed
 		return
@@ -242,7 +267,7 @@ func (p *Producer[T, F]) abort(err error, active *request[T, F]) {
 	terminal := p.cancel(err)
 	p.record(terminal.Final, terminal.HasFinal, terminal.Err)
 	p.closeWrites()
-	if active != nil {
+	if hasActive {
 		active.reply <- ErrClosed
 	}
 	// The producer is the only sender, so a full buffer holds a stale event a
