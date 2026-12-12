@@ -125,24 +125,9 @@ func (c *Client) CancelDeferred(ctx context.Context, handle DeferredResponseHand
 }
 
 func (c *Client) deferredProviderForModel(model Model) (Model, DeferredTextProvider, error) {
-	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
+	model, provider, err := c.resolveTextRoute(model)
+	if err != nil {
 		return Model{}, nil, err
-	}
-	registered, ok := c.GetModel(model.Provider, model.ID)
-	if !ok {
-		return Model{}, nil, modelNotFoundError(model.Provider, model.ID)
-	}
-	if model.API != "" && model.API != registered.API {
-		return Model{}, nil, invalidDeferredRouteError(model.Provider, model.ID)
-	}
-	model = registered
-
-	provider, ok := c.registry.TextProvider(model.Provider)
-	if !ok {
-		return Model{}, nil, providerNotFoundError(model.Provider, model.ID)
-	}
-	if model.API != "" && model.API != provider.API() {
-		return Model{}, nil, invalidDeferredRouteError(model.Provider, model.ID)
 	}
 	deferred, ok := provider.(DeferredTextProvider)
 	if !ok {
@@ -170,16 +155,6 @@ func invalidDeferredHandleError(provider ProviderID, model ModelID, message stri
 	return &Error{
 		Code:     ErrorInvalidOptions,
 		Message:  "deferred response handle: " + message,
-		Provider: provider,
-		Model:    model,
-		Err:      ErrInvalidOptions,
-	}
-}
-
-func invalidDeferredRouteError(provider ProviderID, model ModelID) error {
-	return &Error{
-		Code:     ErrorInvalidOptions,
-		Message:  "deferred response model API does not match the registered route",
 		Provider: provider,
 		Model:    model,
 		Err:      ErrInvalidOptions,

@@ -165,6 +165,30 @@ func (c *Client) RestoreTextModels(ctx context.Context, providers ...ProviderID)
 	return c.registry.RestoreTextModels(ctx, providers...)
 }
 
+// resolveTextRoute checks the caller, catalog and adapter against the same API.
+// Return the registered model so durable handles always use the registered route.
+func (c *Client) resolveTextRoute(model Model) (Model, TextProvider, error) {
+	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
+		return Model{}, nil, err
+	}
+	registered, ok := c.GetModel(model.Provider, model.ID)
+	if !ok {
+		return Model{}, nil, modelNotFoundError(model.Provider, model.ID)
+	}
+	if model.API != "" && model.API != registered.API {
+		return Model{}, nil, invalidOptionsError(model, fmt.Sprintf("requested API %q does not match registered model API %q", model.API, registered.API))
+	}
+	provider, ok := c.registry.TextProvider(model.Provider)
+	if !ok {
+		return Model{}, nil, providerNotFoundError(model.Provider, model.ID)
+	}
+	// Built-in model metadata may have been loaded before the adapter.
+	if api := provider.API(); registered.API != api {
+		return Model{}, nil, invalidOptionsError(model, fmt.Sprintf("model API %q does not match registered text provider API %q", registered.API, api))
+	}
+	return registered, provider, nil
+}
+
 // Stream starts a provider stream for model.
 func (c *Client) Stream(ctx context.Context, model Model, req Request, opts ...Option) *Stream {
 	if ctx == nil {
@@ -174,35 +198,12 @@ func (c *Client) Stream(ctx context.Context, model Model, req Request, opts ...O
 	if c == nil {
 		c = defaultClient()
 	}
-	if err := ValidateModelRef(ModelRef{Provider: model.Provider, ID: model.ID}); err != nil {
-		return errorStream(ctx, err, AssistantMessage{
-			Model:    model.ID,
-			Provider: model.Provider,
-		})
-	}
-
-	registered, ok := c.GetModel(model.Provider, model.ID)
-	if !ok {
-		return errorStream(ctx, modelNotFoundError(model.Provider, model.ID), AssistantMessage{
-			Model:    model.ID,
-			Provider: model.Provider,
-		})
+	registered, provider, err := c.resolveTextRoute(model)
+	if err != nil {
+		return errorStream(ctx, err, AssistantMessage{Model: model.ID, Provider: model.Provider})
 	}
 	if model.API == "" {
 		model = registered
-	}
-
-	provider, ok := c.registry.TextProvider(model.Provider)
-	if !ok {
-		return errorStream(ctx, providerNotFoundError(model.Provider, model.ID), AssistantMessage{
-			Model:    model.ID,
-			Provider: model.Provider,
-		})
-	}
-
-	// Built-in model metadata may have been loaded before the adapter.
-	if api := provider.API(); model.API != "" && model.API != api {
-		return errorStream(ctx, invalidOptionsError(model, fmt.Sprintf("model API %q does not match registered text provider API %q", model.API, api)), AssistantMessage{Model: model.ID, Provider: model.Provider})
 	}
 	options := c.requestOptions(model, opts)
 	options = applyAutomaticMaxTokensForContext(model, req, options)

@@ -249,3 +249,30 @@ func TestPackageDeferredLifecycleHelpersUseDefaultClient(t *testing.T) {
 		t.Fatalf("CancelDeferred = %#v, %v", cancelled, err)
 	}
 }
+
+func TestTextDispatchRejectsCallerAPIThatBypassesCatalog(t *testing.T) {
+	t.Parallel()
+	registered := sigma.Model{Provider: "fixture", ID: "model", API: "catalog-api"}
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterModel(registered, sigma.WithMetadataOnly()); err != nil {
+		t.Fatal(err)
+	}
+	provider := &deferredTestProvider{}
+	if err := registry.RegisterTextProvider(registered.Provider, provider); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	for _, api := range []sigma.API{"", registered.API, provider.API()} {
+		selected := registered
+		selected.API = api
+		if _, err := client.Complete(t.Context(), selected, sigma.Request{}); !errors.Is(err, sigma.ErrInvalidOptions) {
+			t.Errorf("Complete with API %q returned %v", api, err)
+		}
+		if _, err := client.SubmitDeferred(t.Context(), selected, sigma.Request{}); !errors.Is(err, sigma.ErrInvalidOptions) {
+			t.Errorf("SubmitDeferred with API %q returned %v", api, err)
+		}
+	}
+	if len(provider.captures()) != 0 {
+		t.Fatal("mismatched route reached deferred provider")
+	}
+}
