@@ -3877,6 +3877,38 @@ func TestMessagesCompletionMarkers(t *testing.T) {
 	}
 }
 
+func TestOAuthRestoresCallerToolName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		streamed, want string
+	}{
+		{"read", "READ"},
+		{"Lookup", "Lookup"},
+		{"lookup", "lookup"},
+	} {
+		t.Run(tc.streamed, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeMessagesSSE(t, w, strings.Replace(claudeCodeToolUseEvent, `"name":"Read"`, `"name":"`+tc.streamed+`"`, 1))
+			}))
+			t.Cleanup(server.Close)
+			model := anthropicTestModel(sigma.ProviderAnthropic)
+			client := anthropicTestClient(t, model.Provider, model, server.URL)
+			req := sigma.Request{
+				Messages: []sigma.Message{sigma.UserText("test")},
+				Tools:    []sigma.Tool{{Name: "READ"}, {Name: "lookup"}, {Name: "Lookup"}},
+			}
+			message, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("sk-ant-oat-fixture"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(message.Content) != 1 || message.Content[0].ToolName != tc.want {
+				t.Fatalf("streamed %q, want caller name %q, got %+v", tc.streamed, tc.want, message.Content)
+			}
+		})
+	}
+}
+
 func TestOAuthRejectsAmbiguousToolNames(t *testing.T) {
 	t.Parallel()
 	model := anthropicTestModel(sigma.ProviderAnthropic)

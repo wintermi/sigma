@@ -94,8 +94,9 @@ func restoreCallerToolName(name string, tools []sigma.Tool) string {
 	if name == "" || len(tools) == 0 {
 		return name
 	}
+	canonical := toClaudeCodeToolName(name)
 	for _, tool := range tools {
-		if tool.ProviderDefinedType == "" && toClaudeCodeToolName(tool.Name) == name {
+		if tool.ProviderDefinedType == "" && toClaudeCodeToolName(tool.Name) == canonical {
 			return tool.Name
 		}
 	}
