@@ -335,13 +335,12 @@ func (c *Client) imageRequestOptions(opts []ImageOption) Options {
 }
 
 func applyImageOptions(options Options, opts []ImageOption) Options {
-	applied := cloneOptions(options)
 	for _, opt := range opts {
 		if opt != nil {
-			opt(&applied)
+			opt(&options)
 		}
 	}
-	return applied
+	return options
 }
 
 func imageOptionFromOption(opt Option) ImageOption {

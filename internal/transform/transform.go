@@ -79,7 +79,11 @@ func SafeToolCallIDNormalizer(limit int) func(string) string {
 }
 
 func safeToolCallID(id string, limit int) string {
+	if len(id) > 0 && len(id) <= limit && isSafeToolCallIDASCII(id) {
+		return id
+	}
 	var out strings.Builder
+	out.Grow(min(len(id), limit))
 	for _, r := range id {
 		switch {
 		case r >= 'a' && r <= 'z',
@@ -99,6 +103,17 @@ func safeToolCallID(id string, limit int) string {
 		return "_"
 	}
 	return out.String()
+}
+
+func isSafeToolCallIDASCII(id string) bool {
+	for i := range len(id) {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // Transform returns a transformed copy of input.Request for input.TargetModel.
@@ -121,8 +136,14 @@ func Transform(input Input) (sigma.Request, error) {
 		SystemPrompt: input.Request.SystemPrompt,
 		Tools:        cloneTools(input.Request.Tools),
 	}
+	if len(input.Request.Messages) > 0 {
+		output.Messages = make([]sigma.Message, 0, len(input.Request.Messages))
+	}
 
-	toolNamesByID := make(map[string]string)
+	var toolNamesByID map[string]string
+	if input.Compatibility.RequireToolResultName {
+		toolNamesByID = make(map[string]string)
+	}
 	for index, message := range input.Request.Messages {
 		transformed, err := transformMessage(message, messageContext{
 			target:       input.TargetModel,
@@ -136,7 +157,9 @@ func Transform(input Input) (sigma.Request, error) {
 		}
 
 		output.Messages = append(output.Messages, transformed)
-		recordToolCalls(toolNamesByID, transformed)
+		if toolNamesByID != nil {
+			recordToolCalls(toolNamesByID, transformed)
+		}
 	}
 
 	if input.Compatibility.AssistantAfterToolResultRepair {
@@ -149,10 +172,14 @@ func Transform(input Input) (sigma.Request, error) {
 // GroupToolResults moves delayed results next to their calls for protocols
 // that require all results before the next turn. Run it after replay repair.
 func GroupToolResults(messages []sigma.Message) []sigma.Message {
-	endByCall := make(map[string]int)
-	before := make(map[int][]int)
-	moved := make(map[int]bool)
-	for i, message := range messages {
+	if len(messages) < 2 {
+		return messages
+	}
+	var endByCall map[string]int
+	var before map[int][]int
+	var moved map[int]bool
+	for i := range messages {
+		message := &messages[i]
 		switch message.Role {
 		case sigma.RoleUser, sigma.RoleDeveloper:
 			continue
@@ -161,13 +188,21 @@ func GroupToolResults(messages []sigma.Message) []sigma.Message {
 			for end < len(messages) && messages[end].Role == sigma.RoleTool {
 				end++
 			}
-			for _, call := range message.Content {
-				if isClientToolCall(call) {
+			for j := range message.Content {
+				call := &message.Content[j]
+				if isClientToolCall(*call) {
+					if endByCall == nil {
+						endByCall = make(map[string]int)
+					}
 					endByCall[call.ToolCallID] = end
 				}
 			}
 		case sigma.RoleTool:
 			if end, ok := endByCall[message.ToolCallID]; ok && i >= end {
+				if before == nil {
+					before = make(map[int][]int)
+					moved = make(map[int]bool)
+				}
 				before[end] = append(before[end], i)
 				moved[i] = true
 			}
@@ -206,14 +241,17 @@ func synthesizeUnansweredToolResults(messages []sigma.Message) []sigma.Message {
 	if len(messages) == 0 {
 		return nil
 	}
-	repaired := make([]sigma.Message, 0, len(messages))
 	missing := missingToolResultsByTurn(messages)
+	if len(missing) == 0 {
+		return messages
+	}
+	repaired := make([]sigma.Message, 0, len(messages))
 	var pending, held []sigma.Message
 	var hasCalls bool
 	insertMissing := func() {
 		repaired = append(repaired, pending...)
 		repaired = append(repaired, held...)
-		held = nil
+		held = held[:0]
 		pending = nil
 		hasCalls = false
 	}
@@ -241,19 +279,23 @@ func synthesizeUnansweredToolResults(messages []sigma.Message) []sigma.Message {
 // Walk backwards so a delayed result answers only the nearest preceding call
 // with its ID. Keep fully answered turns in the map for developer message ordering.
 func missingToolResultsByTurn(messages []sigma.Message) map[int][]sigma.Message {
-	byTurn := make(map[int][]sigma.Message)
-	results := make(map[string]bool)
+	var byTurn map[int][]sigma.Message
+	var results map[string]bool
 	for i := len(messages) - 1; i >= 0; i-- {
-		message := messages[i]
+		message := &messages[i]
 		switch message.Role {
 		case sigma.RoleUser, sigma.RoleDeveloper:
 			continue
 		case sigma.RoleTool:
+			if results == nil {
+				results = make(map[string]bool)
+			}
 			results[message.ToolCallID] = true
 		case sigma.RoleAssistant:
 			var missing []sigma.Message
 			var hasCalls bool
-			for _, call := range message.Content {
+			for j := range message.Content {
+				call := message.Content[j]
 				if !isClientToolCall(call) {
 					continue
 				}
@@ -265,6 +307,9 @@ func missingToolResultsByTurn(messages []sigma.Message) map[int][]sigma.Message 
 				}
 			}
 			if hasCalls {
+				if byTurn == nil {
+					byTurn = make(map[int][]sigma.Message)
+				}
 				byTurn[i] = missing
 			}
 		}
@@ -285,6 +330,17 @@ func syntheticToolResult(call sigma.ContentBlock) sigma.Message {
 func insertAssistantAfterToolResults(messages []sigma.Message, message sigma.Message) []sigma.Message {
 	if len(messages) == 0 {
 		return nil
+	}
+	needsRepair := false
+	for i := 1; i < len(messages); i++ {
+		if (messages[i].Role == sigma.RoleUser || messages[i].Role == sigma.RoleDeveloper) &&
+			messages[i-1].Role == sigma.RoleTool {
+			needsRepair = true
+			break
+		}
+	}
+	if !needsRepair {
+		return messages
 	}
 	repaired := make([]sigma.Message, 0, len(messages)+1)
 	for _, current := range messages {
@@ -329,19 +385,21 @@ func transformMessage(message sigma.Message, ctx messageContext) (sigma.Message,
 		if err := validateImageSupport(block, ctx); err != nil {
 			return sigma.Message{}, err
 		}
-		_, hostedAnchor := block.ProviderMetadata["anthropic_hosted_replay"]
-		if transformed.Role == sigma.RoleAssistant && block.Type == sigma.ContentBlockThinking && !hostedAnchor && fromDifferentModel(message, ctx.target) {
-			// Thinking from another model is dropped: its signatures are only
-			// valid for that model, and replayed as text the new model treats it
-			// as part of its visible reply and starts writing reasoning there.
-			continue
-		}
-		if transformed.Role == sigma.RoleAssistant && block.Type == sigma.ContentBlockThinking && !hostedAnchor && shouldConvertThinking(ctx) {
-			if strings.TrimSpace(block.ThinkingText) == "" || block.Redacted {
+		if transformed.Role == sigma.RoleAssistant && block.Type == sigma.ContentBlockThinking {
+			_, hostedAnchor := block.ProviderMetadata["anthropic_hosted_replay"]
+			if !hostedAnchor && fromDifferentModel(message, ctx.target) {
+				// Thinking from another model is dropped: its signatures are only
+				// valid for that model, and replayed as text the new model treats it
+				// as part of its visible reply and starts writing reasoning there.
 				continue
 			}
-			content = append(content, sigma.Text(wrapThinking(block.ThinkingText, ctx.policy)))
-			continue
+			if !hostedAnchor && shouldConvertThinking(ctx) {
+				if strings.TrimSpace(block.ThinkingText) == "" || block.Redacted {
+					continue
+				}
+				content = append(content, sigma.Text(wrapThinking(block.ThinkingText, ctx.policy)))
+				continue
+			}
 		}
 		cloned := block.Clone()
 		if cloned.Type == sigma.ContentBlockToolCall && isClientToolCall(cloned) && ctx.compat.NormalizeToolCallID != nil {

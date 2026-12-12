@@ -17,13 +17,28 @@ import (
 // context. Images a model generated are replaced with placeholder text. The
 // original history is never changed.
 func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
+	if len(req.Messages) == 0 {
+		return req
+	}
 	// Delayed results still belong to a discarded call across unrelated turns.
 	// A retained call reusing the ID starts a new exchange.
 	var discarded map[string]bool
-	messages := make([]sigma.Message, 0, len(req.Messages))
-	for _, message := range req.Messages {
+	var messages []sigma.Message
+	ensureCopied := func(index int) {
+		if messages != nil {
+			return
+		}
+		messages = make([]sigma.Message, index, len(req.Messages))
+		copy(messages, req.Messages[:index])
+	}
+	for i := range req.Messages {
+		message := req.Messages[i]
 		if message.Role != sigma.RoleAssistant {
-			if message.Role != sigma.RoleTool || !discarded[message.ToolCallID] {
+			if message.Role == sigma.RoleTool && discarded[message.ToolCallID] {
+				ensureCopied(i)
+				continue
+			}
+			if messages != nil {
 				messages = append(messages, message)
 			}
 			continue
@@ -32,7 +47,8 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		compatible := message.Provider == model.Provider && message.API == model.API && message.Model == model.ID &&
 			model.API == sigma.APIAnthropicMessages && hostedProvenanceMatches(model, message)
 		if !failed && len(discarded) > 0 {
-			for _, block := range message.Content {
+			for j := range message.Content {
+				block := message.Content[j]
 				if block.Type == sigma.ContentBlockToolCall && (compatible || isClientToolCall(block)) {
 					delete(discarded, block.ToolCallID)
 				}
@@ -41,11 +57,15 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		// Most turns replay unchanged; they are kept as they are rather than
 		// copied, as some providers prepare a request more than once.
 		if !failed && replayKeepsContent(message.Content, compatible) {
-			messages = append(messages, message)
+			if messages != nil {
+				messages = append(messages, message)
+			}
 			continue
 		}
+		ensureCopied(i)
 		content := make([]sigma.ContentBlock, 0, len(message.Content))
-		for _, block := range message.Content {
+		for j := range message.Content {
+			block := message.Content[j]
 			hosted := block.Type == sigma.ContentBlockToolCall && !isClientToolCall(block)
 			if failed || (hosted && !compatible) {
 				if block.Type == sigma.ContentBlockToolCall {
@@ -81,7 +101,9 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 		}
 		messages = append(messages, message)
 	}
-	req.Messages = messages
+	if messages != nil {
+		req.Messages = messages
+	}
 	return req
 }
 
@@ -90,16 +112,15 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 // and nothing is dropped or stripped unless it is a hosted tool call or
 // carries a hosted-replay envelope for another target.
 func replayKeepsContent(content []sigma.ContentBlock, compatible bool) bool {
-	for _, block := range content {
+	for i := range content {
+		block := &content[i]
 		if block.Type == sigma.ContentBlockImage {
 			return false
 		}
-	}
-	if compatible {
-		return true
-	}
-	for _, block := range content {
-		if block.Type == sigma.ContentBlockToolCall && !isClientToolCall(block) {
+		if compatible {
+			continue
+		}
+		if block.Type == sigma.ContentBlockToolCall && !isClientToolCall(*block) {
 			return false
 		}
 		if _, hosted := block.ProviderMetadata["anthropic_hosted_replay"]; hosted {
@@ -112,10 +133,18 @@ func replayKeepsContent(content []sigma.ContentBlock, compatible bool) bool {
 // Malformed envelopes with compatible containing-message provenance are left
 // for the Anthropic serializer to reject with a local invalid-request error.
 func hostedProvenanceMatches(model sigma.Model, message sigma.Message) bool {
-	for _, block := range message.Content {
-		value, ok := block.ProviderMetadata["anthropic_hosted_replay"]
+	for i := range message.Content {
+		value, ok := message.Content[i].ProviderMetadata["anthropic_hosted_replay"]
 		if !ok {
 			continue
+		}
+		if m, isMap := value.(map[string]any); isMap {
+			if provider, api, modelID, fastOK := hostedProvenanceFromMap(m); fastOK {
+				if provider != model.Provider || api != model.API || modelID != model.ID {
+					return false
+				}
+				continue
+			}
 		}
 		data, err := json.Marshal(value)
 		if err != nil {
@@ -134,4 +163,39 @@ func hostedProvenanceMatches(model sigma.Model, message sigma.Message) bool {
 		}
 	}
 	return true
+}
+
+func hostedProvenanceFromMap(m map[string]any) (sigma.ProviderID, sigma.API, sigma.ModelID, bool) {
+	if m == nil {
+		return "", "", "", false
+	}
+	for key := range m {
+		if (key != "provider" && strings.EqualFold(key, "provider")) ||
+			(key != "api" && strings.EqualFold(key, "api")) ||
+			(key != "model" && strings.EqualFold(key, "model")) {
+			return "", "", "", false
+		}
+	}
+	provider, ok := optionalStringField(m, "provider")
+	if !ok {
+		return "", "", "", false
+	}
+	api, ok := optionalStringField(m, "api")
+	if !ok {
+		return "", "", "", false
+	}
+	model, ok := optionalStringField(m, "model")
+	if !ok {
+		return "", "", "", false
+	}
+	return sigma.ProviderID(provider), sigma.API(api), sigma.ModelID(model), true
+}
+
+func optionalStringField(m map[string]any, key string) (string, bool) {
+	val, exists := m[key]
+	if !exists || val == nil {
+		return "", true
+	}
+	s, ok := val.(string)
+	return s, ok
 }

@@ -374,7 +374,7 @@ func mergeOptions(base Options, override Options) Options {
 			merged.Metadata = make(map[string]any, len(override.Metadata))
 		}
 		for key, value := range override.Metadata {
-			merged.Metadata[key] = value
+			merged.Metadata[key] = cloneJSONValue(value, cloneMetadata)
 		}
 	}
 	if override.ReasoningLevel != "" {
@@ -401,7 +401,7 @@ func mergeOptions(base Options, override Options) Options {
 				merged.ProviderOptions[provider] = make(map[string]any, len(values))
 			}
 			for key, value := range values {
-				merged.ProviderOptions[provider][key] = value
+				merged.ProviderOptions[provider][key] = cloneJSONValue(value, cloneMetadata)
 			}
 		}
 	}
@@ -490,20 +490,19 @@ func applyAutomaticMaxTokensForContext(model Model, req Request, options Options
 }
 
 func applyProviderNeutralControls(model Model, options Options) Options {
-	applied := cloneOptions(options)
 	api := effectiveTextAPI(model)
-	if applied.StructuredOutput != nil {
-		applyStructuredOutputControl(api, &applied)
+	if options.StructuredOutput != nil {
+		applyStructuredOutputControl(api, &options)
 	}
-	if applied.TopLogprobs > 0 {
-		if applied.OpenAIOptions == nil {
-			applied.OpenAIOptions = &OpenAIOptions{}
+	if options.TopLogprobs > 0 {
+		if options.OpenAIOptions == nil {
+			options.OpenAIOptions = &OpenAIOptions{}
 		}
-		if applied.OpenAIOptions.TopLogprobs == 0 {
-			applied.OpenAIOptions.TopLogprobs = applied.TopLogprobs
+		if options.OpenAIOptions.TopLogprobs == 0 {
+			options.OpenAIOptions.TopLogprobs = options.TopLogprobs
 		}
 	}
-	return applied
+	return options
 }
 
 func applyStructuredOutputControl(api API, options *Options) {

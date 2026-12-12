@@ -5,11 +5,7 @@
 
 package transform
 
-import (
-	"fmt"
-
-	"github.com/wintermi/sigma"
-)
+import "github.com/wintermi/sigma"
 
 // ErrorToolImagePlaceholder stands in for the images of an error tool result
 // that are sent after the turn's tool results.
@@ -31,9 +27,10 @@ type ErrorToolResultSplit struct {
 // results of the turn in the same user message. ok is false for results that
 // need no split.
 func SplitErrorToolResultImages(message sigma.Message) (split ErrorToolResultSplit, ok bool) {
-	if !message.IsError {
+	if !message.IsError || !messageHasImages(message) {
 		return ErrorToolResultSplit{}, false
 	}
+	split.Content = make([]sigma.ContentBlock, 0, len(message.Content))
 	previousWasPlaceholder := false
 	for _, block := range message.Content {
 		if block.Type == sigma.ContentBlockImage {
@@ -47,9 +44,6 @@ func SplitErrorToolResultImages(message sigma.Message) (split ErrorToolResultSpl
 		split.Content = append(split.Content, block)
 		previousWasPlaceholder = block.Type == sigma.ContentBlockText && block.Text == ErrorToolImagePlaceholder
 	}
-	if len(split.Images) == 0 {
-		return ErrorToolResultSplit{}, false
-	}
-	split.Caption = fmt.Sprintf("Images from the error result of tool call %s (%s):", message.ToolCallID, message.ToolName)
+	split.Caption = "Images from the error result of tool call " + message.ToolCallID + " (" + message.ToolName + "):"
 	return split, true
 }

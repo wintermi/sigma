@@ -58,17 +58,21 @@ func ReplaceUnsupportedImages(model sigma.Model, req sigma.Request) sigma.Reques
 }
 
 func requestHasImages(req sigma.Request) bool {
-	for _, message := range req.Messages {
-		if messageHasImages(message) {
-			return true
+	for i := range req.Messages {
+		switch req.Messages[i].Role {
+		case sigma.RoleUser, sigma.RoleDeveloper, sigma.RoleTool:
+			if messageHasImages(req.Messages[i]) {
+				return true
+			}
+		default:
 		}
 	}
 	return false
 }
 
 func messageHasImages(message sigma.Message) bool {
-	for _, block := range message.Content {
-		if block.Type == sigma.ContentBlockImage {
+	for i := range message.Content {
+		if message.Content[i].Type == sigma.ContentBlockImage {
 			return true
 		}
 	}

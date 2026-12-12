@@ -883,43 +883,55 @@ func (r *Registry) Clone() *Registry {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	clone := newRegistry()
-	clone.modelSourceRevision = r.modelSourceRevision
-	clone.providerOrder = append(clone.providerOrder, r.providerOrder...)
+	clone := &Registry{
+		modelSourceRevision:       r.modelSourceRevision,
+		providers:                 make(map[ProviderID]providerRegistration, len(r.providers)),
+		providerOrder:             slices.Clone(r.providerOrder),
+		textModelSources:          make(map[ProviderID]textModelSourceRegistration, len(r.textModelSources)),
+		textModelSourceOrder:      slices.Clone(r.textModelSourceOrder),
+		textModelSourceRefs:       make(map[ProviderID]map[ModelRef]struct{}, len(r.textModelSourceRefs)),
+		providerAuths:             make(map[ProviderID]ProviderAuth, len(r.providerAuths)),
+		providerAuthOrder:         slices.Clone(r.providerAuthOrder),
+		models:                    make(map[ModelRef]Model, len(r.models)),
+		modelOrder:                slices.Clone(r.modelOrder),
+		imageModels:               make(map[ModelRef]ImageModel, len(r.imageModels)),
+		imageModelOrder:           slices.Clone(r.imageModelOrder),
+		imageModelSources:         make(map[ProviderID]imageModelSourceRegistration, len(r.imageModelSources)),
+		imageModelSourceOrder:     slices.Clone(r.imageModelSourceOrder),
+		imageModelSourceRefs:      make(map[ProviderID]map[ModelRef]struct{}, len(r.imageModelSourceRefs)),
+		embeddingModels:           make(map[ModelRef]EmbeddingModel, len(r.embeddingModels)),
+		embeddingModelOrder:       slices.Clone(r.embeddingModelOrder),
+		embeddingModelSources:     make(map[ProviderID]embeddingModelSourceRegistration, len(r.embeddingModelSources)),
+		embeddingModelSourceOrder: slices.Clone(r.embeddingModelSourceOrder),
+		embeddingModelSourceRefs:  make(map[ProviderID]map[ModelRef]struct{}, len(r.embeddingModelSourceRefs)),
+	}
 	for id, registration := range r.providers {
 		clone.providers[id] = registration
 	}
-	clone.textModelSourceOrder = append(clone.textModelSourceOrder, r.textModelSourceOrder...)
 	for provider, source := range r.textModelSources {
 		clone.textModelSources[provider] = source
 	}
 	for provider, refs := range r.textModelSourceRefs {
 		clone.textModelSourceRefs[provider] = copyModelRefSet(refs)
 	}
-	clone.providerAuthOrder = append(clone.providerAuthOrder, r.providerAuthOrder...)
 	for provider, auth := range r.providerAuths {
 		clone.providerAuths[provider] = cloneProviderAuth(auth)
 	}
-	clone.modelOrder = append(clone.modelOrder, r.modelOrder...)
 	for key, model := range r.models {
 		clone.models[key] = cloneModel(model)
 	}
-	clone.imageModelOrder = append(clone.imageModelOrder, r.imageModelOrder...)
 	for key, model := range r.imageModels {
 		clone.imageModels[key] = cloneImageModel(model)
 	}
-	clone.imageModelSourceOrder = append(clone.imageModelSourceOrder, r.imageModelSourceOrder...)
 	for provider, source := range r.imageModelSources {
 		clone.imageModelSources[provider] = source
 	}
 	for provider, refs := range r.imageModelSourceRefs {
 		clone.imageModelSourceRefs[provider] = copyModelRefSet(refs)
 	}
-	clone.embeddingModelOrder = append(clone.embeddingModelOrder, r.embeddingModelOrder...)
 	for key, model := range r.embeddingModels {
 		clone.embeddingModels[key] = cloneEmbeddingModel(model)
 	}
-	clone.embeddingModelSourceOrder = append(clone.embeddingModelSourceOrder, r.embeddingModelSourceOrder...)
 	for provider, source := range r.embeddingModelSources {
 		clone.embeddingModelSources[provider] = source
 	}

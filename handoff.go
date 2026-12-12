@@ -123,7 +123,13 @@ func TransformRequestForModel(target Model, req Request, opts ...HandoffOption) 
 		messages, sourceIndexes = dropUnansweredHandoffToolCalls(messages, sourceIndexes, len(req.Messages), &report)
 	}
 
-	toolNamesByID := make(map[string]string)
+	if len(messages) > 0 {
+		output.Messages = make([]Message, 0, len(messages))
+	}
+	var toolNamesByID map[string]string
+	if compat.requireToolResultName {
+		toolNamesByID = make(map[string]string)
+	}
 	for index, message := range messages {
 		transformed, err := transformHandoffMessage(message, handoffMessageContext{
 			target:       target,
@@ -138,7 +144,9 @@ func TransformRequestForModel(target Model, req Request, opts ...HandoffOption) 
 		}
 
 		output.Messages = append(output.Messages, transformed)
-		recordHandoffToolCalls(toolNamesByID, transformed)
+		if toolNamesByID != nil {
+			recordHandoffToolCalls(toolNamesByID, transformed)
+		}
 	}
 
 	if compat.assistantAfterToolResultRepair {
@@ -203,7 +211,9 @@ type handoffMessageContext struct {
 }
 
 func transformHandoffMessage(message Message, ctx handoffMessageContext) (Message, error) {
-	transformed := cloneHandoffMessage(message)
+	// Content is rebuilt below with one Clone per kept block, so only the
+	// message's non-content fields are cloned here.
+	transformed := cloneHandoffMessageShell(message)
 	if ctx.compat.convertDeveloperRole && transformed.Role == RoleDeveloper {
 		transformed.Role = RoleUser
 		ctx.report.record(HandoffChangeDeveloperRoleConverted, ctx.messageIndex, nil, "converted developer message to user message")
@@ -294,7 +304,7 @@ func dropUnansweredHandoffToolCalls(messages []Message, sourceIndexes []int, end
 	repairedSourceIndexes := make([]int, 0, len(messages))
 	var pending []ContentBlock
 	var held []int
-	answered := make(map[string]struct{})
+	var answered map[string]struct{}
 	insertMissing := func(sourceIndex int) {
 		for _, call := range pending {
 			if _, ok := answered[call.ToolCallID]; ok {
@@ -310,9 +320,9 @@ func dropUnansweredHandoffToolCalls(messages []Message, sourceIndexes []int, end
 			repaired = append(repaired, messages[index])
 			repairedSourceIndexes = append(repairedSourceIndexes, handoffSourceIndex(sourceIndexes, index, endSourceIndex))
 		}
-		held = nil
+		held = held[:0]
 		pending = nil
-		answered = make(map[string]struct{})
+		clear(answered)
 	}
 	for index, message := range messages {
 		sourceIndex := handoffSourceIndex(sourceIndexes, index, endSourceIndex)
@@ -329,6 +339,9 @@ func dropUnansweredHandoffToolCalls(messages []Message, sourceIndexes []int, end
 			insertMissing(sourceIndex)
 		case RoleTool:
 			if hasPendingHandoffToolCall(pending, message.ToolCallID) {
+				if answered == nil {
+					answered = make(map[string]struct{})
+				}
 				answered[message.ToolCallID] = struct{}{}
 			}
 		}
@@ -496,7 +509,11 @@ func newHandoffToolCallIDNormalizer(limit int) func(string) string {
 }
 
 func safeHandoffToolCallID(id string, limit int) string {
+	if len(id) > 0 && len(id) <= limit && isSafeToolCallIDASCII(id) {
+		return id
+	}
 	var out strings.Builder
+	out.Grow(min(len(id), limit))
 	for _, r := range id {
 		switch {
 		case r >= 'a' && r <= 'z',
@@ -518,25 +535,25 @@ func safeHandoffToolCallID(id string, limit int) string {
 	return out.String()
 }
 
-func cloneHandoffMessage(message Message) Message {
-	message.Content = cloneHandoffContentBlocks(message.Content)
+func isSafeToolCallIDASCII(id string) bool {
+	for i := range len(id) {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func cloneHandoffMessageShell(message Message) Message {
+	message.Content = nil
 	message.AddedToolNames = append([]string(nil), message.AddedToolNames...)
 	if message.Usage != nil {
 		usage := message.Usage.Clone()
 		message.Usage = &usage
 	}
 	return message
-}
-
-func cloneHandoffContentBlocks(blocks []ContentBlock) []ContentBlock {
-	if len(blocks) == 0 {
-		return nil
-	}
-	cloned := make([]ContentBlock, len(blocks))
-	for index, block := range blocks {
-		cloned[index] = block.Clone()
-	}
-	return cloned
 }
 
 func cloneHandoffTool(tool Tool) Tool {

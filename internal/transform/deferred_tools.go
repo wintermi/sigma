@@ -19,15 +19,16 @@ type DeferredToolPlan struct {
 // req. Deferred loading is inactive unless enabled. normalize maps caller tool
 // names to provider wire names and may be nil for identity behavior.
 func PlanDeferredTools(req sigma.Request, enabled bool, normalize func(string) string) DeferredToolPlan {
-	if !enabled {
+	if !enabled || len(req.Tools) == 0 || !hasAddedToolMarkers(req.Messages) {
 		return DeferredToolPlan{Immediate: append([]sigma.Tool(nil), req.Tools...)}
 	}
 	if normalize == nil {
 		normalize = func(name string) string { return name }
 	}
 
-	definitions := make(map[string]sigma.Tool)
-	for _, tool := range req.Tools {
+	definitions := make(map[string]int, len(req.Tools))
+	for i := range req.Tools {
+		tool := &req.Tools[i]
 		if tool.ProviderDefinedType != "" {
 			continue
 		}
@@ -35,14 +36,19 @@ func PlanDeferredTools(req sigma.Request, enabled bool, normalize func(string) s
 		if name == "" {
 			continue
 		}
-		definitions[name] = tool
+		definitions[name] = i
+	}
+	if len(definitions) == 0 {
+		return DeferredToolPlan{Immediate: append([]sigma.Tool(nil), req.Tools...)}
 	}
 
 	used := make(map[string]struct{})
 	deferredNames := make(map[string]struct{})
-	for _, message := range req.Messages {
+	for i := range req.Messages {
+		message := &req.Messages[i]
 		if message.Role == sigma.RoleAssistant {
-			for _, block := range message.Content {
+			for j := range message.Content {
+				block := &message.Content[j]
 				if block.Type == sigma.ContentBlockToolCall {
 					used[normalize(block.ToolName)] = struct{}{}
 				}
@@ -70,9 +76,13 @@ func PlanDeferredTools(req sigma.Request, enabled bool, normalize func(string) s
 		return DeferredToolPlan{Immediate: append([]sigma.Tool(nil), req.Tools...)}
 	}
 
-	plan := DeferredToolPlan{Deferred: make(map[string]sigma.Tool, len(deferredNames))}
+	plan := DeferredToolPlan{
+		Immediate: make([]sigma.Tool, 0, len(req.Tools)-len(deferredNames)),
+		Deferred:  make(map[string]sigma.Tool, len(deferredNames)),
+	}
 	seenDefinitions := make(map[string]struct{}, len(definitions))
-	for _, tool := range req.Tools {
+	for i := range req.Tools {
+		tool := req.Tools[i]
 		if tool.ProviderDefinedType != "" {
 			plan.Immediate = append(plan.Immediate, tool)
 			continue
@@ -86,7 +96,7 @@ func PlanDeferredTools(req sigma.Request, enabled bool, normalize func(string) s
 			continue
 		}
 		seenDefinitions[name] = struct{}{}
-		definition := definitions[name]
+		definition := req.Tools[definitions[name]]
 		if _, deferred := deferredNames[name]; deferred {
 			plan.Deferred[name] = definition
 			continue
@@ -94,4 +104,13 @@ func PlanDeferredTools(req sigma.Request, enabled bool, normalize func(string) s
 		plan.Immediate = append(plan.Immediate, definition)
 	}
 	return plan
+}
+
+func hasAddedToolMarkers(messages []sigma.Message) bool {
+	for i := range messages {
+		if messages[i].Role == sigma.RoleTool && len(messages[i].AddedToolNames) > 0 {
+			return true
+		}
+	}
+	return false
 }

@@ -33,7 +33,7 @@ func TestCloneTypedContainers(t *testing.T) {
 func TestCloneOptionsAndCredentialsIsolateTypedMetadata(t *testing.T) {
 	t.Parallel()
 	metadata := map[string]any{"rows": []map[string]string{{"key": "original"}}, "raw": json.RawMessage(`{"x":1}`)}
-	opts := cloneOptions(Options{Metadata: metadata})
+	opts := mergeOptions(Options{}, Options{Metadata: metadata})
 	credential := cloneStoredCredential(StoredCredential{Metadata: metadata})
 	opts.Metadata["rows"].([]map[string]string)[0]["key"] = "option"
 	credential.Metadata["raw"].(json.RawMessage)[0] = 'x'
@@ -156,7 +156,7 @@ func TestClonePreservesListValuesAcrossBoundaries(t *testing.T) {
 		copies := map[string]map[string]any{
 			"content":          ToolCallBlock("id", "tool", original).Clone().ToolArguments.(map[string]any),
 			"provider_options": cloneHandoffProviderDefinedOptions(original),
-			"metadata":         cloneOptions(Options{Metadata: original}).Metadata,
+			"metadata":         mergeOptions(Options{}, Options{Metadata: original}).Metadata,
 			"credentials":      cloneStoredCredential(StoredCredential{Metadata: original}).Metadata,
 		}
 		before, err := json.Marshal(original)

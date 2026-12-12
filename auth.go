@@ -224,17 +224,25 @@ func normalizeAuthResolution(resolution AuthResolution) AuthResolution {
 }
 
 func optionsWithAuthResolution(provider ProviderID, opts Options, resolution AuthResolution) Options {
-	applied := cloneOptions(opts)
-	mergeAuthResolutionHeaders(&applied, resolution.Headers)
-	mergeAuthResolutionProviderOptions(&applied, provider, resolution.BaseURL, resolution.ProviderOptions)
-	return applied
-}
-
-func mergeAuthResolutionHeaders(opts *Options, headers map[string]string) {
-	if len(headers) == 0 {
-		return
+	applied := opts
+	if len(resolution.Headers) > 0 {
+		applied.Headers = headerutil.Merge(resolution.Headers, opts.Headers)
+	} else if len(opts.Headers) > 0 {
+		applied.Headers = copyStringStringMap(opts.Headers)
 	}
-	opts.Headers = headerutil.Merge(headers, opts.Headers)
+	if resolution.BaseURL != "" || len(resolution.ProviderOptions) > 0 {
+		clonedProviderOpts := make(map[ProviderID]map[string]any, len(opts.ProviderOptions)+1)
+		for id, values := range opts.ProviderOptions {
+			if id == provider {
+				clonedProviderOpts[id] = copyStringAnyMap(values)
+			} else {
+				clonedProviderOpts[id] = values
+			}
+		}
+		applied.ProviderOptions = clonedProviderOpts
+		mergeAuthResolutionProviderOptions(&applied, provider, resolution.BaseURL, resolution.ProviderOptions)
+	}
+	return applied
 }
 
 func mergeAuthResolutionProviderOptions(opts *Options, provider ProviderID, baseURL string, values map[string]any) {

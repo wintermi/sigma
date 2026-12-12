@@ -567,67 +567,6 @@ func applyOptions(options Options, opts []Option) Options {
 	return options
 }
 
-func cloneOptions(options Options) Options {
-	return Options{
-		Temperature:                  cloneFloat64Ptr(options.Temperature),
-		MaxTokens:                    cloneIntPtr(options.MaxTokens),
-		AutomaticMaxTokensForContext: cloneBoolPtr(options.AutomaticMaxTokensForContext),
-		APIKey:                       options.APIKey,
-		OAuthMinimumValidity:         cloneDurationPtr(options.OAuthMinimumValidity),
-		HTTPClient:                   options.HTTPClient,
-		AuthResolver:                 options.AuthResolver,
-		Transport:                    options.Transport,
-		CacheRetention:               options.CacheRetention,
-		SessionID:                    options.SessionID,
-		Headers:                      headerutil.Merge(nil, options.Headers),
-		SuppressedHeaders:            append([]string(nil), options.SuppressedHeaders...),
-		Timeout:                      cloneDurationPtr(options.Timeout),
-		MaxRetries:                   cloneIntPtr(options.MaxRetries),
-		MaxRetryDelay:                cloneDurationPtr(options.MaxRetryDelay),
-		Metadata:                     copyStringAnyMap(options.Metadata),
-		ReasoningLevel:               options.ReasoningLevel,
-		ThinkingBudgetTokens:         cloneIntPtr(options.ThinkingBudgetTokens),
-		ToolChoice:                   options.ToolChoice,
-		StructuredOutput:             cloneStructuredOutput(options.StructuredOutput),
-		TopLogprobs:                  options.TopLogprobs,
-		ProviderOptions:              copyProviderOptions(options.ProviderOptions),
-		ProviderAuthResolvers:        copyProviderAuthResolvers(options.ProviderAuthResolvers),
-		TextPayloadDebugHooks:        append([]TextPayloadDebugHook(nil), options.TextPayloadDebugHooks...),
-		TextResponseDebugHooks:       append([]TextResponseDebugHook(nil), options.TextResponseDebugHooks...),
-		ImagePayloadDebugHooks:       append([]ImagePayloadDebugHook(nil), options.ImagePayloadDebugHooks...),
-		ImageResponseDebugHooks:      append([]ImageResponseDebugHook(nil), options.ImageResponseDebugHooks...),
-		EmbeddingPayloadDebugHooks:   append([]EmbeddingPayloadDebugHook(nil), options.EmbeddingPayloadDebugHooks...),
-		EmbeddingResponseDebugHooks:  append([]EmbeddingResponseDebugHook(nil), options.EmbeddingResponseDebugHooks...),
-		OpenAIOptions:                cloneOpenAIOptions(options.OpenAIOptions),
-		AnthropicOptions:             cloneAnthropicOptions(options.AnthropicOptions),
-		GoogleOptions:                cloneGoogleOptions(options.GoogleOptions),
-		MistralOptions:               cloneMistralOptions(options.MistralOptions),
-		BedrockOptions:               cloneBedrockOptions(options.BedrockOptions),
-	}
-}
-
-func copyProviderOptions(values map[ProviderID]map[string]any) map[ProviderID]map[string]any {
-	if len(values) == 0 {
-		return nil
-	}
-	copied := make(map[ProviderID]map[string]any, len(values))
-	for provider, providerValues := range values {
-		copied[provider] = copyStringAnyMap(providerValues)
-	}
-	return copied
-}
-
-func copyProviderAuthResolvers(values map[ProviderID]AuthResolver) map[ProviderID]AuthResolver {
-	if len(values) == 0 {
-		return nil
-	}
-	copied := make(map[ProviderID]AuthResolver, len(values))
-	for provider, resolver := range values {
-		copied[provider] = resolver
-	}
-	return copied
-}
-
 func cloneOpenAIOptions(options *OpenAIOptions) *OpenAIOptions {
 	if options == nil {
 		return nil
