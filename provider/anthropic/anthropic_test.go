@@ -3879,3 +3879,72 @@ func TestOAuthRejectsAmbiguousToolNames(t *testing.T) {
 		}
 	}
 }
+
+func TestOAuthNormalizesToolChoiceName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		opt  func() (sigma.Option, func(*testing.T))
+	}{
+		{
+			name: "typed tool choice",
+			opt: func() (sigma.Option, func(*testing.T)) {
+				return sigma.WithAnthropicOptions(sigma.AnthropicOptions{
+					ToolChoice: &sigma.AnthropicToolChoice{
+						Type: sigma.AnthropicToolChoiceTool,
+						Name: "read",
+					},
+				}), nil
+			},
+		},
+		{
+			name: "raw provider option tool_choice",
+			opt: func() (sigma.Option, func(*testing.T)) {
+				rawChoice := map[string]any{"type": "tool", "name": "read"}
+				return sigma.WithProviderOption(sigma.ProviderAnthropic, "tool_choice", rawChoice), func(t *testing.T) {
+					t.Helper()
+					if got, want := rawChoice["name"], "read"; got != want {
+						t.Fatalf("caller raw tool_choice mutated: got %v, want %q", got, want)
+					}
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				writeMessagesSSE(t, w, claudeCodeToolUseEvent)
+			}))
+			t.Cleanup(server.Close)
+
+			model := anthropicTestModel(sigma.ProviderAnthropic)
+			client := anthropicTestClient(t, model.Provider, model, server.URL)
+			req := sigma.Request{
+				Messages: []sigma.Message{sigma.UserText("test")},
+				Tools:    []sigma.Tool{{Name: "read", InputSchema: sigma.Schema{"type": "object"}}},
+			}
+			opt, checkCaller := tt.opt()
+			if _, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("sk-ant-oat-fixture"), opt); err != nil {
+				t.Fatalf("Complete returned error: %v", err)
+			}
+
+			body := decodeCapturedJSON(t, receiveRequest(t, requests).Body)
+			choice, ok := body["tool_choice"].(map[string]any)
+			if !ok {
+				t.Fatalf("tool_choice = %#v, want map", body["tool_choice"])
+			}
+			if got, want := choice["name"], "Read"; got != want {
+				t.Fatalf("tool_choice name = %v, want %q", got, want)
+			}
+			if checkCaller != nil {
+				checkCaller(t)
+			}
+		})
+	}
+}

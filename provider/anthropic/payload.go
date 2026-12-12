@@ -8,6 +8,7 @@ package anthropic
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -126,7 +127,7 @@ func messagesPayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 		}
 		payload["tools"] = tools
 	}
-	if err := addProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0); err != nil {
+	if err := addProviderOptions(payload, model.Provider, opts, len(transformed.Tools) > 0, normalizeToolName); err != nil {
 		return nil, err
 	}
 	if opts.AnthropicOptions != nil && opts.AnthropicOptions.EnableRefusalFallbacks {
@@ -874,17 +875,17 @@ func thinkingBudget(model sigma.Model, opts sigma.Options) int {
 	}
 }
 
-func addProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools bool) error {
+func addProviderOptions(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools bool, normalizeToolName func(string) string) error {
 	options := providerOptions(opts, provider)
 	if opts.AnthropicOptions != nil && opts.AnthropicOptions.OutputFormat != nil {
 		payload[providerOptionOutputFormat] = opts.AnthropicOptions.OutputFormat
 	}
-	if value := anthropicToolChoice(opts); value != nil {
+	if value := anthropicToolChoice(opts, normalizeToolName); value != nil {
 		payload["tool_choice"] = value
 	} else if value, ok := options[providerOptionToolChoice]; ok {
-		payload["tool_choice"] = value
+		payload["tool_choice"] = normalizeRawToolChoice(value, normalizeToolName)
 	} else if value, ok := options[providerOptionToolChoiceGo]; ok {
-		payload["tool_choice"] = value
+		payload["tool_choice"] = normalizeRawToolChoice(value, normalizeToolName)
 	} else if opts.ToolChoice != "" {
 		payload["tool_choice"] = map[string]any{"type": string(opts.ToolChoice)}
 	}
@@ -897,7 +898,7 @@ func addProviderOptions(payload map[string]any, provider sigma.ProviderID, opts 
 	return nil
 }
 
-func anthropicToolChoice(opts sigma.Options) map[string]any {
+func anthropicToolChoice(opts sigma.Options, normalizeToolName func(string) string) map[string]any {
 	if opts.AnthropicOptions == nil || opts.AnthropicOptions.ToolChoice == nil {
 		return nil
 	}
@@ -911,9 +912,28 @@ func anthropicToolChoice(opts sigma.Options) map[string]any {
 	}
 	out := map[string]any{"type": string(choiceType)}
 	if choiceType == sigma.AnthropicToolChoiceTool && choice.Name != "" {
-		out["name"] = choice.Name
+		out["name"] = normalizeToolName(choice.Name)
 	}
 	return out
+}
+
+func normalizeRawToolChoice(value any, normalizeToolName func(string) string) any {
+	choice, ok := value.(map[string]any)
+	if !ok {
+		return value
+	}
+	choiceType, _ := choice["type"].(string)
+	name, _ := choice["name"].(string)
+	if choiceType != string(sigma.AnthropicToolChoiceTool) || name == "" {
+		return value
+	}
+	normalized := normalizeToolName(name)
+	if normalized == name {
+		return value
+	}
+	cloned := maps.Clone(choice)
+	cloned["name"] = normalized
+	return cloned
 }
 
 func addDisableParallelToolUse(payload map[string]any, provider sigma.ProviderID, opts sigma.Options, hasTools bool) error {
