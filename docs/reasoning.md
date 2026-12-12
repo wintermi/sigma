@@ -22,13 +22,17 @@ if model.SupportsReasoning() && model.SupportsThinkingLevel(sigma.ThinkingLevelM
 }
 ```
 
-`Model.ProviderThinkingLevel` maps a provider-neutral level to the value the
-provider expects when `ThinkingLevelMap` is present.
-On models with `SupportsThinking`, levels through `high` are supported and use
-the level text unless the map overrides them, while `xhigh` and `max` require a
-map entry, including on models with no map. A partial map also accepts custom
-levels listed in `ThinkingLevels` and forwards their names unless mapped.
-`UnsupportedThinkingLevels` takes precedence over both the list and the map.
+Models with `SupportsThinking` support `minimal` through `high` by default.
+They also accept `xhigh`, `max`, and custom levels listed in `ThinkingLevels`
+or mapped in `ThinkingLevelMap`. A partial map preserves those listed levels.
+
+If the map is empty, a nonempty `ThinkingLevels` list replaces the defaults.
+For models without `SupportsThinking`, a nonempty map defines all supported
+levels except `off`. Models always accept `off` unless explicitly excluded.
+`UnsupportedThinkingLevels` takes precedence over all other settings.
+
+`Model.ProviderThinkingLevel` returns the mapped value for a supported level
+or the level name when unmapped. For `off`, it returns an empty string.
 
 ## Request Options
 

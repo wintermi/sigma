@@ -34,11 +34,11 @@ func (model Model) SupportsReasoning() bool {
 }
 
 // SupportsThinkingLevel reports whether level can be requested for model.
-// For models that advertise SupportsThinking, levels up to high are supported
-// by default, while xhigh and max require an explicit ThinkingLevelMap entry;
-// map entries also override provider values. Custom levels can be listed in
-// ThinkingLevels alongside a partial map. Without SupportsThinking, a nonempty
-// map lists every supported level. UnsupportedThinkingLevels takes precedence.
+// Models with SupportsThinking accept minimal through high by default, plus
+// xhigh, max, and custom levels listed in ThinkingLevels or mapped in
+// ThinkingLevelMap. With no map, a nonempty list replaces the defaults.
+// Without SupportsThinking, a nonempty map defines the supported levels.
+// All models accept off unless excluded. UnsupportedThinkingLevels takes precedence.
 func (model Model) SupportsThinkingLevel(level ThinkingLevel) bool {
 	if level == "" {
 		return false
@@ -76,7 +76,8 @@ func (model Model) unsupportedThinkingLevel(level ThinkingLevel) bool {
 }
 
 // ProviderThinkingLevel returns the provider-specific value for level.
-// Levels without a ThinkingLevelMap entry use the level text.
+// Off returns an empty string. Other supported levels use their ThinkingLevelMap
+// entry or the level text when unmapped.
 func (model Model) ProviderThinkingLevel(level ThinkingLevel) (string, bool) {
 	if !model.SupportsThinkingLevel(level) {
 		return "", false
