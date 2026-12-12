@@ -118,7 +118,7 @@ func TestRequestAuthResolutionAcrossBuilders(t *testing.T) {
 					model.API = sigma.APIOpenAICodexResponses
 					req, err = NewCodexResponsesProvider(providerOpts...).newRequest(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("test")}}, opts)
 				case "embeddings":
-					req, err = NewEmbeddingsProvider(providerOpts...).newRequest(context.Background(), sigma.EmbeddingModel{ID: "test", Provider: "test", API: sigma.EmbeddingAPIOpenAIEmbeddings, ProviderMetadata: model.ProviderMetadata}, sigma.EmbeddingRequest{Inputs: []string{"test"}}, opts)
+					req, _, err = NewEmbeddingsProvider(providerOpts...).newRequest(context.Background(), sigma.EmbeddingModel{ID: "test", Provider: "test", API: sigma.EmbeddingAPIOpenAIEmbeddings, ProviderMetadata: model.ProviderMetadata}, sigma.EmbeddingRequest{Inputs: []string{"test"}}, opts)
 				default:
 					input := sigma.ImageRequest{Prompt: "test"}
 					imageModel := sigma.ImageModel{ID: "gpt-image-1", Provider: "test", API: sigma.ImageAPIOpenAIImages, ProviderMetadata: model.ProviderMetadata}

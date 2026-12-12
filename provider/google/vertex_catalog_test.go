@@ -71,7 +71,7 @@ func TestVertexCatalogEmbeddingRequests(t *testing.T) {
 				t.Fatal("missing embedding model")
 			}
 			provider := NewVertexEmbeddingsProvider(WithVertexConfig(VertexConfig{ProjectID: "fixture-project", Location: "us-central1"}))
-			req, err := provider.newRequest(context.Background(), model, sigma.EmbeddingRequest{Inputs: []string{"query"}, Dimensions: 256}, vertexCatalogOptions())
+			req, _, err := provider.newRequest(context.Background(), model, sigma.EmbeddingRequest{Inputs: []string{"query"}, Dimensions: 256}, vertexCatalogOptions())
 			if err != nil {
 				t.Fatal(err)
 			}

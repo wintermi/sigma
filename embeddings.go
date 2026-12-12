@@ -6,6 +6,7 @@
 package sigma
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,11 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/wintermi/sigma/internal/embeddingwire"
 )
@@ -189,7 +191,7 @@ type embeddingBatcher struct {
 	provider            EmbeddingProvider
 	configurationSHA256 string
 
-	cache   map[EmbeddingCacheKey]Embedding
+	cache   map[string]Embedding
 	cacheMu sync.Mutex
 	sem     chan struct{}
 	workers chan struct{}
@@ -428,7 +430,7 @@ func (c *Client) EmbedBatch(ctx context.Context, model EmbeddingModel, req Embed
 	}
 
 	if config.ReuseDuplicateInputs {
-		batcher.cache = make(map[EmbeddingCacheKey]Embedding)
+		batcher.cache = make(map[string]Embedding)
 	}
 	if config.MaxParallelBatches > 0 {
 		batcher.ctx, batcher.cancel = context.WithCancel(ctx)
@@ -539,24 +541,24 @@ func (b *embeddingBatcher) jobs(inputs []string) ([]embeddingBatchJob, []bool, e
 		return jobs, reused, nil
 	}
 
-	byKey := make(map[EmbeddingCacheKey]int)
+	byText := make(map[string]int, len(inputs))
 	jobs := make([]embeddingBatchJob, 0, len(inputs))
 	for index, input := range inputs {
-		job := embeddingBatchJob{text: input, indexes: []int{index}}
-		key := job.cacheKey(b)
-		if existing, ok := byKey[key]; ok {
+		if existing, ok := byText[input]; ok {
 			jobs[existing].indexes = append(jobs[existing].indexes, index)
 			reused[index] = true
-			if err := b.progress(EmbeddingBatchProgress{
-				Phase:        EmbeddingBatchPhaseCacheHit,
-				InputIndexes: []int{index},
-			}); err != nil {
-				return nil, reused, err
+			if b.config.Progress != nil {
+				if err := b.progress(EmbeddingBatchProgress{
+					Phase:        EmbeddingBatchPhaseCacheHit,
+					InputIndexes: []int{index},
+				}); err != nil {
+					return nil, reused, err
+				}
 			}
 			continue
 		}
-		byKey[key] = len(jobs)
-		jobs = append(jobs, job)
+		byText[input] = len(jobs)
+		jobs = append(jobs, embeddingBatchJob{text: input, indexes: []int{index}})
 	}
 	return jobs, reused, nil
 }
@@ -602,21 +604,24 @@ func (b *embeddingBatcher) embedJobs(jobs []embeddingBatchJob, attempt int) ([]E
 
 	b.addError(embeddings)
 	classification := ClassifyError(err)
-	if err := b.progress(EmbeddingBatchProgress{
-		Phase:        EmbeddingBatchPhaseBatchError,
-		Attempt:      attempt,
-		BatchSize:    len(jobs),
-		InputIndexes: indexesForJobs(jobs),
-		Err:          err,
-	}); err != nil {
-		return nil, err
+	indexes := indexesForJobs(jobs)
+	if b.config.Progress != nil {
+		if err := b.progress(EmbeddingBatchProgress{
+			Phase:        EmbeddingBatchPhaseBatchError,
+			Attempt:      attempt,
+			BatchSize:    len(jobs),
+			InputIndexes: indexes,
+			Err:          err,
+		}); err != nil {
+			return nil, err
+		}
 	}
 	b.addTrace(EmbeddingBatchTraceEvent{
 		Phase:            EmbeddingBatchPhaseBatchError,
 		Attempt:          attempt,
 		BatchSize:        len(jobs),
 		BatchBytes:       batchBytes(jobs),
-		InputIndexes:     indexesForJobs(jobs),
+		InputIndexes:     indexes,
 		ErrorClass:       classification.Class,
 		ErrorMessage:     classification.Message,
 		StatusCode:       classification.StatusCode,
@@ -660,39 +665,45 @@ func (b *embeddingBatcher) callProvider(jobs []embeddingBatchJob, attempt int) (
 	}
 	req := b.req
 	req.Inputs = inputsForJobs(jobs)
-	if err := b.progress(EmbeddingBatchProgress{
-		Phase:        EmbeddingBatchPhaseBatchStart,
-		Attempt:      attempt,
-		BatchSize:    len(jobs),
-		InputIndexes: indexesForJobs(jobs),
-	}); err != nil {
-		return Embeddings{}, err
+	indexes := indexesForJobs(jobs)
+	totalBytes := batchBytes(jobs)
+	if b.config.Progress != nil {
+		if err := b.progress(EmbeddingBatchProgress{
+			Phase:        EmbeddingBatchPhaseBatchStart,
+			Attempt:      attempt,
+			BatchSize:    len(jobs),
+			InputIndexes: indexes,
+		}); err != nil {
+			return Embeddings{}, err
+		}
 	}
 	b.addTrace(EmbeddingBatchTraceEvent{
 		Phase:        EmbeddingBatchPhaseBatchStart,
 		Attempt:      attempt,
 		BatchSize:    len(jobs),
-		BatchBytes:   batchBytes(jobs),
-		InputIndexes: indexesForJobs(jobs),
+		BatchBytes:   totalBytes,
+		InputIndexes: indexes,
 	})
 	embeddings, err := dispatchEmbedding(b.ctx, b.provider, b.model, req, b.opts)
 	if err != nil {
 		return embeddings, err
 	}
-	if err := b.progress(EmbeddingBatchProgress{
-		Phase:        EmbeddingBatchPhaseBatchSuccess,
-		Attempt:      attempt,
-		BatchSize:    len(jobs),
-		InputIndexes: indexesForJobs(jobs),
-	}); err != nil {
-		return Embeddings{}, err
+	if b.config.Progress != nil {
+		if err := b.progress(EmbeddingBatchProgress{
+			Phase:        EmbeddingBatchPhaseBatchSuccess,
+			Attempt:      attempt,
+			BatchSize:    len(jobs),
+			InputIndexes: indexes,
+		}); err != nil {
+			return Embeddings{}, err
+		}
 	}
 	b.addTrace(EmbeddingBatchTraceEvent{
 		Phase:            EmbeddingBatchPhaseBatchSuccess,
 		Attempt:          attempt,
 		BatchSize:        len(jobs),
-		BatchBytes:       batchBytes(jobs),
-		InputIndexes:     indexesForJobs(jobs),
+		BatchBytes:       totalBytes,
+		InputIndexes:     indexes,
 		ProviderAttempts: embeddings.Attempts,
 	})
 	return embeddings, nil
@@ -826,25 +837,28 @@ func (b *embeddingBatcher) embedOversizedSingleton(job embeddingBatchJob, attemp
 	if len(parts) < 2 {
 		return nil, invalidEmbeddingOptionsError(b.model, "embedding input cannot be split further")
 	}
+	reported := job.reportedIndexes()
 	partJobs := make([]embeddingBatchJob, 0, len(parts))
 	for i, part := range parts {
-		if err := b.progress(EmbeddingBatchProgress{
-			Phase:        EmbeddingBatchPhaseSplit,
-			Attempt:      attempt,
-			BatchSize:    1,
-			InputIndexes: append([]int(nil), job.reportedIndexes()...),
-			SplitPart:    i + 1,
-			SplitTotal:   len(parts),
-		}); err != nil {
-			return nil, err
+		if b.config.Progress != nil {
+			if err := b.progress(EmbeddingBatchProgress{
+				Phase:        EmbeddingBatchPhaseSplit,
+				Attempt:      attempt,
+				BatchSize:    1,
+				InputIndexes: reported,
+				SplitPart:    i + 1,
+				SplitTotal:   len(parts),
+			}); err != nil {
+				return nil, err
+			}
 		}
-		partJobs = append(partJobs, embeddingBatchJob{text: part, indexes: []int{i}, inputIndexes: job.reportedIndexes()})
+		partJobs = append(partJobs, embeddingBatchJob{text: part, indexes: []int{i}, inputIndexes: reported})
 		b.addTrace(EmbeddingBatchTraceEvent{
 			Phase:        EmbeddingBatchPhaseSplit,
 			Attempt:      attempt,
 			BatchSize:    1,
 			BatchBytes:   len(part),
-			InputIndexes: append([]int(nil), job.reportedIndexes()...),
+			InputIndexes: reported,
 			SplitPart:    i + 1,
 			SplitTotal:   len(parts),
 			SplitReason:  reason,
@@ -857,7 +871,7 @@ func (b *embeddingBatcher) embedOversizedSingleton(job embeddingBatchJob, attemp
 	partVectors = orderEmbeddingsByIndex(partVectors)
 	weights := make([]int, 0, len(parts))
 	for _, part := range parts {
-		weights = append(weights, len([]rune(part)))
+		weights = append(weights, utf8.RuneCountInString(part))
 	}
 	vector, err := weightedAverageEmbedding(partVectors, weights)
 	if err != nil {
@@ -1001,12 +1015,11 @@ func (b *embeddingBatcher) resolveCachedJobs(jobs []embeddingBatchJob) ([]Embedd
 		if err := b.ctx.Err(); err != nil {
 			return nil, nil, embeddingAbortedError(err)
 		}
-		key := job.cacheKey(b)
-		if embedding, ok := b.cacheLoad(key); ok {
-			if err := b.checkDimensions([]Embedding{embedding}); err != nil {
+		if embedding, ok := b.cacheLoad(job.text); ok {
+			if err := b.checkVectorDimension(len(embedding.Vector)); err != nil {
 				return nil, nil, err
 			}
-			b.addCacheTrace(EmbeddingBatchPhaseCacheHit, job, key, true)
+			b.addCacheTrace(EmbeddingBatchPhaseCacheHit, job, job.cacheKey(b), true)
 			cached = append(cached, expandCachedEmbedding(job, embedding)...)
 			continue
 		}
@@ -1014,16 +1027,17 @@ func (b *embeddingBatcher) resolveCachedJobs(jobs []embeddingBatchJob) ([]Embedd
 			misses = append(misses, job)
 			continue
 		}
+		key := job.cacheKey(b)
 		b.addCacheTrace(EmbeddingBatchPhaseCacheLookup, job, key, false)
 		embedding, ok, err := b.config.Cache.Get(key)
 		if err != nil {
 			return nil, nil, fmt.Errorf("embedding batch cache get: %w", err)
 		}
 		if ok {
-			if err := b.checkDimensions([]Embedding{embedding}); err != nil {
+			if err := b.checkVectorDimension(len(embedding.Vector)); err != nil {
 				return nil, nil, err
 			}
-			b.cacheStoreLocal(key, cloneCachedEmbedding(embedding))
+			b.cacheStoreLocal(job.text, embedding)
 			b.addCacheTrace(EmbeddingBatchPhaseCacheHit, job, key, true)
 			cached = append(cached, expandCachedEmbedding(job, embedding)...)
 			continue
@@ -1048,11 +1062,11 @@ func (b *embeddingBatcher) storeCache(jobs []embeddingBatchJob, embeddings []Emb
 		if err := b.ctx.Err(); err != nil {
 			return embeddingAbortedError(err)
 		}
-		key := job.cacheKey(b)
 		// The local and external caches each get their own copy: the vectors
 		// themselves go to the caller.
-		b.cacheStoreLocal(key, cloneCachedEmbedding(embeddings[i]))
+		b.cacheStoreLocal(job.text, embeddings[i])
 		if b.config.Cache != nil {
+			key := job.cacheKey(b)
 			if err := b.config.Cache.Set(key, cloneCachedEmbedding(embeddings[i])); err != nil {
 				return fmt.Errorf("embedding batch cache set: %w", err)
 			}
@@ -1065,29 +1079,48 @@ func (b *embeddingBatcher) storeCache(jobs []embeddingBatchJob, embeddings []Emb
 // cacheLoad reads from the in-process dedup cache under cacheMu. The cache is
 // shared across the goroutines that embedSplitBatches launches when
 // MaxParallelBatches is set, so all map access must be serialized.
-func (b *embeddingBatcher) cacheLoad(key EmbeddingCacheKey) (Embedding, bool) {
+func (b *embeddingBatcher) cacheLoad(text string) (Embedding, bool) {
 	if b.cache == nil {
 		return Embedding{}, false
 	}
 	b.cacheMu.Lock()
-	defer b.cacheMu.Unlock()
-	embedding, ok := b.cache[key]
+	if len(b.cache) == 0 {
+		b.cacheMu.Unlock()
+		return Embedding{}, false
+	}
+	embedding, ok := b.cache[text]
+	b.cacheMu.Unlock()
 	return embedding, ok
 }
 
 // cacheStoreLocal writes to the in-process dedup cache under cacheMu. It is a
 // no-op when the in-process cache is disabled.
-func (b *embeddingBatcher) cacheStoreLocal(key EmbeddingCacheKey, embedding Embedding) {
+func (b *embeddingBatcher) cacheStoreLocal(text string, embedding Embedding) {
 	if b.cache == nil {
 		return
 	}
+	cloned := cloneCachedEmbedding(embedding)
 	b.cacheMu.Lock()
-	defer b.cacheMu.Unlock()
-	b.cache[key] = embedding
+	b.cache[text] = cloned
+	b.cacheMu.Unlock()
 }
 
 func (b *embeddingBatcher) cacheKey(text string) EmbeddingCacheKey {
-	sum := sha256.Sum256([]byte(text))
+	var sum [sha256.Size]byte
+	var chunk [256]byte
+	if len(text) <= len(chunk) {
+		n := copy(chunk[:], text)
+		sum = sha256.Sum256(chunk[:n])
+	} else {
+		hasher := sha256.New()
+		for i := 0; i < len(text); i += len(chunk) {
+			n := copy(chunk[:], text[i:])
+			_, _ = hasher.Write(chunk[:n])
+		}
+		hasher.Sum(sum[:0])
+	}
+	var encoded [sha256.Size * 2]byte
+	hex.Encode(encoded[:], sum[:])
 	return EmbeddingCacheKey{
 		Version: 3, Namespace: b.config.CacheNamespace, ConfigurationSHA256: b.configurationSHA256,
 		Provider:    b.model.Provider,
@@ -1095,7 +1128,7 @@ func (b *embeddingBatcher) cacheKey(text string) EmbeddingCacheKey {
 		Model:       b.model.ID,
 		Dimensions:  b.req.Dimensions,
 		InputType:   b.req.InputType,
-		InputSHA256: hex.EncodeToString(sum[:]),
+		InputSHA256: string(encoded[:]),
 	}
 }
 
@@ -1104,7 +1137,7 @@ func (b *embeddingBatcher) addCacheTrace(phase EmbeddingBatchPhase, job embeddin
 		Phase:        phase,
 		BatchSize:    1,
 		BatchBytes:   len(job.text),
-		InputIndexes: append([]int(nil), job.reportedIndexes()...),
+		InputIndexes: job.reportedIndexes(),
 		CacheKey:     key,
 		CacheHit:     hit,
 	})
@@ -1181,49 +1214,14 @@ func (b *embeddingBatcher) addAttemptsLocked(attempts []EmbeddingAttempt, fallba
 	}
 }
 
+// batchSummary transfers ownership of the accumulated summary out of the
+// short-lived batcher without deep-cloning its trace history.
 func (b *embeddingBatcher) batchSummary() EmbeddingBatchSummary {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	summary := b.summary
-	if summary.StatusBuckets != nil {
-		summary.StatusBuckets = copyIntIntMap(summary.StatusBuckets)
-	}
-	summary.RequestIDs = append([]string(nil), summary.RequestIDs...)
-	summary.Attempts = append([]EmbeddingAttempt(nil), summary.Attempts...)
-	summary.Trace = cloneEmbeddingBatchTrace(summary.Trace)
-	if summary.Usage != nil {
-		usage := *summary.Usage
-		summary.Usage = &usage
-	}
-	if summary.Cost != nil {
-		cost := *summary.Cost
-		summary.Cost = &cost
-	}
+	b.summary = EmbeddingBatchSummary{}
+	b.mu.Unlock()
 	return summary
-}
-
-func cloneEmbeddingBatchTrace(trace []EmbeddingBatchTraceEvent) []EmbeddingBatchTraceEvent {
-	if len(trace) == 0 {
-		return nil
-	}
-	out := make([]EmbeddingBatchTraceEvent, len(trace))
-	for i, event := range trace {
-		out[i] = event
-		out[i].InputIndexes = append([]int(nil), event.InputIndexes...)
-		out[i].ProviderAttempts = append([]EmbeddingAttempt(nil), event.ProviderAttempts...)
-	}
-	return out
-}
-
-func copyIntIntMap(values map[int]int) map[int]int {
-	if len(values) == 0 {
-		return nil
-	}
-	copied := make(map[int]int, len(values))
-	for key, value := range values {
-		copied[key] = value
-	}
-	return copied
 }
 
 func inputsForJobs(jobs []embeddingBatchJob) []string {
@@ -1245,7 +1243,14 @@ func batchBytes(jobs []embeddingBatchJob) int {
 // indexesForJobs returns the caller's input indexes the jobs cover, for
 // progress and trace events.
 func indexesForJobs(jobs []embeddingBatchJob) []int {
-	var out []int
+	total := 0
+	for _, job := range jobs {
+		total += len(job.reportedIndexes())
+	}
+	if total == 0 {
+		return nil
+	}
+	out := make([]int, 0, total)
 	for _, job := range jobs {
 		out = append(out, job.reportedIndexes()...)
 	}
@@ -1253,6 +1258,9 @@ func indexesForJobs(jobs []embeddingBatchJob) []int {
 }
 
 func validateEmbeddingDimensions(vectors []Embedding, expected int) error {
+	if len(vectors) == 0 {
+		return nil
+	}
 	lengths := make([]int, len(vectors))
 	for i, vector := range vectors {
 		lengths[i] = len(vector.Vector)
@@ -1260,6 +1268,25 @@ func validateEmbeddingDimensions(vectors []Embedding, expected int) error {
 	if err := embeddingwire.ValidateDimensions(lengths, []int{expected}); err != nil {
 		return &Error{Code: ErrorProviderResponse, Message: err.Error(), Err: ErrEmbeddingVectorDimensionMismatch}
 	}
+	return nil
+}
+
+// checkVectorDimension validates a single cached vector length without
+// allocating intermediate slices.
+func (b *embeddingBatcher) checkVectorDimension(length int) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if length == 0 {
+		return &Error{Code: ErrorProviderResponse, Message: "embedding vector 0 is empty", Err: ErrEmbeddingVectorDimensionMismatch}
+	}
+	if b.dimensions > 0 && length != b.dimensions {
+		return &Error{
+			Code:    ErrorProviderResponse,
+			Message: fmt.Sprintf("embedding vector 0 has dimension %d, requested %d", length, b.dimensions),
+			Err:     ErrEmbeddingVectorDimensionMismatch,
+		}
+	}
+	b.dimensions = length
 	return nil
 }
 
@@ -1338,20 +1365,90 @@ func validateEmbeddingBatchIndexes(vectors []Embedding, inputs int) error {
 }
 
 func orderEmbeddingsByIndex(embeddings []Embedding) []Embedding {
+	orderedAlready := true
+	for i := 1; i < len(embeddings); i++ {
+		if embeddings[i-1].Index > embeddings[i].Index {
+			orderedAlready = false
+			break
+		}
+	}
+	if orderedAlready {
+		return embeddings
+	}
 	ordered := append([]Embedding(nil), embeddings...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		return ordered[i].Index < ordered[j].Index
+	slices.SortStableFunc(ordered, func(a, b Embedding) int {
+		return cmp.Compare(a.Index, b.Index)
 	})
 	return ordered
 }
 
 func (b *embeddingBatcher) splitEmbeddingInput(text string) []string {
+	if utf8.ValidString(text) {
+		splitByte, ok := b.splitByteOffsetUTF8(text)
+		if !ok {
+			return nil
+		}
+		return []string{text[:splitByte], text[splitByte:]}
+	}
 	runes := []rune(text)
 	if len(runes) < 2 {
 		return nil
 	}
 	mid := b.splitIndex(runes)
 	return []string{string(runes[:mid]), string(runes[mid:])}
+}
+
+func (b *embeddingBatcher) splitByteOffsetUTF8(text string) (int, bool) {
+	runeCount := utf8.RuneCountInString(text)
+	if runeCount < 2 {
+		return 0, false
+	}
+	mid := runeCount / 2
+	preferNewline := b.config.SplitPolicy.PreferNewline
+	preferWhitespace := b.config.SplitPolicy.PreferWhitespace
+	if !preferNewline && !preferWhitespace {
+		preferNewline = true
+		preferWhitespace = true
+	}
+
+	midByte := 0
+	bestNewlineDist := runeCount + 1
+	bestNewlineByte := -1
+	bestSpaceDist := runeCount + 1
+	bestSpaceByte := -1
+
+	runeIndex := 0
+	for byteOffset, r := range text {
+		endByte := byteOffset + utf8.RuneLen(r)
+		splitPos := runeIndex + 1
+		if splitPos == mid {
+			midByte = endByte
+		}
+		if endByte < len(text) {
+			dist := mid - splitPos
+			if dist < 0 {
+				dist = -dist
+			}
+			// Left-to-right scan visits mid-dist before mid+dist, so strictly
+			// smaller distance preserves nearestSplitRune's left-first tie break.
+			if preferNewline && r == '\n' && dist < bestNewlineDist {
+				bestNewlineDist = dist
+				bestNewlineByte = endByte
+			}
+			if preferWhitespace && unicode.IsSpace(r) && dist < bestSpaceDist {
+				bestSpaceDist = dist
+				bestSpaceByte = endByte
+			}
+		}
+		runeIndex++
+	}
+	if bestNewlineByte > 0 {
+		return bestNewlineByte, true
+	}
+	if bestSpaceByte > 0 {
+		return bestSpaceByte, true
+	}
+	return midByte, true
 }
 
 func (b *embeddingBatcher) splitIndex(runes []rune) int {
@@ -1443,13 +1540,12 @@ func (c *Client) embeddingRequestOptions(opts []EmbeddingOption) Options {
 }
 
 func applyEmbeddingOptions(options Options, opts []EmbeddingOption) Options {
-	applied := cloneOptions(options)
 	for _, opt := range opts {
 		if opt != nil {
-			opt(&applied)
+			opt(&options)
 		}
 	}
-	return applied
+	return options
 }
 
 func embeddingOptionFromOption(opt Option) EmbeddingOption {

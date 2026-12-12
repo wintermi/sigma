@@ -42,7 +42,7 @@ func TestRegressionVertexHonorsRichAuthRouting(t *testing.T) {
 			case "images":
 				req, err = NewVertexImagesProvider(config).newRequest(context.Background(), sigma.ImageModel{Provider: model.Provider, API: sigma.ImageAPIGoogleVertexImages, ID: "imagen-test"}, sigma.ImageRequest{Prompt: "hello"}, opts)
 			case "embeddings":
-				req, err = NewVertexEmbeddingsProvider(config).newRequest(context.Background(), sigma.EmbeddingModel{Provider: model.Provider, API: sigma.EmbeddingAPIGoogleVertexEmbeddings, ID: "embedding-test"}, sigma.EmbeddingRequest{Inputs: []string{"hello"}}, opts)
+				req, _, err = NewVertexEmbeddingsProvider(config).newRequest(context.Background(), sigma.EmbeddingModel{Provider: model.Provider, API: sigma.EmbeddingAPIGoogleVertexEmbeddings, ID: "embedding-test"}, sigma.EmbeddingRequest{Inputs: []string{"hello"}}, opts)
 			}
 			if err != nil {
 				t.Fatal(err)

@@ -129,10 +129,15 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 			if err != nil {
 				return nil, err
 			}
-			expectedDimensions, err = embeddingwire.RequestDimensions(httpReq, dimensionPath...)
-			if err != nil {
+			var handled bool
+			var dimErr error
+			expectedDimensions, handled, dimErr = embeddingwire.PayloadDimensions(payload, dimensionPath...)
+			if !handled {
+				expectedDimensions, dimErr = embeddingwire.RequestDimensions(httpReq, dimensionPath...)
+			}
+			if dimErr != nil {
 				_ = httpReq.Body.Close()
-				return nil, &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: err.Error(), Err: err}
+				return nil, &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: dimErr.Error(), Err: dimErr}
 			}
 			return httpReq, nil
 		},

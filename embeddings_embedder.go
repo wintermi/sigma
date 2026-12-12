@@ -86,9 +86,10 @@ func (e *ClientEmbeddingEmbedder) EmbedQuery(ctx context.Context, text string) (
 	if err != nil {
 		return nil, err
 	}
-	vectors := orderEmbeddingsByIndex(result.Embeddings.Vectors)
+	vectors := result.Embeddings.Vectors
 	if len(vectors) != 1 {
 		return nil, fmt.Errorf("embedding embedder: provider returned %d vectors for query", len(vectors))
 	}
-	return append([]float32(nil), vectors[0].Vector...), nil
+	// EmbedBatch returns vectors the caller owns, so the slice is not copied.
+	return vectors[0].Vector, nil
 }

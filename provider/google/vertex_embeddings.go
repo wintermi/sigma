@@ -73,11 +73,15 @@ func (p *VertexEmbeddingsProvider) Embed(ctx context.Context, model sigma.Embedd
 		p.base.httpClient(opts),
 		opts,
 		func(ctx context.Context) (*http.Request, error) {
-			httpReq, err := p.newRequest(ctx, model, req, opts)
+			httpReq, payload, err := p.newRequest(ctx, model, req, opts)
 			if err != nil {
 				return nil, err
 			}
-			expectedDimensions, err = embeddingwire.RequestDimensions(httpReq, "parameters", "outputDimensionality")
+			var handled bool
+			expectedDimensions, handled, err = embeddingwire.PayloadDimensions(payload, "parameters", "outputDimensionality")
+			if !handled {
+				expectedDimensions, err = embeddingwire.RequestDimensions(httpReq, "parameters", "outputDimensionality")
+			}
 			if err != nil {
 				_ = httpReq.Body.Close()
 				return nil, &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: err.Error(), Err: err}
@@ -128,25 +132,25 @@ func (p *VertexEmbeddingsProvider) Embed(ctx context.Context, model sigma.Embedd
 	return embeddings, nil
 }
 
-func (p *VertexEmbeddingsProvider) newRequest(ctx context.Context, model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) (*http.Request, error) {
+func (p *VertexEmbeddingsProvider) newRequest(ctx context.Context, model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) (*http.Request, map[string]any, error) {
 	textModel := embeddingAuthModel(model, sigma.APIGoogleVertex)
 	opts, credential, config, err := p.base.resolveAuth(ctx, textModel, opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	payload := vertexEmbeddingsPayload(model, req, opts)
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("google vertex embeddings: encode request: %w", err)
+		return nil, nil, fmt.Errorf("google vertex embeddings: encode request: %w", err)
 	}
 
 	endpoint, err := p.endpoint(textModel, opts, config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -159,16 +163,16 @@ func (p *VertexEmbeddingsProvider) newRequest(ctx context.Context, model sigma.E
 		httpReq.Header.Set(key, value)
 	}
 	if err := vertexai.ApplyCredential(httpReq, textModel, credential); err != nil {
-		return nil, fmt.Errorf("google vertex auth: %w", err)
+		return nil, nil, fmt.Errorf("google vertex auth: %w", err)
 	}
 	for key, value := range opts.Headers {
 		httpReq.Header.Set(key, value)
 	}
 	sigma.ApplySuppressedHeaders(httpReq.Header, opts)
 	if err := sigma.RunEmbeddingPayloadDebugHooks(ctx, opts, model.Provider, sigma.EmbeddingAPIGoogleVertexEmbeddings, model.ID, body, httpReq.Header); err != nil {
-		return nil, fmt.Errorf("google vertex embeddings: payload debug hooks: %w", err)
+		return nil, nil, fmt.Errorf("google vertex embeddings: payload debug hooks: %w", err)
 	}
-	return httpReq, nil
+	return httpReq, payload, nil
 }
 
 func vertexEmbeddingsPayload(model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) map[string]any {

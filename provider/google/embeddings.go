@@ -73,11 +73,15 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 		p.base.httpClient(opts),
 		opts,
 		func(ctx context.Context) (*http.Request, error) {
-			httpReq, err := p.newRequest(ctx, model, req, opts)
+			httpReq, payload, err := p.newRequest(ctx, model, req, opts)
 			if err != nil {
 				return nil, err
 			}
-			expectedDimensions, err = embeddingwire.RequestDimensions(httpReq, "requests", "*", "outputDimensionality")
+			var handled bool
+			expectedDimensions, handled, err = embeddingwire.PayloadDimensions(payload, "requests", "*", "outputDimensionality")
+			if !handled {
+				expectedDimensions, err = embeddingwire.RequestDimensions(httpReq, "requests", "*", "outputDimensionality")
+			}
 			if err != nil {
 				_ = httpReq.Body.Close()
 				return nil, &sigma.Error{Code: sigma.ErrorInvalidOptions, Provider: model.Provider, Model: model.ID, Message: err.Error(), Err: err}
@@ -128,25 +132,25 @@ func (p *EmbeddingsProvider) Embed(ctx context.Context, model sigma.EmbeddingMod
 	return embeddings, nil
 }
 
-func (p *EmbeddingsProvider) newRequest(ctx context.Context, model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) (*http.Request, error) {
+func (p *EmbeddingsProvider) newRequest(ctx context.Context, model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) (*http.Request, map[string]any, error) {
 	textModel := embeddingAuthModel(model, sigma.API(sigma.EmbeddingAPIGoogleEmbeddings))
 	opts, credential, err := resolveRequestAuth(ctx, textModel, opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	payload := googleEmbeddingsPayload(model, req, opts)
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("google embeddings: encode request: %w", err)
+		return nil, nil, fmt.Errorf("google embeddings: encode request: %w", err)
 	}
 
 	endpoint, err := p.endpoint(model, opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -164,9 +168,9 @@ func (p *EmbeddingsProvider) newRequest(ctx context.Context, model sigma.Embeddi
 	}
 	sigma.ApplySuppressedHeaders(httpReq.Header, opts)
 	if err := sigma.RunEmbeddingPayloadDebugHooks(ctx, opts, model.Provider, sigma.EmbeddingAPIGoogleEmbeddings, model.ID, body, httpReq.Header); err != nil {
-		return nil, fmt.Errorf("google embeddings: payload debug hooks: %w", err)
+		return nil, nil, fmt.Errorf("google embeddings: payload debug hooks: %w", err)
 	}
-	return httpReq, nil
+	return httpReq, payload, nil
 }
 
 func googleEmbeddingsPayload(model sigma.EmbeddingModel, req sigma.EmbeddingRequest, opts sigma.Options) map[string]any {
