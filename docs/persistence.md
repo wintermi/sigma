@@ -91,9 +91,10 @@ valid signed thinking and empty tool results remain serializable.
 
 Synthetic tool-call IDs are opaque and distinct across generated turns. Persist
 the final assistant IDs and use those exact IDs for matching tool results.
-Conversation-wide duplicate validation remains in place. Existing histories
-containing duplicate tool-call IDs are not automatically migrated; applications
-must repair ambiguous calls and their matching results before persisting them.
+Each ID must be unique within its assistant message. A later turn can reuse
+an ID. Its tool results refer to the most recent preceding call with that ID.
+Repair duplicates within a single turn and update the matching results before
+persisting the history.
 
 `AssistantMessage` is output metadata. Persist conversation history by converting
 the final assistant response back into a `Message`:
