@@ -14,6 +14,9 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 
 ### Added
 
+- The December 12 catalog adds 41 text routes, including GPT-6.3 Astra,
+  new Bedrock profiles, and regional Qwen and Xiaomi plan models. OpenRouter
+  gains three image routes, including Nano Banana 2.1 and 3.
 - `githubcopilot.Register` and `cloudflare.RegisterAIGateway` each support
   Chat Completions, Responses, and Anthropic Messages in one registry.
 - Custom text adapters can declare additional supported APIs with
@@ -22,6 +25,10 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 
 ### Changed
 
+- Removed 16 text and seven image routes from the built-in catalog. See
+  [the list of removed IDs](docs/release-notes-v1.3.0.md#check-saved-model-ids)
+  before upgrading. Updated pricing, token limits, and reasoning levels for
+  affected models.
 - Text and deferred requests return `ErrInvalidOptions` before dispatch when
   the requested API conflicts with the registered model or the adapter cannot
   serve that model's API.
@@ -31,6 +38,8 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 
 ### Fixed
 
+- OpenCode Go sends Qwen3.7 Plus and Qwen3.8 Max to Messages and MiniMax
+  M3.1 Flash to Chat Completions.
 - Responses replay respects the original and current storage settings.
   Deferred polls retain storage changes. Unstored or unverified reasoning
   IDs no longer become references just because a deferred request defaults

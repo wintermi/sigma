@@ -151,9 +151,12 @@ model. Requests ask for text output only from models whose generated
 `ProviderMetadata["outputModalities"]` includes `text`; image-only models
 receive `modalities: ["image"]`. Models without that metadata keep
 `["image", "text"]`, and the `modalities` provider option overrides both.
-Generated metadata includes a Grok Imagine route through OpenRouter; it
-uses `OPENROUTER_API_KEY` and the existing `openrouter-images` adapter rather
-than a direct xAI image provider.
+
+The adapter sends requests to Chat Completions. Choose an image model that
+supports that endpoint, such as `google/gemini-nano-banana-2.1` or
+`google/gemini-nano-banana-3`. The catalog also lists models that require
+OpenRouter's dedicated images endpoint. Those models cannot generate images
+through this adapter.
 
 A response with no image returns a provider error alongside the result, with
 the `error` stop reason, unless its finish reason is `content_filter` or

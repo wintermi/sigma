@@ -64,8 +64,8 @@ fields that implement it. It should be read with
 | Qwen Token Plan | `qwen-token-plan`, `qwen-token-plan-cn`, `qwen-token-plan-individual`, `qwen-token-plan-individual-cn` | `openai-completions` | Use [provider/qwen](../provider/qwen). Generated metadata lists each plan's text models with per-plan API keys, regional fallback keys, and Qwen thinking compatibility metadata. |
 | Kimi Coding | `kimi`, `kimi-coding` | `anthropic-messages` | Use [provider/kimi](../provider/kimi). The shared wrapper supplies Sigma-owned request identity for both provider IDs; generated metadata includes API-key auth and Kimi Coding opt-in device-code OAuth. |
 | Vercel AI Gateway | `vercel-ai-gateway` | `anthropic-messages` | Use [provider/vercel](../provider/vercel). Generated metadata includes curated gateway routes with `AI_GATEWAY_API_KEY` credential metadata and route-specific Anthropic compatibility metadata. |
-| Xiaomi | `xiaomi` | `openai-completions` | Use [provider/xiaomi](../provider/xiaomi) for the API-billing route. Generated metadata includes MiMo V2.5, V2.5 Pro, and V2.5 Pro Ultraspeed with API-key and thinking compatibility metadata. |
-| Xiaomi Token Plan | `xiaomi-token-plan-cn`, `xiaomi-token-plan-ams`, `xiaomi-token-plan-sgp` | `openai-completions` | The Xiaomi wrapper provides regional registration helpers and API-key fallbacks. Each region has generated MiMo V2.5 and V2.5 Pro rows. |
+| Xiaomi | `xiaomi` | `openai-completions` | Use [provider/xiaomi](../provider/xiaomi) for API billing with MiMo V2.6 Flash, Pro, and Pro UltraSpeed. |
+| Xiaomi Token Plan | `xiaomi-token-plan-cn`, `xiaomi-token-plan-ams`, `xiaomi-token-plan-sgp` | `openai-completions` | Each region supports MiMo V2.6 Flash, Pro, and Pro UltraSpeed with regional registration helpers and API-key fallbacks. |
 | Custom/local endpoints | `custom` or caller-defined | Usually `openai-completions` | Use explicit registry entries, `WithBaseURL`, and compatibility metadata. |
 
 ## Metadata flags

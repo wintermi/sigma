@@ -525,9 +525,10 @@ client := sigma.NewClient(sigma.WithRegistry(registry))
 Environment: `BASETEN_API_KEY`.
 
 The Baseten wrapper uses Sigma's shared OpenAI-compatible Chat Completions
-adapter with the direct model API base URL. Focused built-in metadata covers
-`zai-org/GLM-5.2` for text and image input. It supports tools and explicit
-thinking toggles, and maps off, high, and max reasoning efforts.
+adapter with the direct model API base URL. `zai-org/GLM-5.2` accepts text and
+image input and maps off, high, and max to a thinking toggle and reasoning
+effort. `openai/gpt-oss-120b` accepts text input and sends `reasoning_effort`
+without a separate thinking toggle. Both models support tools.
 
 ### NVIDIA NIM
 
@@ -589,11 +590,10 @@ to the regional variable the plans used to share, `QWEN_TOKEN_PLAN_API_KEY` or
 
 The Qwen Token Plan wrappers use Sigma's shared OpenAI-compatible Chat
 Completions adapter with Team and Individual plans on the international and
-China endpoints. Team routes list the plan's DeepSeek V4, GLM-5, Kimi K2,
-MiniMax-M2.5, and Qwen3.6 to Qwen3.8 text models; Individual routes list its
-narrower DeepSeek V4, GLM-5.2 and 5.3, and Qwen3.6 to Qwen3.8 subset. Built-in
-metadata preserves each model's text and image inputs, tool support, limits,
-and Qwen thinking controls.
+China endpoints. Both plans include DeepSeek V4, GLM-5.2 and 5.3, and selected
+Qwen models through Qwen4 Max. Team also includes GLM-5.4, Kimi K2.6,
+Kimi K2.7 Code, and Kimi K3.1 Pro. Check the model on the selected plan for
+input types, tool support, and token limits.
 
 On Qwen3.8 Max and Flash, `ThinkingLevelOff` disables thinking with
 `enable_thinking: false`. On Qwen3.6 Flash and Plus and Qwen3.7 Max and
@@ -617,9 +617,9 @@ Environment: `XIAOMI_API_KEY` for `ProviderXiaomi`,
 
 The Xiaomi wrapper uses Sigma's shared OpenAI-compatible Chat Completions
 adapter for the API-billing and regional token-plan `/v1` routes. Built-in
-metadata includes `mimo-v2.6-flash` and `mimo-v2.6-pro`, which accept text and
-image input, for API billing and on each CN, AMS, and SGP token-plan route; use
-`RegisterTokenPlanCN`,
+metadata includes `mimo-v2.6-flash`, `mimo-v2.6-pro`, and
+`mimo-v2.6-pro-ultraspeed` for API billing and all three token-plan regions.
+All three models accept text and image input. Use `RegisterTokenPlanCN`,
 `RegisterTokenPlanAMS`, or `RegisterTokenPlanSGP` for the respective region.
 MiMo documents only a thinking on/off toggle, so these models accept the `off`
 and `high` reasoning levels and send `thinking.type` without

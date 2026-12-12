@@ -7,6 +7,25 @@ See the [changelog](../CHANGELOG.md) for the full list.
 
 ## Upgrade notes
 
+### Check saved model IDs
+
+The December 12 catalog contains 677 text, 52 image, and eight embedding
+models. If your configuration pins any of the following IDs, choose a
+replacement from the same provider before upgrading.
+
+| Provider | Removed IDs |
+| --- | --- |
+| OpenAI | `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3`, `o3-pro` |
+| Anthropic | `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929` |
+| Vertex AI Anthropic | `claude-sonnet-4-5` |
+| OpenCode Zen | `claude-sonnet-4-5`, `flint-40b-free`, `gpt-5-nano`, `seaglass-alpha-free`, `tidepool-alpha-free` |
+| OpenCode Go | `hy3`, `hy4-preview` |
+| OpenRouter images | `microsoft/mai-image-2.5`, `microsoft/mai-image-2.5-pro`, `openai/gpt-5-image`, `openai/gpt-5-image-mini`, `openai/gpt-image-1`, `openai/gpt-image-1-mini`, `x-ai/grok-imagine-image-quality` |
+
+If you persist entire OpenCode Go model definitions, reload them from the
+registry. `qwen3.7-plus` and `qwen3.8-max` now use Messages, and
+`minimax-m3.1-flash` uses Chat Completions.
+
 ### Check model registration
 
 Use [`githubcopilot.Register`](providers.md#github-copilot) or

@@ -148,12 +148,9 @@ Jump to [model registry generation](#model-registry-generation),
       `kimi-k3-spot`, `deepseek-v4p1-flash-spot`, and
       `deepseek-v4p1-flash-1017-spot`) once a Spot-enabled account confirms
       them with the surface probe; Spot prices are 30% below Standard.
-- [ ] Recheck catalog retirements due after the November 22, 2026 review:
-      Claude Sonnet 4.5 on Anthropic and Vertex (November 30), direct Gemini
-      2.5 Pro and Flash (December 1), OpenAI GPT-5, GPT-5 Mini, Nano, and Pro,
-      o3, and o3-pro (December 11), Moonshot Kimi K2.6 and K2.7 Code (late
-      December), and Vertex GLM-5.2 MaaS (available until at least
-      November 30). Also recheck Google image retirement notices, Google Flash
+- [ ] Recheck Moonshot Kimi K2.6 and K2.7 Code in late December and confirm
+      whether Vertex GLM-5.2 MaaS remains available after November 30.
+      Also recheck Google image retirement notices, Google Flash
       introductory pricing before January 1, 2027, and the GPT-5.6 Sol
       promotional pricing period.
 - [ ] Review the remaining regional, hosted, and image candidates identified in
