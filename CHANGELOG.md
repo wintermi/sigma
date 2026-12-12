@@ -8,6 +8,10 @@ major version; see [Versioning and compatibility](README.md#versioning-and-compa
 Releases before `v1.0.0` could change public APIs, with breaking changes called
 out in release notes.
 
+## [1.4.0] - Unreleased
+
+See [release notes](docs/release-notes-v1.4.0.md).
+
 ## [1.3.0] - 2026-12-13
 
 See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).

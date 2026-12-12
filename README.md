@@ -144,7 +144,7 @@ boolean indicating whether one was recorded.
 | Build conversations | [Streaming](docs/streaming.md) · [Tools](docs/tools.md) · [Reasoning](docs/reasoning.md) · [Request persistence](docs/persistence.md) |
 | Work with images and vectors | [Images](docs/images.md) · [Embeddings](docs/embeddings.md) |
 | Handle failures and credentials | [Errors](docs/errors.md) · [Cancellation](docs/cancellation.md) · [Security](docs/security.md) |
-| Track changes | [Changelog](CHANGELOG.md) · [v1.3.0 release notes](docs/release-notes-v1.3.0.md) |
+| Track changes | [Changelog](CHANGELOG.md) · [v1.3.0 release notes](docs/release-notes-v1.3.0.md) · [Upcoming v1.4.0](docs/release-notes-v1.4.0.md) |
 
 ## Versioning and compatibility
 
