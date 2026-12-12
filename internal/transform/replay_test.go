@@ -67,6 +67,37 @@ func TestPrepareReplayBeforeToolPlanning(t *testing.T) {
 	}
 }
 
+func TestTransformDiscardsDelayedResultForFailedCallWithReusedID(t *testing.T) {
+	t.Parallel()
+	for _, stop := range []sigma.StopReason{sigma.StopReasonError, sigma.StopReasonAborted} {
+		t.Run(string(stop), func(t *testing.T) {
+			t.Parallel()
+			req := sigma.Request{Messages: []sigma.Message{
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("same", "first", nil)}},
+				{Role: sigma.RoleAssistant, StopReason: stop, Content: []sigma.ContentBlock{sigma.ToolCallBlock("same", "failed", nil)}},
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("other", "read", nil)}},
+				sigma.ToolResult("same", "stale"),
+				sigma.ToolResult("other", "unrelated"),
+				{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.ToolCallBlock("same", "retry", nil)}},
+				sigma.ToolResult("same", "fresh"),
+			}}
+			got, err := Transform(Input{
+				TargetModel:   sigma.Model{Provider: sigma.ProviderOpenAI, API: sigma.APIOpenAIResponses, ID: "test"},
+				Request:       req,
+				Compatibility: Compatibility{DropUnansweredToolCalls: true},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			messages := got.Messages
+			if len(messages) != 6 || !messages[1].IsError || messages[1].ToolName != "first" ||
+				messages[3].Content[0].Text != "unrelated" || messages[5].Content[0].Text != "fresh" {
+				t.Fatalf("wrong results after %s: %#v", stop, messages)
+			}
+		})
+	}
+}
+
 func TestPrepareReplayKeepsResultForToolCallIDReusedAfterFailedTurn(t *testing.T) {
 	t.Parallel()
 	for _, stop := range []sigma.StopReason{sigma.StopReasonError, sigma.StopReasonAborted} {

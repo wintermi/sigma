@@ -17,9 +17,8 @@ import (
 // context. Images a model generated are replaced with placeholder text. The
 // original history is never changed.
 func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
-	// discarded holds the tool calls dropped from the latest assistant turn.
-	// Only the tool results that follow that turn answer them: a later turn
-	// may reuse an ID, as Kimi's per-turn call IDs do, and its result stays.
+	// Delayed results still belong to a discarded call across unrelated turns.
+	// A retained call reusing the ID starts a new exchange.
 	var discarded map[string]bool
 	messages := make([]sigma.Message, 0, len(req.Messages))
 	for _, message := range req.Messages {
@@ -29,10 +28,16 @@ func PrepareReplay(model sigma.Model, req sigma.Request) sigma.Request {
 			}
 			continue
 		}
-		discarded = nil
 		failed := message.StopReason == sigma.StopReasonError || message.StopReason == sigma.StopReasonAborted
 		compatible := message.Provider == model.Provider && message.API == model.API && message.Model == model.ID &&
 			model.API == sigma.APIAnthropicMessages && hostedProvenanceMatches(model, message)
+		if !failed && len(discarded) > 0 {
+			for _, block := range message.Content {
+				if block.Type == sigma.ContentBlockToolCall && (compatible || isClientToolCall(block)) {
+					delete(discarded, block.ToolCallID)
+				}
+			}
+		}
 		// Most turns replay unchanged; they are kept as they are rather than
 		// copied, as some providers prepare a request more than once.
 		if !failed && replayKeepsContent(message.Content, compatible) {
