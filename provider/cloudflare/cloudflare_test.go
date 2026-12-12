@@ -18,6 +18,53 @@ import (
 	"github.com/wintermi/sigma/provider/cloudflare"
 )
 
+type gatewayTransport struct {
+	t        *testing.T
+	requests chan<- capturedRequest
+}
+
+func (g gatewayTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	defer r.Body.Close()
+	captureRequest(g.t, g.requests, r)
+	w := httptest.NewRecorder()
+	switch r.URL.Path {
+	case "/v1/account/gateway/compat/chat/completions":
+		writeChatCompletionsCompleted(w)
+	case "/v1/account/gateway/openai/responses":
+		writeResponsesCompleted(w)
+	case "/v1/account/gateway/anthropic/v1/messages":
+		writeAnthropicCompleted(w)
+	default:
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	return w.Result(), nil
+}
+
+func TestAIGatewayRoutesCatalogByAPI(t *testing.T) {
+	t.Parallel()
+	requests := make(chan capturedRequest, 1)
+	httpClient := &http.Client{Transport: gatewayTransport{t, requests}}
+	registry := sigma.DefaultRegistry()
+	if err := cloudflare.RegisterAIGateway(registry, cloudflare.WithHTTPClient(httpClient)); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	for _, model := range registry.ListModels() {
+		if model.Provider != sigma.ProviderCloudflareAIGateway {
+			continue
+		}
+		answer, err := client.CompleteText(t.Context(), model, "hello", sigma.WithAPIKey("fixture"),
+			cloudflare.WithAIGatewayAccountID("account"), cloudflare.WithAIGatewayID("gateway"))
+		if err != nil || answer != "ok" {
+			t.Fatalf("%s: got %q, %v", model.ID, answer, err)
+		}
+		req := receiveRequest(t, requests)
+		assertHeader(t, req.Headers, "cf-aig-authorization", "Bearer fixture")
+		assertHeader(t, req.Headers, "Authorization", "")
+		assertHeader(t, req.Headers, "X-Api-Key", "")
+	}
+}
+
 func TestAIGatewayResponsesResolvesPlaceholdersAndUsesGatewayAuth(t *testing.T) {
 	requests := make(chan capturedRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

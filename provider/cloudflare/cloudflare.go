@@ -192,12 +192,12 @@ func RegisterDefaultWorkersAIAuth(opts ...sigma.RegisterOption) error {
 	return nil
 }
 
-// RegisterAIGateway adds a Cloudflare AI Gateway Chat Completions provider to registry.
+// RegisterAIGateway routes Cloudflare AI Gateway requests by the registered model API.
 func RegisterAIGateway(registry *sigma.Registry, opts ...ProviderOption) error {
 	if registry == nil {
 		return &sigma.Error{Code: sigma.ErrorUnsupported, Message: "registry is required"}
 	}
-	return registry.RegisterTextProvider(sigma.ProviderCloudflareAIGateway, NewAIGatewayProvider(opts...))
+	return registry.RegisterTextProvider(sigma.ProviderCloudflareAIGateway, openai.NewGatewayProvider(DefaultAIGatewayOpenAIBaseURL, DefaultAIGatewayAnthropicBaseURL, opts...))
 }
 
 func resolveCloudflareAuth(
@@ -299,9 +299,9 @@ func RegisterAIGatewayAnthropic(registry *sigma.Registry, opts ...AnthropicProvi
 	return registry.RegisterTextProvider(sigma.ProviderCloudflareAIGateway, NewAIGatewayAnthropicProvider(opts...))
 }
 
-// RegisterDefaultAIGateway adds a Cloudflare AI Gateway Chat Completions provider to sigma's default registry.
+// RegisterDefaultAIGateway registers all Cloudflare AI Gateway text routes on the default registry.
 func RegisterDefaultAIGateway(opts ...ProviderOption) error {
-	return sigma.RegisterDefaultTextProvider(sigma.ProviderCloudflareAIGateway, NewAIGatewayProvider(opts...))
+	return sigma.RegisterDefaultTextProvider(sigma.ProviderCloudflareAIGateway, openai.NewGatewayProvider(DefaultAIGatewayOpenAIBaseURL, DefaultAIGatewayAnthropicBaseURL, opts...))
 }
 
 // RegisterDefaultWorkersAI adds a Cloudflare Workers AI Chat Completions provider to sigma's default registry.

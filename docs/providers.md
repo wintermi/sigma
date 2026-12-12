@@ -340,7 +340,7 @@ for other plans, where requests for them fail.
 
 ```go
 registry := sigma.DefaultRegistry()
-if err := cloudflare.RegisterAIGatewayResponses(registry); err != nil {
+if err := cloudflare.RegisterAIGateway(registry); err != nil {
 	log.Fatal(err)
 }
 client := sigma.NewClient(sigma.WithRegistry(registry))
@@ -349,13 +349,15 @@ client := sigma.NewClient(sigma.WithRegistry(registry))
 Environment: `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, and
 `CLOUDFLARE_GATEWAY_ID`.
 
-`provider/cloudflare` exposes AI Gateway helpers for OpenAI-compatible and
-Anthropic-compatible text routes. `RegisterAIGateway`,
-`RegisterAIGatewayResponses`, and `RegisterAIGatewayAnthropic` all register as
-`cloudflare-ai-gateway`, and a registry holds one text adapter per provider ID,
-so use a separate registry for each route you call. The wrapper resolves account and gateway
-placeholders in the base URL and sends API keys with Cloudflare's
-`cf-aig-authorization` header.
+`cloudflare.RegisterAIGateway` and `RegisterDefaultAIGateway` route each model
+to Chat Completions, Responses or Anthropic Messages using its registered API.
+The wrapper resolves account and gateway placeholders in the model's endpoint
+and sends API keys with Cloudflare's `cf-aig-authorization` header. An explicit
+`WithBaseURL` replaces the catalog endpoint for all three routes.
+
+Use `RegisterAIGatewayResponses` or `RegisterAIGatewayAnthropic` to restrict a
+registry to one of those protocols. For Chat Completions alone, register
+`NewAIGatewayProvider` directly.
 
 Direct Cloudflare Workers AI Chat Completions routes use the same package with
 normal bearer-token auth:

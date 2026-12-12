@@ -17,6 +17,9 @@ and change behavior, but it must not break the stable API defined in
   Messages models through one `githubcopilot.Register` call. The explicit
   single-protocol registrations remain available.
 
+- Cloudflare AI Gateway now selects the model's text protocol through
+  `cloudflare.RegisterAIGateway`. Direct Workers AI registration is unchanged.
+
 ## Compatibility
 
 - Chat Completions streams that end with `tool_calls` after a visible answer
