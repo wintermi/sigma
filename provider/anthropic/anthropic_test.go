@@ -3876,3 +3876,19 @@ func TestMessagesCompletionMarkers(t *testing.T) {
 		})
 	}
 }
+
+func TestOAuthRejectsAmbiguousToolNames(t *testing.T) {
+	t.Parallel()
+	model := anthropicTestModel(sigma.ProviderAnthropic)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { t.Error("ambiguous tool definitions reached transport") }))
+	t.Cleanup(server.Close)
+	client := anthropicTestClient(t, model.Provider, model, server.URL)
+	for _, names := range [][]string{{"read", "Read"}, {"Read", "read"}} {
+		req := sigma.Request{Messages: []sigma.Message{sigma.UserText("test")}, Tools: []sigma.Tool{{Name: names[0]}, {Name: names[1]}}}
+		_, err := client.Complete(t.Context(), model, req, sigma.WithAPIKey("sk-ant-oat-fixture"))
+		var invalid *sigma.Error
+		if !errors.As(err, &invalid) || invalid.Code != sigma.ErrorInvalidRequest {
+			t.Fatalf("names %v: got %v", names, err)
+		}
+	}
+}

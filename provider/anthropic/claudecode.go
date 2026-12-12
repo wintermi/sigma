@@ -89,14 +89,13 @@ func toClaudeCodeToolName(name string) string {
 }
 
 // restoreCallerToolName maps a streamed tool name back to the caller's
-// original tool name when one matches case-insensitively.
+// original tool name using the same mapping as the request.
 func restoreCallerToolName(name string, tools []sigma.Tool) string {
 	if name == "" || len(tools) == 0 {
 		return name
 	}
-	lower := strings.ToLower(name)
 	for _, tool := range tools {
-		if strings.ToLower(tool.Name) == lower {
+		if tool.ProviderDefinedType == "" && toClaudeCodeToolName(tool.Name) == name {
 			return tool.Name
 		}
 	}

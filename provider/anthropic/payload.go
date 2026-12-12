@@ -75,8 +75,11 @@ func messagesPayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 	deferredTools := transform.PlanDeferredTools(transformed, compat.supportsToolReferences, normalizeToolName)
 	clientToolNames := make(map[string]struct{})
 	for _, tool := range transformed.Tools {
-		if tool.ProviderDefinedType == "" && normalizeToolName(tool.Name) != "" {
-			clientToolNames[normalizeToolName(tool.Name)] = struct{}{}
+		if name := normalizeToolName(tool.Name); tool.ProviderDefinedType == "" && name != "" {
+			if _, exists := clientToolNames[name]; exists && compat.claudeCodeIdentity {
+				return nil, invalidRequestErrorf("duplicate OAuth tool name %q", name)
+			}
+			clientToolNames[name] = struct{}{}
 		}
 	}
 	if len(clientToolNames) > 0 && len(clientToolNames) == len(deferredTools.Deferred) {
