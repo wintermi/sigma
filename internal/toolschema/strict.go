@@ -12,7 +12,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
+	"reflect"
 	"sort"
+	"strconv"
 )
 
 var unsupportedStrictSchemaKeys = [...]string{
@@ -34,6 +37,14 @@ var unsupportedStrictSchemaKeys = [...]string{
 	"else",
 }
 
+var unsupportedStrictSchemaKeyIndex = func() map[string]int {
+	index := make(map[string]int, len(unsupportedStrictSchemaKeys))
+	for i, key := range unsupportedStrictSchemaKeys {
+		index[key] = i
+	}
+	return index
+}()
+
 // Enabled reports whether provider metadata explicitly enables strict tools.
 func Enabled(metadata map[string]any) bool {
 	strict, _ := metadata["strict"].(bool)
@@ -52,16 +63,19 @@ func MakeStrict(input any) (map[string]any, error) {
 // MakeStrictWith is MakeStrict with extra keywords rejected by unsupported,
 // checked on every schema node.
 func MakeStrictWith(input any, unsupported UnsupportedKeyword) (map[string]any, error) {
+	var root map[string]any
 	if input == nil {
-		input = map[string]any{"type": "object"}
-	}
-	decoded, err := decode(input)
-	if err != nil {
-		return nil, err
-	}
-	root, ok := decoded.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("root schema must be an object")
+		root = map[string]any{"type": "object"}
+	} else {
+		decoded, err := decode(input)
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		root, ok = decoded.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("root schema must be an object")
+		}
 	}
 	if err := makeNodeStrict(root, unsupported); err != nil {
 		return nil, err
@@ -80,6 +94,9 @@ func decode(input any) (any, error) {
 	case []byte:
 		data = value
 	default:
+		if cloned, ok := normalizeStrictValue(value, 0); ok {
+			return cloned, nil
+		}
 		var err error
 		data, err = json.Marshal(value)
 		if err != nil {
@@ -102,23 +119,183 @@ func decode(input any) (any, error) {
 	return decoded, nil
 }
 
-func makeNodeStrict(schema map[string]any, unsupported UnsupportedKeyword) error {
-	for _, key := range unsupportedStrictSchemaKeys {
-		if _, exists := schema[key]; exists {
-			return fmt.Errorf("%s schemas are unsupported", key)
+const maxNormalizeDepth = 1000
+
+func normalizeStrictValue(value any, depth int) (any, bool) {
+	if depth > maxNormalizeDepth {
+		return nil, false
+	}
+	switch v := value.(type) {
+	case nil, bool, string:
+		return v, true
+	case json.Number:
+		if isValidJSONNumber(string(v)) {
+			return v, true
+		}
+		return nil, false
+	case int:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case int64:
+		return json.Number(strconv.FormatInt(v, 10)), true
+	case int32:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case int16:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case int8:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true
+	case uint:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint64:
+		return json.Number(strconv.FormatUint(v, 10)), true
+	case uint32:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint16:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case uint8:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true
+	case float64:
+		return normalizeStrictFloat(v)
+	case map[string]any:
+		if v == nil {
+			return nil, true
+		}
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			normalized, ok := normalizeStrictValue(item, depth+1)
+			if !ok {
+				return nil, false
+			}
+			out[key] = normalized
+		}
+		return out, true
+	case []any:
+		if v == nil {
+			return nil, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			normalized, ok := normalizeStrictValue(item, depth+1)
+			if !ok {
+				return nil, false
+			}
+			out[i] = normalized
+		}
+		return out, true
+	case []string:
+		if v == nil {
+			return nil, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = item
+		}
+		return out, true
+	}
+	return normalizeStrictReflected(value, depth)
+}
+
+func normalizeStrictFloat(v float64) (any, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, false
+	}
+	abs := math.Abs(v)
+	if abs == 0 || (abs >= 1e-6 && abs < 1e21) {
+		return json.Number(strconv.FormatFloat(v, 'f', -1, 64)), true
+	}
+	return nil, false
+}
+
+func normalizeStrictReflected(value any, depth int) (any, bool) {
+	if _, marshaler := value.(json.Marshaler); marshaler {
+		return nil, false
+	}
+	rv := reflect.ValueOf(value)
+	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String || rv.Type().Elem().Kind() != reflect.Interface {
+		return nil, false
+	}
+	if rv.IsNil() {
+		return nil, true
+	}
+	out := make(map[string]any, rv.Len())
+	iter := rv.MapRange()
+	for iter.Next() {
+		normalized, ok := normalizeStrictValue(iter.Value().Interface(), depth+1)
+		if !ok {
+			return nil, false
+		}
+		out[iter.Key().String()] = normalized
+	}
+	return out, true
+}
+
+func isValidJSONNumber(text string) bool {
+	n := len(text)
+	if n == 0 {
+		return false
+	}
+	i := 0
+	if text[i] == '-' {
+		i++
+		if i >= n {
+			return false
 		}
 	}
-	if unsupported != nil {
-		keys := make([]string, 0, len(schema))
-		for key := range schema {
-			keys = append(keys, key)
+	if text[i] == '0' {
+		i++
+	} else if text[i] >= '1' && text[i] <= '9' {
+		for i < n && text[i] >= '0' && text[i] <= '9' {
+			i++
 		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			if unsupported(key, schema[key]) {
-				return fmt.Errorf("%s keyword with value %v is unsupported", key, schema[key])
-			}
+	} else {
+		return false
+	}
+	if i < n && text[i] == '.' {
+		i++
+		start := i
+		for i < n && text[i] >= '0' && text[i] <= '9' {
+			i++
 		}
+		if i == start {
+			return false
+		}
+	}
+	if i < n && (text[i] == 'e' || text[i] == 'E') {
+		i++
+		if i < n && (text[i] == '+' || text[i] == '-') {
+			i++
+		}
+		start := i
+		for i < n && text[i] >= '0' && text[i] <= '9' {
+			i++
+		}
+		if i == start {
+			return false
+		}
+	}
+	return i == n
+}
+
+func makeNodeStrict(schema map[string]any, unsupported UnsupportedKeyword) error {
+	bestUnsupportedIdx := len(unsupportedStrictSchemaKeys)
+	var badExtraKey string
+	var badExtraVal any
+	hasBadExtra := false
+
+	for key, val := range schema {
+		if idx, ok := unsupportedStrictSchemaKeyIndex[key]; ok && idx < bestUnsupportedIdx {
+			bestUnsupportedIdx = idx
+		}
+		if unsupported != nil && (!hasBadExtra || key < badExtraKey) && unsupported(key, val) {
+			badExtraKey = key
+			badExtraVal = val
+			hasBadExtra = true
+		}
+	}
+	if bestUnsupportedIdx < len(unsupportedStrictSchemaKeys) {
+		return fmt.Errorf("%s schemas are unsupported", unsupportedStrictSchemaKeys[bestUnsupportedIdx])
+	}
+	if hasBadExtra {
+		return fmt.Errorf("%s keyword with value %v is unsupported", badExtraKey, badExtraVal)
 	}
 	// Strict modes reject nodes without a type; an enum counts as typed, a
 	// bare const does not.
@@ -236,7 +413,7 @@ func makeObjectStrict(schema map[string]any, unsupported UnsupportedKeyword) err
 
 func requiredSet(raw any, exists bool) (map[string]bool, error) {
 	if !exists {
-		return map[string]bool{}, nil
+		return nil, nil
 	}
 	values, ok := raw.([]any)
 	if !ok {
@@ -260,6 +437,7 @@ func allowsNull(schema map[string]any) bool {
 			for _, value := range types {
 				if value == "null" {
 					accepts = true
+					break
 				}
 			}
 		}
@@ -276,6 +454,7 @@ func allowsNull(schema map[string]any) bool {
 			for _, value := range values {
 				if value == nil {
 					accepts = true
+					break
 				}
 			}
 		}
@@ -289,6 +468,7 @@ func allowsNull(schema map[string]any) bool {
 			for _, raw := range variants {
 				if variant, ok := raw.(map[string]any); ok && allowsNull(variant) {
 					accepts = true
+					break
 				}
 			}
 		}

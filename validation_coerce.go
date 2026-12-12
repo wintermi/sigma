@@ -9,9 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,14 +37,17 @@ type schemaPosition struct {
 	fromSingle bool // The value was not an array before applying references and branches.
 }
 
-// child is the position of a subschema applied to a child value, which has
-// not been wrapped.
-func (at schemaPosition) child(tokens ...string) schemaPosition {
-	location := at.location
-	for _, token := range tokens {
-		location += "/" + jsonPointerTokenEscaper.Replace(token)
+// childProperty returns the position of a property subschema.
+func (at schemaPosition) childProperty(name string) schemaPosition {
+	if strings.ContainsAny(name, "~/") {
+		name = jsonPointerTokenEscaper.Replace(name)
 	}
-	return schemaPosition{location: location}
+	return schemaPosition{location: at.location + "/properties/" + name}
+}
+
+// childKeyword returns the position of a fixed schema keyword subschema.
+func (at schemaPosition) childKeyword(keyword string) schemaPosition {
+	return schemaPosition{location: at.location + "/" + keyword}
 }
 
 // branch is the position of a subschema applied to the same value, which
@@ -60,6 +61,9 @@ func (at schemaPosition) branch(keyword string, index int) schemaPosition {
 // array schema at this position. A value already wrapped against the same
 // items schema would be wrapped forever, as with a recursive array schema.
 func (at schemaPosition) canWrap(schema map[string]any) bool {
+	if len(at.wraps) == 0 {
+		return true
+	}
 	rules, err := arrayItemSchemas(schema, "", "")
 	if err != nil {
 		return true
@@ -75,42 +79,23 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 	if _, array := value.([]any); !array {
 		at.fromSingle = true
 	}
-	if reference, exists := schema["$ref"]; exists {
-		target, ref, err := context.followReference(reference, path, toolName)
-		if err != nil {
-			return nil, err
+	if _, exists := schema["$ref"]; exists {
+		var done bool
+		var err error
+		schema, value, done, err = context.coerceThroughReference(schema, value, path, toolName, at)
+		if err != nil || done {
+			return value, err
 		}
-		key := referenceGuardKey(ref, path)
-		if _, active := context.coercing[key]; active {
-			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
-		}
-		if len(context.coercing) >= maxCoercionReferences {
-			return nil, toolValidationError(toolName, path, "bounded reference nesting", ref, "coercion exceeded the reference depth limit", errCoercionDepth)
-		}
-		context.coercing[key] = struct{}{}
-		targetPosition := at
-		targetPosition.location = ref
-		value, err = context.coerceValue(target, value, path, toolName, targetPosition)
-		delete(context.coercing, key)
-		if err != nil {
-			return nil, err
-		}
-		schema = schemaWithoutReference(schema)
 	}
-	if coerced, changed, err := context.coerceAllOf(schema, value, path, toolName, at); err != nil {
+	var err error
+	if value, err = context.coerceAllOf(schema, value, path, toolName, at); err != nil {
 		return nil, err
-	} else if changed {
-		value = coerced
 	}
-	if coerced, changed, err := context.coerceAnyOf(schema, value, path, toolName, at); err != nil {
+	if value, err = context.coerceAnyOf(schema, value, path, toolName, at); err != nil {
 		return nil, err
-	} else if changed {
-		value = coerced
 	}
-	if coerced, changed, err := context.coerceOneOf(schema, value, path, toolName, at); err != nil {
+	if value, err = context.coerceOneOf(schema, value, path, toolName, at); err != nil {
 		return nil, err
-	} else if changed {
-		value = coerced
 	}
 
 	types, err := schemaTypes(schema)
@@ -136,6 +121,31 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 		}
 	}
 	return context.coerceNestedValue(schema, value, path, toolName, at)
+}
+
+// coerceThroughReference coerces value against schema's $ref target and returns
+// the remaining sibling keywords, or done=true when there are none.
+func (context *validationContext) coerceThroughReference(schema map[string]any, value any, path string, toolName string, at schemaPosition) (map[string]any, any, bool, error) {
+	target, ref, err := context.followReference(schema["$ref"], path, toolName)
+	if err != nil {
+		return nil, nil, true, err
+	}
+	key := referenceGuardKey(ref, path)
+	if _, active := context.coercing[key]; active {
+		return nil, nil, true, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
+	}
+	if len(context.coercing) >= maxCoercionReferences {
+		return nil, nil, true, toolValidationError(toolName, path, "bounded reference nesting", ref, "coercion exceeded the reference depth limit", errCoercionDepth)
+	}
+	context.markCoercing(key)
+	targetPosition := at
+	targetPosition.location = ref
+	value, err = context.coerceValue(target, value, path, toolName, targetPosition)
+	delete(context.coercing, key)
+	if err != nil || len(schema) == 1 {
+		return nil, value, true, err
+	}
+	return schemaWithoutReference(schema), value, false, nil
 }
 
 // coerceWrappedValue wraps value into a one-item array and coerces it, the
@@ -164,95 +174,96 @@ func (context *validationContext) coerceWrappedValue(schema map[string]any, valu
 	return []any{element}, nil
 }
 
-func (context *validationContext) coerceAllOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, bool, error) {
-	branches, ok, err := schemaBranches(schema, "allOf")
+func (context *validationContext) coerceAllOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
+	rawBranches, ok, err := validateSchemaBranches(schema, "allOf")
 	if err != nil {
-		return nil, false, toolValidationError(toolName, path, "allOf schema array", schema["allOf"], "schema is malformed", err)
+		return nil, toolValidationError(toolName, path, "allOf schema array", schema["allOf"], "schema is malformed", err)
 	}
 	if !ok {
-		return value, false, nil
+		return value, nil
 	}
 	coerced := value
-	changed := false
-	for index, branch := range branches {
+	for index, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
 		next, err := context.coerceValue(branch, coerced, path, toolName, at.branch("allOf", index))
 		if err != nil {
-			return nil, false, err
-		}
-		if !reflect.DeepEqual(next, coerced) {
-			changed = true
+			return nil, err
 		}
 		coerced = next
 	}
-	return coerced, changed, nil
+	return coerced, nil
 }
 
-func (context *validationContext) coerceAnyOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, bool, error) {
-	branches, ok, err := schemaBranches(schema, "anyOf")
+func (context *validationContext) coerceAnyOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
+	rawBranches, ok, err := validateSchemaBranches(schema, "anyOf")
 	if err != nil {
-		return nil, false, toolValidationError(toolName, path, "anyOf schema array", schema["anyOf"], "schema is malformed", err)
+		return nil, toolValidationError(toolName, path, "anyOf schema array", schema["anyOf"], "schema is malformed", err)
 	}
 	if !ok {
-		return value, false, nil
+		return value, nil
 	}
-	if err := context.validateAnyOf(schema, value, path, toolName); err == nil {
-		return value, false, nil
+	if err := context.validateAnyOfBranches(rawBranches, value, path, toolName); err == nil {
+		return value, nil
 	} else if isMalformedSchemaError(err) {
-		return nil, false, err
+		return nil, err
 	}
-	for index, branch := range branches {
-		if !coercedShallowMayMatch(branch, value, at.branch("anyOf", index)) {
+	for index, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
+		branchAt := at.branch("anyOf", index)
+		if !coercedShallowMayMatch(branch, value, branchAt) {
 			continue
 		}
 		candidate := cloneJSONValue(value, cloneContent)
-		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("anyOf", index))
+		coerced, err := context.coerceValue(branch, candidate, path, toolName, branchAt)
 		if err != nil {
 			if isTerminalCoercionError(err) {
-				return nil, false, err
+				return nil, err
 			}
 			continue
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
-			return coerced, !reflect.DeepEqual(coerced, value), nil
+			return coerced, nil
 		} else if isMalformedSchemaError(err) {
-			return nil, false, err
+			return nil, err
 		}
 	}
-	return value, false, nil
+	return value, nil
 }
 
-func (context *validationContext) coerceOneOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, bool, error) {
-	branches, ok, err := schemaBranches(schema, "oneOf")
+func (context *validationContext) coerceOneOf(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
+	rawBranches, ok, err := validateSchemaBranches(schema, "oneOf")
 	if err != nil {
-		return nil, false, toolValidationError(toolName, path, "oneOf schema array", schema["oneOf"], "schema is malformed", err)
+		return nil, toolValidationError(toolName, path, "oneOf schema array", schema["oneOf"], "schema is malformed", err)
 	}
 	if !ok {
-		return value, false, nil
+		return value, nil
 	}
-	if err := context.validateOneOf(schema, value, path, toolName); err == nil {
-		return value, false, nil
+	if err := context.validateOneOfBranches(rawBranches, value, path, toolName); err == nil {
+		return value, nil
 	} else if isMalformedSchemaError(err) {
-		return nil, false, err
+		return nil, err
 	}
-	for index, branch := range branches {
-		if !coercedShallowMayMatch(branch, value, at.branch("oneOf", index)) {
+	for index, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
+		branchAt := at.branch("oneOf", index)
+		if !coercedShallowMayMatch(branch, value, branchAt) {
 			continue
 		}
 		candidate := cloneJSONValue(value, cloneContent)
-		coerced, err := context.coerceValue(branch, candidate, path, toolName, at.branch("oneOf", index))
+		coerced, err := context.coerceValue(branch, candidate, path, toolName, branchAt)
 		if err != nil {
 			if isTerminalCoercionError(err) {
-				return nil, false, err
+				return nil, err
 			}
 			continue
 		}
 		if err := context.validateValue(branch, coerced, path, toolName); err == nil {
-			return coerced, !reflect.DeepEqual(coerced, value), nil
+			return coerced, nil
 		} else if isMalformedSchemaError(err) {
-			return nil, false, err
+			return nil, err
 		}
 	}
-	return value, false, nil
+	return value, nil
 }
 
 func (context *validationContext) coerceNestedValue(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
@@ -275,20 +286,16 @@ func (context *validationContext) coerceNestedValue(schema map[string]any, value
 }
 
 func (context *validationContext) coerceObject(schema map[string]any, object map[string]any, path string, toolName string, at schemaPosition) error {
-	properties, err := schemaProperties(schema)
+	rawProperties, err := validateRawProperties(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "properties object", schema["properties"], "schema is malformed", err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(properties)) {
-		value, ok := object[name]
-		if !ok {
-			continue
-		}
-		coerced, err := context.coerceValue(properties[name], value, joinPath(path, name), toolName, at.child("properties", name))
+	for _, prop := range collectPresentProperties(rawProperties, object) {
+		coerced, err := context.coerceValue(prop.schema, prop.value, joinPath(path, prop.name), toolName, at.childProperty(prop.name))
 		if err != nil {
 			return err
 		}
-		object[name] = coerced
+		object[prop.name] = coerced
 	}
 
 	raw, declared := schema["additionalProperties"]
@@ -299,11 +306,20 @@ func (context *validationContext) coerceObject(schema map[string]any, object map
 	if !ok {
 		return nil
 	}
-	for _, name := range sortedKeys(object) {
-		if _, ok := properties[name]; ok {
+	var extraNames []string
+	for name := range object {
+		if _, ok := rawProperties[name]; ok {
 			continue
 		}
-		coerced, err := context.coerceValue(additionalSchema, object[name], joinPath(path, name), toolName, at.child("additionalProperties"))
+		extraNames = append(extraNames, name)
+	}
+	if len(extraNames) == 0 {
+		return nil
+	}
+	slices.Sort(extraNames)
+	additionalAt := at.childKeyword("additionalProperties")
+	for _, name := range extraNames {
+		coerced, err := context.coerceValue(additionalSchema, object[name], joinPath(path, name), toolName, additionalAt)
 		if err != nil {
 			return err
 		}
@@ -317,12 +333,22 @@ func (context *validationContext) coerceArray(schema map[string]any, array []any
 	if err != nil {
 		return err
 	}
+	tailLocation := at.location + rules.tailPointer
 	for i, item := range array {
-		itemSchema, pointer, mode := rules.item(i)
+		var itemSchema map[string]any
+		var location string
+		var mode arrayItemMode
+		if i < len(rules.prefix) {
+			itemSchema, mode = rules.prefix[i], arrayItemApply
+			location = at.location + "/" + rules.prefixKey + "/" + strconv.Itoa(i)
+		} else {
+			itemSchema, mode = rules.tail, rules.tailMode
+			location = tailLocation
+		}
 		if mode != arrayItemApply {
 			break
 		}
-		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName, schemaPosition{location: at.location + pointer})
+		coerced, err := context.coerceValue(itemSchema, item, joinIndex(path, i), toolName, schemaPosition{location: location})
 		if err != nil {
 			return err
 		}
@@ -464,12 +490,17 @@ func coercedShallowMayMatch(schema map[string]any, value any, at schemaPosition)
 	if !ok {
 		return true
 	}
-	properties, err := schemaProperties(schema)
+	rawProperties, err := validateRawProperties(schema)
 	if err != nil {
 		return true
 	}
-	for name, property := range properties {
-		if propertyValue, ok := object[name]; ok && !coercedPrimitiveMayMatch(property, propertyValue, at.child("properties", name)) {
+	for name, rawProp := range rawProperties {
+		propertyValue, ok := object[name]
+		if !ok {
+			continue
+		}
+		property, _ := subschemaObject(rawProp)
+		if !coercedPrimitiveMayMatch(property, propertyValue, schemaPosition{}) {
 			return false
 		}
 	}
@@ -477,10 +508,17 @@ func coercedShallowMayMatch(schema map[string]any, value any, at schemaPosition)
 }
 
 func coercedPrimitiveMayMatch(schema map[string]any, value any, at schemaPosition) bool {
-	for _, keyword := range []string{"$ref", "allOf", "anyOf", "oneOf"} {
-		if _, ok := schema[keyword]; ok {
-			return true
-		}
+	if _, ok := schema["$ref"]; ok {
+		return true
+	}
+	if _, ok := schema["allOf"]; ok {
+		return true
+	}
+	if _, ok := schema["anyOf"]; ok {
+		return true
+	}
+	if _, ok := schema["oneOf"]; ok {
+		return true
 	}
 	types, err := schemaTypes(schema)
 	if err != nil {
@@ -502,10 +540,8 @@ func coercedPrimitiveMayMatch(schema map[string]any, value any, at schemaPositio
 			return false
 		}
 	}
-	for _, err := range []error{validateEnum(schema, value, "", ""), validateConst(schema, value, "", "")} {
-		if err != nil && !isMalformedSchemaError(err) {
-			return false
-		}
+	if !matchesEnumOrMalformed(schema, value) {
+		return false
 	}
-	return true
+	return matchesConst(schema, value)
 }

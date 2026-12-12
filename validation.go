@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net/mail"
 	"net/netip"
@@ -25,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/redact"
 )
 
@@ -50,11 +50,14 @@ type ToolValidationError struct {
 	Reason   string
 	Err      error
 
-	// actual is summarized into Actual only for errors returned to callers:
-	// union branches build and discard errors for whole values, and the
-	// summary encodes and redacts the value.
-	actual        any
-	pendingActual bool
+	// actual, pendingEnum, and pendingConst are summarized only for errors
+	// returned to callers: union branches build and discard errors for whole
+	// values, and summaries encode and redact those values.
+	actual          any
+	pendingActual   bool
+	pendingEnum     []any
+	pendingConst    any
+	hasPendingConst bool
 }
 
 // ToolValidationOptions configures local tool-call validation.
@@ -141,14 +144,13 @@ func validateToolCall(tools []Tool, call ToolCall, options ToolValidationOptions
 	}
 	// Models often send null for an optional property they mean to omit, so a
 	// null the property schema rejects is treated as omission.
-	nullContext := validationContext{root: schema, active: make(map[string]struct{})}
-	if err := nullContext.normalizeOptionalNulls(args, schema, "$", call.Name); err != nil {
+	ctx := validationContext{root: schema}
+	if err := ctx.normalizeOptionalNulls(args, schema, "$", call.Name); err != nil {
 		return nil, err
 	}
 
 	if options.CoercePrimitives {
-		context := validationContext{root: schema, active: make(map[string]struct{}), coercing: make(map[string]struct{})}
-		coerced, err := context.coerceValue(schema, args, "$", call.Name, schemaPosition{location: "#"})
+		coerced, err := ctx.coerceValue(schema, args, "$", call.Name, schemaPosition{location: "#"})
 		if err != nil {
 			return nil, err
 		}
@@ -157,7 +159,7 @@ func validateToolCall(tools []Tool, call ToolCall, options ToolValidationOptions
 		}
 	}
 
-	if err := validateValueWithRoot(schema, args, "$", call.Name); err != nil {
+	if err := ctx.validateValue(schema, args, "$", call.Name); err != nil {
 		return nil, err
 	}
 	return args, nil
@@ -190,7 +192,9 @@ func decodeSchema(input any) (map[string]any, error) {
 		return map[string]any{"type": "object"}, nil
 	}
 
-	value, err := decodeJSONValue(input)
+	// Validation never mutates or returns the decoded schema, so already-normalized
+	// in-memory map trees can be reused without copying.
+	value, err := decodeJSONValue(input, false)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +210,7 @@ func decodeToolArguments(input any) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 
-	value, err := decodeJSONValue(input)
+	value, err := decodeJSONValue(input, true)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +221,9 @@ func decodeToolArguments(input any) (map[string]any, error) {
 	return args, nil
 }
 
-func decodeJSONValue(input any) (any, error) {
+const maxNormalizeJSONDepth = 1000
+
+func decodeJSONValue(input any, copyContainers bool) (any, error) {
 	var data []byte
 	switch v := input.(type) {
 	case json.RawMessage:
@@ -225,8 +231,15 @@ func decodeJSONValue(input any) (any, error) {
 	case []byte:
 		data = v
 	case string:
-		data = []byte(v)
+		var value any
+		if err := jsonutil.DecodeString(v, &value); err != nil {
+			return nil, err
+		}
+		return value, nil
 	default:
+		if normalized, _, ok := normalizeInMemoryJSON(v, copyContainers, 0); ok {
+			return normalized, nil
+		}
 		var err error
 		data, err = json.Marshal(v)
 		if err != nil {
@@ -240,19 +253,161 @@ func decodeJSONValue(input any) (any, error) {
 	return value, nil
 }
 
+func normalizeInMemoryJSON(value any, copyContainers bool, depth int) (any, bool, bool) {
+	if depth > maxNormalizeJSONDepth {
+		return nil, false, false
+	}
+	switch v := value.(type) {
+	case nil, bool, string:
+		return v, false, true
+	case json.Number:
+		if isValidJSONNumber(string(v)) {
+			return v, false, true
+		}
+		return nil, false, false
+	case int:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true, true
+	case int64:
+		return json.Number(strconv.FormatInt(v, 10)), true, true
+	case int32:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true, true
+	case int16:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true, true
+	case int8:
+		return json.Number(strconv.FormatInt(int64(v), 10)), true, true
+	case uint:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true, true
+	case uint64:
+		return json.Number(strconv.FormatUint(v, 10)), true, true
+	case uint32:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true, true
+	case uint16:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true, true
+	case uint8:
+		return json.Number(strconv.FormatUint(uint64(v), 10)), true, true
+	case float64:
+		return normalizeInMemoryFloat(v)
+	case map[string]any:
+		return normalizeInMemoryMap(v, copyContainers, depth)
+	case Schema:
+		if v == nil {
+			return nil, true, true
+		}
+		return normalizeInMemoryMap(map[string]any(v), true, depth)
+	case []any:
+		return normalizeInMemorySlice(v, copyContainers, depth)
+	case []string:
+		if v == nil {
+			return nil, true, true
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = item
+		}
+		return out, true, true
+	default:
+		return nil, false, false
+	}
+}
+
+func normalizeInMemoryFloat(v float64) (any, bool, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, false, false
+	}
+	abs := math.Abs(v)
+	if abs == 0 || (abs >= 1e-6 && abs < 1e21) {
+		return json.Number(strconv.FormatFloat(v, 'f', -1, 64)), true, true
+	}
+	return nil, false, false
+}
+
+func normalizeInMemoryMap(m map[string]any, copyContainers bool, depth int) (any, bool, bool) {
+	if m == nil {
+		return nil, true, true
+	}
+	var out map[string]any
+	if copyContainers {
+		out = make(map[string]any, len(m))
+	}
+	for key, item := range m {
+		normalized, changed, ok := normalizeInMemoryJSON(item, copyContainers, depth+1)
+		if !ok {
+			return nil, false, false
+		}
+		if out == nil && changed {
+			out = make(map[string]any, len(m))
+			for prevKey, prevItem := range m {
+				out[prevKey] = prevItem
+			}
+		}
+		if out != nil {
+			out[key] = normalized
+		}
+	}
+	if out != nil {
+		return out, true, true
+	}
+	return m, false, true
+}
+
+func normalizeInMemorySlice(s []any, copyContainers bool, depth int) (any, bool, bool) {
+	if s == nil {
+		return nil, true, true
+	}
+	var out []any
+	if copyContainers {
+		out = make([]any, len(s))
+	}
+	for i, item := range s {
+		normalized, changed, ok := normalizeInMemoryJSON(item, copyContainers, depth+1)
+		if !ok {
+			return nil, false, false
+		}
+		if out == nil && changed {
+			out = make([]any, len(s))
+			copy(out[:i], s[:i])
+		}
+		if out != nil {
+			out[i] = normalized
+		}
+	}
+	if out != nil {
+		return out, true, true
+	}
+	return s, false, true
+}
+
+type resolvedReference struct {
+	target map[string]any
+	err    error
+}
+
 type validationContext struct {
 	root   map[string]any
 	active map[string]struct{}
 	// Branch validation during coercion must not share the coercion cycle guard.
 	coercing map[string]struct{}
+	refCache map[string]resolvedReference
 }
 
-func validateValueWithRoot(schema map[string]any, value any, path string, toolName string) error {
-	context := validationContext{root: schema, active: make(map[string]struct{})}
-	return context.validateValue(schema, value, path, toolName)
+func (context *validationContext) markActive(key string) {
+	if context.active == nil {
+		context.active = make(map[string]struct{}, 4)
+	}
+	context.active[key] = struct{}{}
+}
+
+func (context *validationContext) markCoercing(key string) {
+	if context.coercing == nil {
+		context.coercing = make(map[string]struct{}, 4)
+	}
+	context.coercing[key] = struct{}{}
 }
 
 func (context *validationContext) validateValue(schema map[string]any, value any, path string, toolName string) error {
+	if len(schema) == 0 {
+		return nil
+	}
 	remaining, handled, err := context.validateReference(schema, value, path, toolName)
 	if err != nil {
 		return err
@@ -262,12 +417,15 @@ func (context *validationContext) validateValue(schema map[string]any, value any
 	}
 	schema = remaining
 
-	types, err := schemaTypes(schema)
+	types, hasType, err := schemaTypesPresent(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "valid schema type", schema["type"], "schema is malformed", err)
 	}
 	if len(types) > 0 && !valueMatchesAnyType(value, types) {
-		return toolValidationError(toolName, path, strings.Join(types, " or "), value, "wrong primitive type", nil)
+		return toolValidationError(toolName, path, joinTypes(types), value, "wrong primitive type", nil)
+	}
+	if hasType && len(schema) == 1 {
+		return nil
 	}
 
 	if err := validateEnum(schema, value, path, toolName); err != nil {
@@ -291,9 +449,11 @@ func (context *validationContext) validateValue(schema map[string]any, value any
 			return err
 		}
 	default:
-		if isJSONNumber(value) {
-			if err := validateNumber(schema, value, path, toolName); err != nil {
-				return err
+		if hasNumberConstraints(schema) {
+			if number, ok := exactNumber(value); ok {
+				if err := validateNumberValue(schema, number, value, path, toolName); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -314,7 +474,7 @@ func (context *validationContext) validateReference(schema map[string]any, value
 	if _, active := context.active[key]; active {
 		return nil, false, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 	}
-	context.active[key] = struct{}{}
+	context.markActive(key)
 	err = context.validateValue(target, value, path, toolName)
 	delete(context.active, key)
 	if err != nil {
@@ -368,14 +528,15 @@ func (context *validationContext) validateComposedSchemas(schema map[string]any,
 }
 
 func (context *validationContext) validateAllOf(schema map[string]any, value any, path string, toolName string) error {
-	branches, ok, err := schemaBranches(schema, "allOf")
+	rawBranches, ok, err := validateSchemaBranches(schema, "allOf")
 	if err != nil {
 		return toolValidationError(toolName, path, "allOf schema array", schema["allOf"], "schema is malformed", err)
 	}
 	if !ok {
 		return nil
 	}
-	for _, branch := range branches {
+	for _, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
 		if err := context.validateValue(branch, value, path, toolName); err != nil {
 			return err
 		}
@@ -384,15 +545,20 @@ func (context *validationContext) validateAllOf(schema map[string]any, value any
 }
 
 func (context *validationContext) validateAnyOf(schema map[string]any, value any, path string, toolName string) error {
-	branches, ok, err := schemaBranches(schema, "anyOf")
+	rawBranches, ok, err := validateSchemaBranches(schema, "anyOf")
 	if err != nil {
 		return toolValidationError(toolName, path, "anyOf schema array", schema["anyOf"], "schema is malformed", err)
 	}
 	if !ok {
 		return nil
 	}
+	return context.validateAnyOfBranches(rawBranches, value, path, toolName)
+}
+
+func (context *validationContext) validateAnyOfBranches(rawBranches []any, value any, path string, toolName string) error {
 	matches := 0
-	for _, branch := range branches {
+	for _, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
 			matches++
@@ -409,15 +575,20 @@ func (context *validationContext) validateAnyOf(schema map[string]any, value any
 }
 
 func (context *validationContext) validateOneOf(schema map[string]any, value any, path string, toolName string) error {
-	branches, ok, err := schemaBranches(schema, "oneOf")
+	rawBranches, ok, err := validateSchemaBranches(schema, "oneOf")
 	if err != nil {
 		return toolValidationError(toolName, path, "oneOf schema array", schema["oneOf"], "schema is malformed", err)
 	}
 	if !ok {
 		return nil
 	}
+	return context.validateOneOfBranches(rawBranches, value, path, toolName)
+}
+
+func (context *validationContext) validateOneOfBranches(rawBranches []any, value any, path string, toolName string) error {
 	matches := 0
-	for _, branch := range branches {
+	for _, rawBranch := range rawBranches {
+		branch, _ := subschemaObject(rawBranch)
 		err := context.validateValue(branch, value, path, toolName)
 		if err == nil {
 			matches++
@@ -433,7 +604,7 @@ func (context *validationContext) validateOneOf(schema map[string]any, value any
 	return nil
 }
 
-func schemaBranches(schema map[string]any, keyword string) ([]map[string]any, bool, error) {
+func validateSchemaBranches(schema map[string]any, keyword string) ([]any, bool, error) {
 	raw, ok := schema[keyword]
 	if !ok {
 		return nil, false, nil
@@ -445,16 +616,18 @@ func schemaBranches(schema map[string]any, keyword string) ([]map[string]any, bo
 	if len(values) == 0 {
 		return nil, true, fmt.Errorf("%s must contain at least one schema", keyword)
 	}
-	branches := make([]map[string]any, 0, len(values))
 	for index, value := range values {
-		branch, ok := subschemaObject(value)
-		if !ok {
+		if _, ok := subschemaObject(value); !ok {
 			return nil, true, fmt.Errorf("%s[%d] must be a schema object", keyword, index)
 		}
-		branches = append(branches, branch)
 	}
-	return branches, true, nil
+	return values, true, nil
 }
+
+var (
+	trueSubschema  = map[string]any{}
+	falseSubschema = map[string]any{"not": map[string]any{}}
+)
 
 // subschemaObject returns a subschema as a schema object. JSON Schema also
 // allows the boolean schemas true, which every value matches, and false, which
@@ -465,9 +638,9 @@ func subschemaObject(value any) (map[string]any, bool) {
 		return typed, true
 	case bool:
 		if typed {
-			return map[string]any{}, true
+			return trueSubschema, true
 		}
-		return map[string]any{"not": map[string]any{}}, true
+		return falseSubschema, true
 	default:
 		return nil, false
 	}
@@ -523,6 +696,18 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 	if ref == "#" {
 		return context.root, nil
 	}
+	if cached, ok := context.refCache[ref]; ok {
+		return cached.target, cached.err
+	}
+	target, err := context.resolveReferenceUncached(ref)
+	if context.refCache == nil {
+		context.refCache = make(map[string]resolvedReference, 4)
+	}
+	context.refCache[ref] = resolvedReference{target: target, err: err}
+	return target, err
+}
+
+func (context *validationContext) resolveReferenceUncached(ref string) (map[string]any, error) {
 	if !strings.HasPrefix(ref, "#/") {
 		return nil, fmt.Errorf("only local JSON Pointer references are supported")
 	}
@@ -530,9 +715,11 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 	// A pointer that does not decode, or whose decoded form names nothing, is
 	// resolved as written, as keys with a literal % were before decoding.
 	pointer := strings.TrimPrefix(ref, "#/")
-	if decoded, err := url.PathUnescape(pointer); err == nil && decoded != pointer {
-		if target, err := context.resolvePointer(decoded); err == nil {
-			return target, nil
+	if strings.IndexByte(pointer, '%') >= 0 {
+		if decoded, err := url.PathUnescape(pointer); err == nil && decoded != pointer {
+			if target, err := context.resolvePointer(decoded); err == nil {
+				return target, nil
+			}
 		}
 	}
 	return context.resolvePointer(pointer)
@@ -542,7 +729,9 @@ func (context *validationContext) resolveReference(ref string) (map[string]any, 
 // the root schema.
 func (context *validationContext) resolvePointer(pointer string) (map[string]any, error) {
 	var current any = context.root
-	for _, token := range strings.Split(pointer, "/") {
+	rest := pointer
+	for {
+		token, after, more := strings.Cut(rest, "/")
 		decoded, err := unescapeJSONPointerToken(token)
 		if err != nil {
 			return nil, err
@@ -563,6 +752,10 @@ func (context *validationContext) resolvePointer(pointer string) (map[string]any
 		default:
 			return nil, errReferenceNotFound
 		}
+		if !more {
+			break
+		}
+		rest = after
 	}
 
 	target, ok := subschemaObject(current)
@@ -573,7 +766,11 @@ func (context *validationContext) resolvePointer(pointer string) (map[string]any
 }
 
 func unescapeJSONPointerToken(token string) (string, error) {
+	if strings.IndexByte(token, '~') < 0 {
+		return token, nil
+	}
 	var builder strings.Builder
+	builder.Grow(len(token))
 	for index := 0; index < len(token); index++ {
 		if token[index] != '~' {
 			builder.WriteByte(token[index])
@@ -617,6 +814,12 @@ func schemaWithoutReference(schema map[string]any) map[string]any {
 }
 
 func isMalformedSchemaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if validationErr, ok := err.(*ToolValidationError); ok {
+		return validationErr.Reason == "schema is malformed"
+	}
 	var validationErr *ToolValidationError
 	return errors.As(err, &validationErr) && validationErr.Reason == "schema is malformed"
 }
@@ -626,30 +829,74 @@ func isMalformedSchemaError(err error) bool {
 // schema. A malformed pointer is a schema fault instead.
 var errReferenceNotFound = errors.New("reference does not resolve")
 
+var (
+	singleTypeObject  = []string{"object"}
+	singleTypeArray   = []string{"array"}
+	singleTypeString  = []string{"string"}
+	singleTypeNumber  = []string{"number"}
+	singleTypeInteger = []string{"integer"}
+	singleTypeBoolean = []string{"boolean"}
+	singleTypeNull    = []string{"null"}
+)
+
+func singleTypeSlice(typ string) ([]string, bool) {
+	switch typ {
+	case "object":
+		return singleTypeObject, true
+	case "array":
+		return singleTypeArray, true
+	case "string":
+		return singleTypeString, true
+	case "number":
+		return singleTypeNumber, true
+	case "integer":
+		return singleTypeInteger, true
+	case "boolean":
+		return singleTypeBoolean, true
+	case "null":
+		return singleTypeNull, true
+	default:
+		return nil, false
+	}
+}
+
 func schemaTypes(schema map[string]any) ([]string, error) {
+	types, _, err := schemaTypesPresent(schema)
+	return types, err
+}
+
+func schemaTypesPresent(schema map[string]any) ([]string, bool, error) {
 	raw, ok := schema["type"]
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
 	switch v := raw.(type) {
 	case string:
-		if !supportedType(v) {
-			return nil, fmt.Errorf("unsupported type %q", v)
+		types, valid := singleTypeSlice(v)
+		if !valid {
+			return nil, true, fmt.Errorf("unsupported type %q", v)
 		}
-		return []string{v}, nil
+		return types, true, nil
 	case []any:
 		types := make([]string, 0, len(v))
 		for _, item := range v {
 			typ, ok := item.(string)
 			if !ok || !supportedType(typ) {
-				return nil, fmt.Errorf("type array must contain supported strings")
+				return nil, true, fmt.Errorf("type array must contain supported strings")
 			}
 			types = append(types, typ)
 		}
-		return types, nil
+		return types, true, nil
 	default:
-		return nil, fmt.Errorf("type must be a string or string array")
+		return nil, true, fmt.Errorf("type must be a string or string array")
 	}
+}
+
+func joinTypes(types []string) string {
+	if len(types) == 1 {
+		return types[0]
+	}
+	return strings.Join(types, " or ")
 }
 
 func supportedType(typ string) bool {
@@ -709,7 +956,27 @@ func validateEnum(schema map[string]any, value any, path string, toolName string
 			return nil
 		}
 	}
-	return toolValidationError(toolName, path, "one of "+summaryList(values), value, "enum violation", nil)
+	err := toolValidationError(toolName, path, "", value, "enum violation", nil)
+	err.pendingEnum = values
+	return err
+}
+
+func matchesEnumOrMalformed(schema map[string]any, value any) bool {
+	raw, ok := schema["enum"]
+	if !ok {
+		return true
+	}
+	values, ok := raw.([]any)
+	if !ok {
+		// Leave malformed enum schemas to full validation.
+		return true
+	}
+	for _, allowed := range values {
+		if jsonEqual(allowed, value) {
+			return true
+		}
+	}
+	return false
 }
 
 func validateConst(schema map[string]any, value any, path string, toolName string) error {
@@ -717,7 +984,49 @@ func validateConst(schema map[string]any, value any, path string, toolName strin
 	if !ok || jsonEqual(constant, value) {
 		return nil
 	}
-	return toolValidationError(toolName, path, "constant "+summarizeValue(constant), value, "const violation", nil)
+	err := toolValidationError(toolName, path, "", value, "const violation", nil)
+	err.pendingConst = constant
+	err.hasPendingConst = true
+	return err
+}
+
+func matchesConst(schema map[string]any, value any) bool {
+	constant, ok := schema["const"]
+	return !ok || jsonEqual(constant, value)
+}
+
+type presentProperty struct {
+	name   string
+	schema map[string]any
+	value  any
+}
+
+func collectPresentProperties(rawProperties map[string]any, object map[string]any) []presentProperty {
+	if len(rawProperties) == 0 || len(object) == 0 {
+		return nil
+	}
+	present := make([]presentProperty, 0, min(len(rawProperties), len(object)))
+	if len(object) <= len(rawProperties) {
+		for name, value := range object {
+			if rawProp, ok := rawProperties[name]; ok {
+				propSchema, _ := subschemaObject(rawProp)
+				present = append(present, presentProperty{name: name, schema: propSchema, value: value})
+			}
+		}
+	} else {
+		for name, rawProp := range rawProperties {
+			if value, ok := object[name]; ok {
+				propSchema, _ := subschemaObject(rawProp)
+				present = append(present, presentProperty{name: name, schema: propSchema, value: value})
+			}
+		}
+	}
+	if len(present) > 1 {
+		slices.SortFunc(present, func(a, b presentProperty) int {
+			return strings.Compare(a.name, b.name)
+		})
+	}
+	return present
 }
 
 func (context *validationContext) validateObject(schema map[string]any, object map[string]any, path string, toolName string) error {
@@ -727,40 +1036,35 @@ func (context *validationContext) validateObject(schema map[string]any, object m
 	if err := validateCountBound(schema, "maxProperties", len(object), object, path, toolName); err != nil {
 		return err
 	}
-	properties, err := schemaProperties(schema)
+	rawProperties, err := validateRawProperties(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "properties object", schema["properties"], "schema is malformed", err)
 	}
 
-	required, err := schemaRequired(schema)
+	rawRequired, err := validateRawRequired(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "required string array", schema["required"], "schema is malformed", err)
 	}
-	for _, name := range required {
+	for _, entry := range rawRequired {
+		name, _ := entry.(string)
 		if _, ok := object[name]; !ok {
 			return toolValidationError(toolName, joinPath(path, name), "required property", "missing", "missing required field", nil)
 		}
 	}
 
-	names := slices.Sorted(maps.Keys(properties))
+	present := collectPresentProperties(rawProperties, object)
 	// Check every property's own type, enum, and const before descending into
 	// any of them, so a union branch with the wrong discriminator fails without
 	// validating its nested values. Recursive unions otherwise cost 2^depth.
-	for _, name := range names {
-		value, ok := object[name]
-		if !ok {
-			continue
-		}
-		if err := validateShallow(properties[name], value, joinPath(path, name), toolName); err != nil {
-			return err
+	if len(present) > 1 {
+		for _, prop := range present {
+			if err := validateShallow(prop.schema, prop.value, path, prop.name, toolName); err != nil {
+				return err
+			}
 		}
 	}
-	for _, name := range names {
-		value, ok := object[name]
-		if !ok {
-			continue
-		}
-		if err := context.validateValue(properties[name], value, joinPath(path, name), toolName); err != nil {
+	for _, prop := range present {
+		if err := context.validateValue(prop.schema, prop.value, joinPath(path, prop.name), toolName); err != nil {
 			return err
 		}
 	}
@@ -769,33 +1073,40 @@ func (context *validationContext) validateObject(schema map[string]any, object m
 	if err != nil {
 		return toolValidationError(toolName, path, "patternProperties object", schema["patternProperties"], "schema is malformed", err)
 	}
-	for _, name := range sortedKeys(object) {
-		for _, pattern := range patterns {
-			if !pattern.re.MatchString(name) {
-				continue
-			}
-			if err := context.validateValue(pattern.schema, object[name], joinPath(path, name), toolName); err != nil {
-				return err
+	var objectKeys []string
+	if len(patterns) > 0 {
+		objectKeys = sortedKeys(object)
+		for _, name := range objectKeys {
+			for _, pattern := range patterns {
+				if !pattern.re.MatchString(name) {
+					continue
+				}
+				if err := context.validateValue(pattern.schema, object[name], joinPath(path, name), toolName); err != nil {
+					return err
+				}
 			}
 		}
 	}
 
-	return context.validateAdditionalProperties(schema, properties, patterns, object, path, toolName)
+	return context.validateAdditionalProperties(schema, rawProperties, patterns, object, objectKeys, path, toolName)
 }
 
 // validateShallow applies the non-recursive checks validateValue starts with.
 // Referenced and malformed schemas are left to the full validation pass.
-func validateShallow(schema map[string]any, value any, path string, toolName string) error {
+func validateShallow(schema map[string]any, value any, basePath string, field string, toolName string) error {
 	if _, ok := schema["$ref"]; ok {
 		return nil
 	}
 	if types, err := schemaTypes(schema); err == nil && len(types) > 0 && !valueMatchesAnyType(value, types) {
-		return toolValidationError(toolName, path, strings.Join(types, " or "), value, "wrong primitive type", nil)
+		return toolValidationError(toolName, joinPath(basePath, field), joinTypes(types), value, "wrong primitive type", nil)
 	}
-	if err := validateEnum(schema, value, path, toolName); err != nil {
-		return err
+	if !matchesEnumOrMalformed(schema, value) {
+		return validateEnum(schema, value, joinPath(basePath, field), toolName)
 	}
-	return validateConst(schema, value, path, toolName)
+	if !matchesConst(schema, value) {
+		return validateConst(schema, value, joinPath(basePath, field), toolName)
+	}
+	return nil
 }
 
 type schemaPatternProperty struct {
@@ -831,7 +1142,7 @@ func schemaPatternProperties(schema map[string]any) ([]schemaPatternProperty, er
 	return patterns, nil
 }
 
-func schemaProperties(schema map[string]any) (map[string]map[string]any, error) {
+func validateRawProperties(schema map[string]any) (map[string]any, error) {
 	raw, ok := schema["properties"]
 	if !ok {
 		return nil, nil
@@ -840,18 +1151,21 @@ func schemaProperties(schema map[string]any) (map[string]map[string]any, error) 
 	if !ok {
 		return nil, fmt.Errorf("properties must be an object")
 	}
-	properties := make(map[string]map[string]any, len(rawProperties))
-	for _, name := range sortedKeys(rawProperties) {
-		propertySchema, ok := subschemaObject(rawProperties[name])
-		if !ok {
-			return nil, fmt.Errorf("property %q schema must be an object", name)
+	var badName string
+	hasBad := false
+	for name, entry := range rawProperties {
+		if _, ok := subschemaObject(entry); !ok && (!hasBad || name < badName) {
+			badName = name
+			hasBad = true
 		}
-		properties[name] = propertySchema
 	}
-	return properties, nil
+	if hasBad {
+		return nil, fmt.Errorf("property %q schema must be an object", badName)
+	}
+	return rawProperties, nil
 }
 
-func schemaRequired(schema map[string]any) ([]string, error) {
+func validateRawRequired(schema map[string]any) ([]any, error) {
 	raw, ok := schema["required"]
 	if !ok {
 		return nil, nil
@@ -860,24 +1174,21 @@ func schemaRequired(schema map[string]any) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("required must be an array")
 	}
-	required := make([]string, 0, len(values))
 	for _, value := range values {
-		name, ok := value.(string)
-		if !ok {
+		if _, ok := value.(string); !ok {
 			return nil, fmt.Errorf("required entries must be strings")
 		}
-		required = append(required, name)
 	}
-	return required, nil
+	return values, nil
 }
 
-func (context *validationContext) validateAdditionalProperties(schema map[string]any, properties map[string]map[string]any, patterns []schemaPatternProperty, object map[string]any, path string, toolName string) error {
+func (context *validationContext) validateAdditionalProperties(schema map[string]any, rawProperties map[string]any, patterns []schemaPatternProperty, object map[string]any, objectKeys []string, path string, toolName string) error {
 	raw, declared := schema["additionalProperties"]
 	if !declared {
 		return nil
 	}
 	declaredProperty := func(name string) bool {
-		if _, ok := properties[name]; ok {
+		if _, ok := rawProperties[name]; ok {
 			return true
 		}
 		for _, pattern := range patterns {
@@ -893,17 +1204,42 @@ func (context *validationContext) validateAdditionalProperties(schema map[string
 		if v {
 			return nil
 		}
-		for _, name := range sortedKeys(object) {
-			if !declaredProperty(name) {
-				return toolValidationError(toolName, joinPath(path, name), "declared property", object[name], "additional property is not allowed", nil)
+		var badName string
+		hasBad := false
+		for name := range object {
+			if (!hasBad || name < badName) && !declaredProperty(name) {
+				badName = name
+				hasBad = true
 			}
+		}
+		if hasBad {
+			return toolValidationError(toolName, joinPath(path, badName), "declared property", object[badName], "additional property is not allowed", nil)
 		}
 		return nil
 	case map[string]any:
-		for _, name := range sortedKeys(object) {
+		if objectKeys != nil {
+			for _, name := range objectKeys {
+				if declaredProperty(name) {
+					continue
+				}
+				if err := context.validateValue(v, object[name], joinPath(path, name), toolName); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		var extras []string
+		for name := range object {
 			if declaredProperty(name) {
 				continue
 			}
+			extras = append(extras, name)
+		}
+		if len(extras) == 0 {
+			return nil
+		}
+		slices.Sort(extras)
+		for _, name := range extras {
 			if err := context.validateValue(v, object[name], joinPath(path, name), toolName); err != nil {
 				return err
 			}
@@ -929,11 +1265,11 @@ func (context *validationContext) validateArray(schema map[string]any, array []a
 		return err
 	}
 	for i, item := range array {
-		itemSchema, _, mode := rules.item(i)
+		itemSchema, mode := rules.itemSchema(i)
 		if mode == arrayItemAllowRest {
 			break
 		}
-		itemPath := fmt.Sprintf("%s[%d]", path, i)
+		itemPath := joinIndex(path, i)
 		if mode == arrayItemRejectRest {
 			return toolValidationError(toolName, itemPath, fmt.Sprintf("at most %d items", len(rules.prefix)), item, "additional item is not allowed", nil)
 		}
@@ -955,6 +1291,7 @@ const (
 type arraySchemas struct {
 	prefix             []map[string]any
 	prefixKey, tailKey string
+	tailPointer        string
 	tail               map[string]any
 	tailMode           arrayItemMode
 }
@@ -962,7 +1299,7 @@ type arraySchemas struct {
 // arrayItemSchemas resolves both tuple dialects before any element is
 // normalized, coerced or validated. A missing tail permits arbitrary items.
 func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchemas, error) {
-	rules := arraySchemas{tailKey: "items"}
+	rules := arraySchemas{tailKey: "items", tailPointer: "/items"}
 	var prefix []any
 	if raw, exists := schema["prefixItems"]; exists {
 		var ok bool
@@ -974,6 +1311,7 @@ func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchema
 	}
 	if tuple, ok := schema["items"].([]any); ok && len(tuple) > 0 {
 		rules.tailKey = "additionalItems"
+		rules.tailPointer = "/additionalItems"
 		if rules.prefixKey == "" {
 			prefix, rules.prefixKey = tuple, "items"
 		} else {
@@ -986,13 +1324,15 @@ func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchema
 			}
 		}
 	}
-	rules.prefix = make([]map[string]any, len(prefix))
-	for i, raw := range prefix {
-		item, ok := subschemaObject(raw)
-		if !ok {
-			return arraySchemas{}, toolValidationError(toolName, path, rules.prefixKey+" schema object", raw, "schema is malformed", nil)
+	if len(prefix) > 0 {
+		rules.prefix = make([]map[string]any, len(prefix))
+		for i, raw := range prefix {
+			item, ok := subschemaObject(raw)
+			if !ok {
+				return arraySchemas{}, toolValidationError(toolName, path, rules.prefixKey+" schema object", raw, "schema is malformed", nil)
+			}
+			rules.prefix[i] = item
 		}
-		rules.prefix[i] = item
 	}
 	raw, exists := schema[rules.tailKey]
 	switch {
@@ -1017,14 +1357,18 @@ func (rules arraySchemas) item(index int) (map[string]any, string, arrayItemMode
 	if index < len(rules.prefix) {
 		return rules.prefix[index], "/" + rules.prefixKey + "/" + strconv.Itoa(index), arrayItemApply
 	}
-	return rules.tail, "/" + rules.tailKey, rules.tailMode
+	return rules.tail, rules.tailPointer, rules.tailMode
+}
+
+func (rules arraySchemas) itemSchema(index int) (map[string]any, arrayItemMode) {
+	if index < len(rules.prefix) {
+		return rules.prefix[index], arrayItemApply
+	}
+	return rules.tail, rules.tailMode
 }
 
 func validateString(schema map[string]any, text string, path string, toolName string) error {
-	if err := validateStringBound(schema, "minLength", text, path, toolName); err != nil {
-		return err
-	}
-	if err := validateStringBound(schema, "maxLength", text, path, toolName); err != nil {
+	if err := validateStringLengths(schema, text, path, toolName); err != nil {
 		return err
 	}
 	if err := validateStringPattern(schema, text, path, toolName); err != nil {
@@ -1122,21 +1466,39 @@ func validHostname(host string) bool {
 	return true
 }
 
-func validateStringBound(schema map[string]any, keyword string, text string, path string, toolName string) error {
-	raw, ok := schema[keyword]
-	if !ok {
+func validateStringLengths(schema map[string]any, text string, path string, toolName string) error {
+	rawMin, hasMin := schema["minLength"]
+	rawMax, hasMax := schema["maxLength"]
+	if !hasMin && !hasMax {
 		return nil
 	}
-	limit, err := nonNegativeInt(raw)
-	if err != nil {
-		return toolValidationError(toolName, path, keyword+" integer", raw, "schema is malformed", err)
+	runeCount := -1
+	getRuneCount := func() int {
+		if runeCount < 0 {
+			runeCount = utf8.RuneCountInString(text)
+		}
+		return runeCount
 	}
-	length := utf8.RuneCountInString(text)
-	if keyword == "minLength" && length < limit {
-		return toolValidationError(toolName, path, "length >= "+strconv.Itoa(limit), text, "string is too short", nil)
+	if hasMin {
+		limit, err := nonNegativeInt(rawMin)
+		if err != nil {
+			return toolValidationError(toolName, path, "minLength integer", rawMin, "schema is malformed", err)
+		}
+		// In UTF-8, (len+3)/4 <= runeCount <= len, and len > 0 implies runeCount >= 1.
+		if limit > 0 {
+			if len(text) < limit || (limit > 1 && (len(text)+utf8.UTFMax-1)/utf8.UTFMax < limit && getRuneCount() < limit) {
+				return toolValidationError(toolName, path, "length >= "+strconv.Itoa(limit), text, "string is too short", nil)
+			}
+		}
 	}
-	if keyword == "maxLength" && length > limit {
-		return toolValidationError(toolName, path, "length <= "+strconv.Itoa(limit), text, "string is too long", nil)
+	if hasMax {
+		limit, err := nonNegativeInt(rawMax)
+		if err != nil {
+			return toolValidationError(toolName, path, "maxLength integer", rawMax, "schema is malformed", err)
+		}
+		if len(text) > limit && getRuneCount() > limit {
+			return toolValidationError(toolName, path, "length <= "+strconv.Itoa(limit), text, "string is too long", nil)
+		}
 	}
 	return nil
 }
@@ -1174,81 +1536,116 @@ func validateUniqueItems(schema map[string]any, array []any, path string, toolNa
 	if !ok {
 		return toolValidationError(toolName, path, "uniqueItems boolean", raw, "schema is malformed", nil)
 	}
-	if !unique {
+	if !unique || len(array) < 2 {
 		return nil
 	}
-	// Items are grouped by a canonical key, confirmed with jsonEqual, rather
-	// than compared pairwise. As the pairwise check did, the error names the
-	// first duplicate of the earliest item that has one.
-	groups := make(map[string][][]int)
-	for index, item := range array {
-		key := uniqueItemKey(item)
-		matched := false
-		for g, group := range groups[key] {
-			if jsonEqual(array[group[0]], item) {
-				groups[key][g] = append(group, index)
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			groups[key] = append(groups[key], []int{index})
-		}
-	}
+	// Items are grouped by a canonical key rather than compared pairwise.
+	// Pure JSON values have bijective keys; non-JSON Go types fall back to
+	// coarse buckets confirmed with jsonEqual. As the pairwise check did, the
+	// error names the first duplicate of the earliest item that has one.
+	seenExact := make(map[string]int, len(array))
+	var coarseGroups map[string][][]int
+	var keyBuf []byte
 	first, duplicate := len(array), -1
-	for _, keyed := range groups {
-		for _, group := range keyed {
-			if len(group) > 1 && group[0] < first {
-				first, duplicate = group[0], group[1]
+
+	for index, item := range array {
+		var exact bool
+		keyBuf, exact = appendUniqueItemKey(keyBuf[:0], item)
+		if exact {
+			first, duplicate = recordExactUniqueItem(seenExact, keyBuf, index, first, duplicate)
+		} else {
+			if coarseGroups == nil {
+				coarseGroups = make(map[string][][]int)
 			}
+			first, duplicate = recordCoarseUniqueItem(coarseGroups, array, string(keyBuf), index, item, first, duplicate)
+		}
+		if first == 0 {
+			break
 		}
 	}
 	if duplicate >= 0 {
-		return toolValidationError(toolName, fmt.Sprintf("%s[%d]", path, duplicate), "unique items", array[duplicate], "duplicate array item", nil)
+		return toolValidationError(toolName, joinIndex(path, duplicate), "unique items", array[duplicate], "duplicate array item", nil)
 	}
 	return nil
 }
 
-// uniqueItemKey returns a key that is equal for any two values jsonEqual
-// treats as equal: numbers by their normalized decimal value, and objects by
-// their sorted keys. Values of other Go types share a coarse key by type.
-func uniqueItemKey(value any) string {
-	var key strings.Builder
-	writeUniqueItemKey(&key, value)
-	return key.String()
+func recordExactUniqueItem(seen map[string]int, keyBuf []byte, index int, first int, duplicate int) (int, int) {
+	prev, exists := seen[string(keyBuf)]
+	if !exists {
+		seen[string(keyBuf)] = index
+		return first, duplicate
+	}
+	if prev < first {
+		return prev, index
+	}
+	return first, duplicate
 }
 
-func writeUniqueItemKey(key *strings.Builder, value any) {
-	if number, ok := exactNumber(value); ok {
-		fmt.Fprintf(key, "n%d:%s:%s;", number.sign, number.digits, number.exponent.String())
-		return
+func recordCoarseUniqueItem(groups map[string][][]int, array []any, key string, index int, item any, first int, duplicate int) (int, int) {
+	for g, group := range groups[key] {
+		if jsonEqual(array[group[0]], item) {
+			if len(group) == 1 && group[0] < first {
+				first, duplicate = group[0], index
+			}
+			groups[key][g] = append(group, index)
+			return first, duplicate
+		}
 	}
+	groups[key] = append(groups[key], []int{index})
+	return first, duplicate
+}
+
+// appendUniqueItemKey appends a canonical key that is equal for any two values
+// jsonEqual treats as equal. exact reports whether the key uniquely determines
+// jsonEqual without pairwise confirmation.
+func appendUniqueItemKey(dst []byte, value any) ([]byte, bool) {
 	switch value := value.(type) {
 	case nil:
-		key.WriteString("z;")
+		return append(dst, 'z', ';'), true
 	case bool:
-		fmt.Fprintf(key, "b%t;", value)
+		if value {
+			return append(dst, 'b', 't', ';'), true
+		}
+		return append(dst, 'b', 'f', ';'), true
 	case string:
-		key.WriteString("s")
-		key.WriteString(strconv.Quote(value))
-		key.WriteString(";")
+		dst = append(dst, 's')
+		dst = strconv.AppendInt(dst, int64(len(value)), 10)
+		dst = append(dst, ':')
+		dst = append(dst, value...)
+		return append(dst, ';'), true
 	case map[string]any:
-		key.WriteString("{")
+		dst = append(dst, '{')
+		exact := true
 		for _, name := range sortedKeys(value) {
-			key.WriteString(strconv.Quote(name))
-			key.WriteString(":")
-			writeUniqueItemKey(key, value[name])
+			dst = strconv.AppendInt(dst, int64(len(name)), 10)
+			dst = append(dst, ':')
+			dst = append(dst, name...)
+			dst = append(dst, '=')
+			var childExact bool
+			dst, childExact = appendUniqueItemKey(dst, value[name])
+			exact = exact && childExact
 		}
-		key.WriteString("}")
+		return append(dst, '}'), exact
 	case []any:
-		key.WriteString("[")
+		dst = append(dst, '[')
+		exact := true
 		for _, item := range value {
-			writeUniqueItemKey(key, item)
+			var childExact bool
+			dst, childExact = appendUniqueItemKey(dst, item)
+			exact = exact && childExact
 		}
-		key.WriteString("]")
-	default:
-		fmt.Fprintf(key, "?%T;", value)
+		return append(dst, ']'), exact
 	}
+	if number, ok := exactNumber(value); ok {
+		dst = append(dst, 'n')
+		dst = strconv.AppendInt(dst, int64(number.sign), 10)
+		dst = append(dst, ':')
+		dst = append(dst, number.digits...)
+		dst = append(dst, ':')
+		dst = number.appendExponent(dst)
+		return append(dst, ';'), true
+	}
+	return fmt.Appendf(dst, "?%T;", value), false
 }
 
 func validateStringPattern(schema map[string]any, text string, path string, toolName string) error {
@@ -1345,18 +1742,45 @@ func isHexDigits(text string) bool {
 	return true
 }
 
-func validateNumber(schema map[string]any, value any, path string, toolName string) error {
-	number, ok := exactNumber(value)
-	if !ok {
-		return nil
+type inclusiveNumberBound struct {
+	key, exclusiveKey, op, exclusiveOp, message string
+	direction                                   int
+}
+
+var inclusiveNumberBounds = [...]inclusiveNumberBound{
+	{"minimum", "exclusiveMinimum", ">= ", "> ", "number is below minimum", -1},
+	{"maximum", "exclusiveMaximum", "<= ", "< ", "number is above maximum", 1},
+}
+
+type exclusiveNumberBound struct {
+	key, op, message string
+	direction        int
+}
+
+var exclusiveNumberBounds = [...]exclusiveNumberBound{
+	{"exclusiveMinimum", "> ", "number is not above exclusive minimum", -1},
+	{"exclusiveMaximum", "< ", "number is not below exclusive maximum", 1},
+}
+
+func hasNumberConstraints(schema map[string]any) bool {
+	if _, ok := schema["minimum"]; ok {
+		return true
 	}
-	for _, bound := range []struct {
-		key, op, message string
-		direction        int
-	}{
-		{"minimum", ">= ", "number is below minimum", -1},
-		{"maximum", "<= ", "number is above maximum", 1},
-	} {
+	if _, ok := schema["maximum"]; ok {
+		return true
+	}
+	if _, ok := schema["exclusiveMinimum"]; ok {
+		return true
+	}
+	if _, ok := schema["exclusiveMaximum"]; ok {
+		return true
+	}
+	_, ok := schema["multipleOf"]
+	return ok
+}
+
+func validateNumberValue(schema map[string]any, number decimalNumber, value any, path string, toolName string) error {
+	for _, bound := range inclusiveNumberBounds {
 		raw, exists := schema[bound.key]
 		if !exists {
 			continue
@@ -1365,21 +1789,18 @@ func validateNumber(schema map[string]any, value any, path string, toolName stri
 		if !ok {
 			return toolValidationError(toolName, path, "numeric "+bound.key, raw, "schema is malformed", fmt.Errorf("value must be numeric"))
 		}
-		if number.compare(limit) == bound.direction {
+		order := number.compare(limit)
+		if order == bound.direction {
 			return toolValidationError(toolName, path, bound.op+limit.String(), value, bound.message, nil)
 		}
 		// Draft-04 spells an exclusive bound as a boolean beside it.
-		if exclusive, _ := schema["exclusive"+strings.ToUpper(bound.key[:1])+bound.key[1:]].(bool); exclusive && number.compare(limit) == 0 {
-			return toolValidationError(toolName, path, strings.Trim(bound.op, "= ")+" "+limit.String(), value, bound.message, nil)
+		if order == 0 {
+			if exclusive, _ := schema[bound.exclusiveKey].(bool); exclusive {
+				return toolValidationError(toolName, path, bound.exclusiveOp+limit.String(), value, bound.message, nil)
+			}
 		}
 	}
-	for _, bound := range []struct {
-		key, op, message string
-		direction        int
-	}{
-		{"exclusiveMinimum", "> ", "number is not above exclusive minimum", -1},
-		{"exclusiveMaximum", "< ", "number is not below exclusive maximum", 1},
-	} {
+	for _, bound := range exclusiveNumberBounds {
 		raw, exists := schema[bound.key]
 		if !exists {
 			continue
@@ -1477,35 +1898,43 @@ func nonNegativeInt(value any) (int, error) {
 }
 
 func jsonEqual(left any, right any) bool {
-	leftNumber, leftIsNumber := exactNumber(left)
-	rightNumber, rightIsNumber := exactNumber(right)
-	if leftIsNumber || rightIsNumber {
-		return leftIsNumber && rightIsNumber && leftNumber.compare(rightNumber) == 0
-	}
 	switch left := left.(type) {
+	case nil:
+		return right == nil
+	case string:
+		rightStr, ok := right.(string)
+		return ok && left == rightStr
+	case bool:
+		rightBool, ok := right.(bool)
+		return ok && left == rightBool
 	case map[string]any:
-		right, ok := right.(map[string]any)
-		if !ok || len(left) != len(right) {
+		rightMap, ok := right.(map[string]any)
+		if !ok || len(left) != len(rightMap) {
 			return false
 		}
 		for key, value := range left {
-			other, exists := right[key]
+			other, exists := rightMap[key]
 			if !exists || !jsonEqual(value, other) {
 				return false
 			}
 		}
 		return true
 	case []any:
-		right, ok := right.([]any)
-		if !ok || len(left) != len(right) {
+		rightSlice, ok := right.([]any)
+		if !ok || len(left) != len(rightSlice) {
 			return false
 		}
 		for i, value := range left {
-			if !jsonEqual(value, right[i]) {
+			if !jsonEqual(value, rightSlice[i]) {
 				return false
 			}
 		}
 		return true
+	}
+	leftNumber, leftIsNumber := exactNumber(left)
+	rightNumber, rightIsNumber := exactNumber(right)
+	if leftIsNumber || rightIsNumber {
+		return leftIsNumber && rightIsNumber && leftNumber.compare(rightNumber) == 0
 	}
 	return reflect.DeepEqual(left, right)
 }
@@ -1526,6 +1955,10 @@ func joinPath(base string, field string) string {
 	return base + "." + field
 }
 
+func joinIndex(base string, index int) string {
+	return base + "[" + strconv.Itoa(index) + "]"
+}
+
 func toolValidationError(toolName string, path string, expected string, actual any, reason string, err error) *ToolValidationError {
 	if err == nil {
 		err = ErrToolValidation
@@ -1542,13 +1975,25 @@ func toolValidationError(toolName string, path string, expected string, actual a
 	}
 }
 
-// summarizeValidationError fills Actual on the validation errors in err's
-// chain and drops the values they hold.
+// summarizeValidationError fills Actual and deferred Expected summaries on the
+// validation errors in err's chain and drops the values they hold.
 func summarizeValidationError(err error) {
 	for ; err != nil; err = errors.Unwrap(err) {
-		if validationErr, ok := err.(*ToolValidationError); ok && validationErr.pendingActual {
+		validationErr, ok := err.(*ToolValidationError)
+		if !ok {
+			continue
+		}
+		if validationErr.pendingActual {
 			validationErr.Actual = summarizeValue(validationErr.actual)
 			validationErr.actual, validationErr.pendingActual = nil, false
+		}
+		if validationErr.pendingEnum != nil {
+			validationErr.Expected = "one of " + summaryList(validationErr.pendingEnum)
+			validationErr.pendingEnum = nil
+		}
+		if validationErr.hasPendingConst {
+			validationErr.Expected = "constant " + summarizeValue(validationErr.pendingConst)
+			validationErr.pendingConst, validationErr.hasPendingConst = nil, false
 		}
 	}
 }

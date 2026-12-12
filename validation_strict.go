@@ -5,8 +5,6 @@
 
 package sigma
 
-import "fmt"
-
 // normalizeOptionalNulls operates only on decoded copies owned by validation.
 func (context *validationContext) normalizeOptionalNulls(value any, schema map[string]any, path string, toolName string) error {
 	if schema == nil {
@@ -22,11 +20,14 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 			return err
 		}
 		for i, item := range array {
-			itemSchema, _, mode := rules.item(i)
+			itemSchema, mode := rules.itemSchema(i)
 			if mode != arrayItemApply {
 				break
 			}
-			if err := context.normalizeOptionalNulls(item, itemSchema, fmt.Sprintf("%s[%d]", path, i), toolName); err != nil {
+			if !needsOptionalNullNormalization(item, itemSchema) {
+				continue
+			}
+			if err := context.normalizeOptionalNulls(item, itemSchema, joinIndex(path, i), toolName); err != nil {
 				return err
 			}
 		}
@@ -36,39 +37,86 @@ func (context *validationContext) normalizeOptionalNulls(value any, schema map[s
 	if !ok {
 		return nil
 	}
-	properties, err := schemaProperties(schema)
+	rawProperties, err := validateRawProperties(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "properties object", schema["properties"], "schema is malformed", err)
 	}
-	requiredNames, err := schemaRequired(schema)
+	rawRequired, err := validateRawRequired(schema)
 	if err != nil {
 		return toolValidationError(toolName, path, "required string array", schema["required"], "schema is malformed", err)
 	}
-	required := make(map[string]bool, len(requiredNames))
-	for _, name := range requiredNames {
-		required[name] = true
+	if len(rawProperties) == 0 || len(object) == 0 {
+		return nil
 	}
-	for name, property := range properties {
+
+	var required map[string]struct{}
+	for name, rawProp := range rawProperties {
 		propertyValue, exists := object[name]
 		if !exists {
 			continue
 		}
-		propertyPath := joinPath(path, name)
-		if propertyValue == nil && !required[name] {
-			err := context.validateValue(property, nil, propertyPath, toolName)
-			if isMalformedSchemaError(err) {
+		property, _ := subschemaObject(rawProp)
+		if propertyValue == nil {
+			required = ensureRequiredSet(required, rawRequired)
+			omitted, err := context.maybeOmitOptionalNull(object, name, property, required, path, toolName)
+			if err != nil {
 				return err
 			}
-			if err != nil {
-				delete(object, name)
+			if omitted {
 				continue
 			}
 		}
-		if err := context.normalizeOptionalNulls(propertyValue, property, propertyPath, toolName); err != nil {
+		if !needsOptionalNullNormalization(propertyValue, property) {
+			continue
+		}
+		if err := context.normalizeOptionalNulls(propertyValue, property, joinPath(path, name), toolName); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func ensureRequiredSet(required map[string]struct{}, rawRequired []any) map[string]struct{} {
+	if required != nil || len(rawRequired) == 0 {
+		return required
+	}
+	required = make(map[string]struct{}, len(rawRequired))
+	for _, reqName := range rawRequired {
+		if s, ok := reqName.(string); ok {
+			required[s] = struct{}{}
+		}
+	}
+	return required
+}
+
+func (context *validationContext) maybeOmitOptionalNull(object map[string]any, name string, property map[string]any, required map[string]struct{}, path string, toolName string) (bool, error) {
+	if _, isReq := required[name]; isReq {
+		return false, nil
+	}
+	err := context.validateValue(property, nil, joinPath(path, name), toolName)
+	if err == nil {
+		return false, nil
+	}
+	if isMalformedSchemaError(err) {
+		return false, err
+	}
+	delete(object, name)
+	return true, nil
+}
+
+func needsOptionalNullNormalization(value any, schema map[string]any) bool {
+	if schema == nil {
+		return false
+	}
+	if _, hasRef := schema["$ref"]; hasRef {
+		return true
+	}
+	switch value.(type) {
+	case map[string]any, []any:
+		return true
+	default:
+		return false
+	}
 }
 
 // normalizeOptionalNullsThroughReference normalizes value against the target
@@ -92,7 +140,7 @@ func (context *validationContext) normalizeOptionalNullsThroughReference(value a
 	if _, active := context.active[key]; active {
 		return nil, true, nil
 	}
-	context.active[key] = struct{}{}
+	context.markActive(key)
 	err = context.normalizeOptionalNulls(value, target, path, toolName)
 	delete(context.active, key)
 	if err != nil || len(schema) == 1 {
