@@ -187,14 +187,14 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 	}
 	final := parser.finalize(ctx)
 	if final.StopReason == sigma.StopReasonToolCalls && len(parser.toolCalls) == 0 {
-		return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{Message: "Tool call finish reason without a supported tool call"})
+		return final, completionsStreamProviderError(model, &streamError{Message: "Tool call finish reason without a supported tool call"})
 	}
 	if flagsEmptyFailedNativeStops && parser.nativeReason != "" && emptyCompletionStop(final) {
 		switch strings.ToLower(parser.nativeReason) {
 		case "safety", "recitation", "language", "blocklist", "prohibited_content", "spii", "image_safety", "image_prohibited_content", "image_recitation", "refusal", "guardrail_intervened", "content_filter":
 			final.StopReason = sigma.StopReasonContentFilter
 		case "malformed_response", "malformed_function_call", "unexpected_tool_call", "too_many_tool_calls", "missing_thought_signature", "other", "finish_reason_unspecified", "image_other", "no_image", "model_context_window_exceeded", "max_tokens", "length", "error", "insufficient_system_resource":
-			return final, openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
+			return final, completionsStreamProviderError(model, &streamError{
 				Message: "Provider returned an empty response (native_finish_reason: " + parser.nativeReason + ")",
 			})
 		}
@@ -223,7 +223,7 @@ func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Even
 		return fmt.Errorf("openai completions: decode stream chunk: %w", err)
 	}
 	if chunk.Error != nil {
-		return openAIStreamProviderError(p.model, sigma.APIOpenAICompletions, chunk.Error)
+		return completionsStreamProviderError(p.model, chunk.Error)
 	}
 	if chunk.Model != "" {
 		p.providerModel = chunk.Model
@@ -284,7 +284,7 @@ func (p *completionStreamParser) handleEvent(ctx context.Context, event sse.Even
 	return nil
 }
 
-func openAIStreamProviderError(model sigma.Model, api sigma.API, err *streamError) *sigma.ProviderError {
+func completionsStreamProviderError(model sigma.Model, err *streamError) *sigma.ProviderError {
 	body, _ := json.Marshal(map[string]any{"error": err})
 	cause := sigma.ErrProviderResponse
 	if contextOverflowCause(body) != nil {
@@ -292,7 +292,7 @@ func openAIStreamProviderError(model sigma.Model, api sigma.API, err *streamErro
 	}
 	return sigma.NewProviderError(
 		model.Provider,
-		api,
+		sigma.APIOpenAICompletions,
 		model.ID,
 		0,
 		"",
@@ -484,7 +484,7 @@ func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) (string,
 }
 
 func (p *completionStreamParser) conflictingToolCall() error {
-	return openAIStreamProviderError(p.model, sigma.APIOpenAICompletions, &streamError{Message: "Conflicting tool call ID and stream index"})
+	return completionsStreamProviderError(p.model, &streamError{Message: "Conflicting tool call ID and stream index"})
 }
 
 func (p *completionStreamParser) emitToolCall(ctx context.Context, key string, delta streamToolCallDelta) error {
@@ -925,7 +925,7 @@ func nativeFinishReasonError(model sigma.Model, reason string, nativeReason stri
 	if nativeReason != "" && nativeReason != reason {
 		message += " (native_finish_reason: " + nativeReason + ")"
 	}
-	return openAIStreamProviderError(model, sigma.APIOpenAICompletions, &streamError{
+	return completionsStreamProviderError(model, &streamError{
 		Message: message,
 		Type:    reason,
 		Code:    reason,
