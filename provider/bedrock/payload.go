@@ -668,11 +668,16 @@ func converseAssistantContent(model sigma.Model, blocks []sigma.ContentBlock) ([
 			}
 			providerSignature := firstNonEmpty(block.ProviderSignature, block.Signature)
 			if block.Redacted {
-				redactedContent, err := decodeBedrockBlob(providerSignature)
-				if err != nil || len(redactedContent) == 0 {
+				if providerSignature == "" {
 					continue
 				}
-				providerSignature = base64.StdEncoding.EncodeToString(redactedContent)
+				if strings.ContainsAny(providerSignature, "\r\n") || base64data.Validate(providerSignature) != nil {
+					redactedContent, err := decodeBedrockBlob(providerSignature)
+					if err != nil || len(redactedContent) == 0 {
+						continue
+					}
+					providerSignature = base64.StdEncoding.EncodeToString(redactedContent)
+				}
 			}
 			reasoning := &ConverseReasoningBlock{
 				Text:              thinkingText,

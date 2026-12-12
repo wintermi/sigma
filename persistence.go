@@ -6,13 +6,11 @@
 package sigma
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
-	"strings"
 
+	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/providertext"
 )
 
@@ -300,11 +298,9 @@ func validateDocumentBlock(block ContentBlock) error {
 	return nil
 }
 
-// validateBase64 checks well-formedness with a streaming decoder so large
-// payloads are not materialized just to be discarded.
+// validateBase64 checks well-formedness without allocating decoded bytes.
 func validateBase64(data string) error {
-	_, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
-	if err != nil {
+	if err := base64data.Validate(data); err != nil {
 		return fmt.Errorf("validate base64: %w", err)
 	}
 	return nil

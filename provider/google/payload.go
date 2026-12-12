@@ -6,7 +6,6 @@
 package google
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -786,11 +785,7 @@ func validThoughtSignature(signature string) bool {
 	if signature == "" || len(signature)%4 != 0 {
 		return false
 	}
-	if _, err := base64.StdEncoding.DecodeString(signature); err == nil {
-		return true
-	}
-	_, err := base64.URLEncoding.DecodeString(signature)
-	return err == nil
+	return base64data.Validate(signature) == nil || base64data.ValidateURL(signature) == nil
 }
 
 func sanitizeForOpenAPI(value any) any {

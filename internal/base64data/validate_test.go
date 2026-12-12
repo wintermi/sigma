@@ -32,6 +32,10 @@ func TestValidateMatchesDecodeString(t *testing.T) {
 		if validateErr := Validate(data); (validateErr == nil) != (decodeErr == nil) {
 			t.Fatalf("Validate(%q) = %v, DecodeString error = %v; want the same verdict", data, validateErr, decodeErr)
 		}
+		_, urlDecodeErr := base64.URLEncoding.DecodeString(data)
+		if validateErr := ValidateURL(data); (validateErr == nil) != (urlDecodeErr == nil) {
+			t.Fatalf("ValidateURL(%q) = %v, URLEncoding.DecodeString error = %v; want the same verdict", data, validateErr, urlDecodeErr)
+		}
 	}
 }
 
@@ -57,6 +61,10 @@ func TestValidateMatchesDecodeStringOnRandomInput(t *testing.T) {
 		_, decodeErr := base64.StdEncoding.DecodeString(data)
 		if validateErr := Validate(data); (validateErr == nil) != (decodeErr == nil) {
 			t.Fatalf("Validate(%q) = %v, DecodeString error = %v; want the same verdict", data, validateErr, decodeErr)
+		}
+		_, urlDecodeErr := base64.URLEncoding.DecodeString(data)
+		if validateErr := ValidateURL(data); (validateErr == nil) != (urlDecodeErr == nil) {
+			t.Fatalf("ValidateURL(%q) = %v, URLEncoding.DecodeString error = %v; want the same verdict", data, validateErr, urlDecodeErr)
 		}
 	}
 }

@@ -12,12 +12,17 @@ import (
 )
 
 // alphabet marks the bytes of the standard base64 alphabet.
-var alphabet = func() (table [256]byte) {
-	for _, c := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") {
-		table[c] = 1
+var alphabet = makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+// urlAlphabet marks the bytes of the URL-safe base64 alphabet.
+var urlAlphabet = makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+
+func makeAlphabet(chars string) (table [256]byte) {
+	for i := range len(chars) {
+		table[chars[i]] = 1
 	}
 	return table
-}()
+}
 
 // Validate reports whether data is standard base64, accepting what
 // base64.StdEncoding.DecodeString accepts: alphabet characters in groups of
@@ -25,14 +30,24 @@ var alphabet = func() (table [256]byte) {
 // anywhere. It scans without decoding, so checking an image or document in a
 // long history on every request costs neither its decoded size nor a decode.
 func Validate(data string) error {
+	return validate(data, &alphabet)
+}
+
+// ValidateURL reports whether data is URL-safe padded base64, accepting what
+// base64.URLEncoding.DecodeString accepts without allocating the decoded bytes.
+func ValidateURL(data string) error {
+	return validate(data, &urlAlphabet)
+}
+
+func validate(data string, table *[256]byte) error {
 	// symbols counts characters other than CR and LF, padding included.
 	symbols, padding := 0, 0
 	for i := 0; i < len(data); {
 		if padding == 0 {
 			// Skip runs of alphabet characters eight at a time.
 			start := i
-			for i+8 <= len(data) && alphabet[data[i]]&alphabet[data[i+1]]&alphabet[data[i+2]]&alphabet[data[i+3]]&
-				alphabet[data[i+4]]&alphabet[data[i+5]]&alphabet[data[i+6]]&alphabet[data[i+7]] != 0 {
+			for i+8 <= len(data) && table[data[i]]&table[data[i+1]]&table[data[i+2]]&table[data[i+3]]&
+				table[data[i+4]]&table[data[i+5]]&table[data[i+6]]&table[data[i+7]] != 0 {
 				i += 8
 			}
 			symbols += i - start
@@ -49,7 +64,7 @@ func Validate(data string) error {
 			}
 			padding++
 			symbols++
-		case padding == 0 && alphabet[c] != 0:
+		case padding == 0 && table[c] != 0:
 			symbols++
 		default:
 			return base64.CorruptInputError(i)
