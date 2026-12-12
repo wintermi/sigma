@@ -175,22 +175,33 @@ func WithEmbeddingResponseDebugHook(hook EmbeddingResponseDebugHook) EmbeddingOp
 
 // RunTextPayloadDebugHooks runs text payload hooks with redacted copies.
 func RunTextPayloadDebugHooks(ctx context.Context, opts Options, provider ProviderID, api API, model ModelID, payload []byte, headers http.Header) error {
-	if len(opts.TextPayloadDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.TextPayloadDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
+	redactedBytes, preview := redactedPayloadAndPreview(payload)
 	debug := TextPayloadDebug{
 		Provider:       provider,
 		API:            api,
 		Model:          model,
 		Headers:        redactedHeaders(headers),
-		Payload:        redactedPayload(payload),
-		PayloadPreview: redact.Preview(string(payload), debugPayloadPreviewLimit),
+		Payload:        redactedBytes,
+		PayloadPreview: preview,
 	}
-	for _, hook := range opts.TextPayloadDebugHooks {
+	for i, hook := range opts.TextPayloadDebugHooks {
 		if hook == nil {
 			continue
 		}
-		if err := hook(ctx, cloneTextPayloadDebug(debug)); err != nil {
+		view := debug
+		if i < last {
+			view = cloneTextPayloadDebug(debug)
+		}
+		if err := hook(ctx, view); err != nil {
 			return debugHookError("text payload", provider, model, err)
 		}
 	}
@@ -199,22 +210,33 @@ func RunTextPayloadDebugHooks(ctx context.Context, opts Options, provider Provid
 
 // RunImagePayloadDebugHooks runs image payload hooks with redacted copies.
 func RunImagePayloadDebugHooks(ctx context.Context, opts Options, provider ProviderID, api ImageAPI, model ModelID, payload []byte, headers http.Header) error {
-	if len(opts.ImagePayloadDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.ImagePayloadDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
+	redactedBytes, preview := redactedPayloadAndPreview(payload)
 	debug := ImagePayloadDebug{
 		Provider:       provider,
 		API:            api,
 		Model:          model,
 		Headers:        redactedHeaders(headers),
-		Payload:        redactedPayload(payload),
-		PayloadPreview: redact.Preview(string(payload), debugPayloadPreviewLimit),
+		Payload:        redactedBytes,
+		PayloadPreview: preview,
 	}
-	for _, hook := range opts.ImagePayloadDebugHooks {
+	for i, hook := range opts.ImagePayloadDebugHooks {
 		if hook == nil {
 			continue
 		}
-		if err := hook(ctx, cloneImagePayloadDebug(debug)); err != nil {
+		view := debug
+		if i < last {
+			view = cloneImagePayloadDebug(debug)
+		}
+		if err := hook(ctx, view); err != nil {
 			return debugHookError("image payload", provider, model, err)
 		}
 	}
@@ -223,22 +245,33 @@ func RunImagePayloadDebugHooks(ctx context.Context, opts Options, provider Provi
 
 // RunEmbeddingPayloadDebugHooks runs embedding payload hooks with redacted copies.
 func RunEmbeddingPayloadDebugHooks(ctx context.Context, opts Options, provider ProviderID, api EmbeddingAPI, model ModelID, payload []byte, headers http.Header) error {
-	if len(opts.EmbeddingPayloadDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.EmbeddingPayloadDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
+	redactedBytes, preview := redactedPayloadAndPreview(payload)
 	debug := EmbeddingPayloadDebug{
 		Provider:       provider,
 		API:            api,
 		Model:          model,
 		Headers:        redactedHeaders(headers),
-		Payload:        redactedPayload(payload),
-		PayloadPreview: redact.Preview(string(payload), debugPayloadPreviewLimit),
+		Payload:        redactedBytes,
+		PayloadPreview: preview,
 	}
-	for _, hook := range opts.EmbeddingPayloadDebugHooks {
+	for i, hook := range opts.EmbeddingPayloadDebugHooks {
 		if hook == nil {
 			continue
 		}
-		if err := hook(ctx, cloneEmbeddingPayloadDebug(debug)); err != nil {
+		view := debug
+		if i < last {
+			view = cloneEmbeddingPayloadDebug(debug)
+		}
+		if err := hook(ctx, view); err != nil {
 			return debugHookError("embedding payload", provider, model, err)
 		}
 	}
@@ -247,7 +280,13 @@ func RunEmbeddingPayloadDebugHooks(ctx context.Context, opts Options, provider P
 
 // TextResponseDebugHTTPHook adapts text response hooks to the shared retry helper.
 func TextResponseDebugHTTPHook(ctx context.Context, opts Options, provider ProviderID, api API, model ModelID) HTTPResponseHook {
-	if len(opts.TextResponseDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.TextResponseDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
 	return func(resp *http.Response) error {
@@ -259,11 +298,15 @@ func TextResponseDebugHTTPHook(ctx context.Context, opts Options, provider Provi
 			Headers:    redactedHeaders(resp.Header),
 			RequestID:  requestIDFromHeaders(resp.Header),
 		}
-		for _, hook := range opts.TextResponseDebugHooks {
+		for i, hook := range opts.TextResponseDebugHooks {
 			if hook == nil {
 				continue
 			}
-			if err := hook(ctx, cloneTextResponseDebug(debug)); err != nil {
+			view := debug
+			if i < last {
+				view = cloneTextResponseDebug(debug)
+			}
+			if err := hook(ctx, view); err != nil {
 				return debugHookError("text response", provider, model, err)
 			}
 		}
@@ -273,7 +316,13 @@ func TextResponseDebugHTTPHook(ctx context.Context, opts Options, provider Provi
 
 // ImageResponseDebugHTTPHook adapts image response hooks to the shared retry helper.
 func ImageResponseDebugHTTPHook(ctx context.Context, opts Options, provider ProviderID, api ImageAPI, model ModelID) HTTPResponseHook {
-	if len(opts.ImageResponseDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.ImageResponseDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
 	return func(resp *http.Response) error {
@@ -285,11 +334,15 @@ func ImageResponseDebugHTTPHook(ctx context.Context, opts Options, provider Prov
 			Headers:    redactedHeaders(resp.Header),
 			RequestID:  requestIDFromHeaders(resp.Header),
 		}
-		for _, hook := range opts.ImageResponseDebugHooks {
+		for i, hook := range opts.ImageResponseDebugHooks {
 			if hook == nil {
 				continue
 			}
-			if err := hook(ctx, cloneImageResponseDebug(debug)); err != nil {
+			view := debug
+			if i < last {
+				view = cloneImageResponseDebug(debug)
+			}
+			if err := hook(ctx, view); err != nil {
 				return debugHookError("image response", provider, model, err)
 			}
 		}
@@ -299,7 +352,13 @@ func ImageResponseDebugHTTPHook(ctx context.Context, opts Options, provider Prov
 
 // EmbeddingResponseDebugHTTPHook adapts embedding response hooks to the shared retry helper.
 func EmbeddingResponseDebugHTTPHook(ctx context.Context, opts Options, provider ProviderID, api EmbeddingAPI, model ModelID) HTTPResponseHook {
-	if len(opts.EmbeddingResponseDebugHooks) == 0 {
+	last := -1
+	for i, hook := range opts.EmbeddingResponseDebugHooks {
+		if hook != nil {
+			last = i
+		}
+	}
+	if last < 0 {
 		return nil
 	}
 	return func(resp *http.Response) error {
@@ -311,11 +370,15 @@ func EmbeddingResponseDebugHTTPHook(ctx context.Context, opts Options, provider 
 			Headers:    redactedHeaders(resp.Header),
 			RequestID:  requestIDFromHeaders(resp.Header),
 		}
-		for _, hook := range opts.EmbeddingResponseDebugHooks {
+		for i, hook := range opts.EmbeddingResponseDebugHooks {
 			if hook == nil {
 				continue
 			}
-			if err := hook(ctx, cloneEmbeddingResponseDebug(debug)); err != nil {
+			view := debug
+			if i < last {
+				view = cloneEmbeddingResponseDebug(debug)
+			}
+			if err := hook(ctx, view); err != nil {
 				return debugHookError("embedding response", provider, model, err)
 			}
 		}
@@ -333,11 +396,12 @@ func debugHookError(stage string, provider ProviderID, model ModelID, err error)
 	}
 }
 
-func redactedPayload(payload []byte) []byte {
+func redactedPayloadAndPreview(payload []byte) ([]byte, string) {
 	if len(payload) == 0 {
-		return nil
+		return nil, ""
 	}
-	return []byte(redact.String(string(payload)))
+	redacted := redact.String(string(payload))
+	return []byte(redacted), redact.TruncatePreview(redacted, debugPayloadPreviewLimit)
 }
 
 func redactedHeaders(headers http.Header) http.Header {
@@ -347,10 +411,18 @@ func redactedHeaders(headers http.Header) http.Header {
 	return http.Header(redact.Headers(headers))
 }
 
+var requestIDHeaderKeys = [...]string{
+	"X-Request-Id",
+	"Request-Id",
+	"Openai-Request-Id",
+	"X-Goog-Request-Id",
+	"X-Mistral-Request-Id",
+}
+
 func requestIDFromHeaders(headers http.Header) string {
-	for _, key := range []string{"x-request-id", "request-id", "openai-request-id", "x-goog-request-id", "x-mistral-request-id"} {
-		if value := headers.Get(key); value != "" {
-			return redact.String(value)
+	for _, key := range requestIDHeaderKeys {
+		if values := headers[key]; len(values) > 0 && values[0] != "" {
+			return redact.String(values[0])
 		}
 	}
 	return ""
