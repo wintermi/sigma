@@ -48,8 +48,8 @@ func (at schemaPosition) canWrap(schema map[string]any) bool {
 	if err != nil {
 		return true
 	} // Leave malformed schemas to the full walk.
-	item, pointer := rules.item(0)
-	return item == nil || !slices.Contains(at.wraps, at.location+pointer)
+	_, pointer, mode := rules.item(0)
+	return mode != arrayItemApply || !slices.Contains(at.wraps, at.location+pointer)
 }
 
 var jsonPointerTokenEscaper = strings.NewReplacer("~", "~0", "/", "~1")
@@ -122,8 +122,8 @@ func (context *validationContext) coerceWrappedValue(schema map[string]any, valu
 	if err != nil {
 		return nil, err
 	}
-	items, pointer := rules.item(0)
-	if items == nil {
+	items, pointer, mode := rules.item(0)
+	if mode != arrayItemApply {
 		return []any{value}, nil
 	}
 	key := at.location + pointer
@@ -290,8 +290,8 @@ func (context *validationContext) coerceArray(schema map[string]any, array []any
 		return err
 	}
 	for i, item := range array {
-		itemSchema, pointer := rules.item(i)
-		if itemSchema == nil {
+		itemSchema, pointer, mode := rules.item(i)
+		if mode != arrayItemApply {
 			break
 		}
 		coerced, err := context.coerceValue(itemSchema, item, fmt.Sprintf("%s[%d]", path, i), toolName, schemaPosition{location: at.location + pointer})

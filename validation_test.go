@@ -1650,6 +1650,35 @@ func TestCoercionRespectsTuplePositions(t *testing.T) {
 	}
 }
 
+func TestTupleTailValidation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		schema     string
+		wantPath   string
+		wantReason string
+	}{
+		{`{"prefixItems":[true],"items":false}`, "$.row[1]", "additional item is not allowed"},
+		{`{"items":[true],"additionalItems":false}`, "$.row[1]", "additional item is not allowed"},
+		{`{"prefixItems":[true]}`, "", ""},
+		{`{"items":[true],"additionalItems":true}`, "", ""},
+		{`{"prefixItems":[false,true]}`, "$.row[0]", "not violation"},
+		{`{"items":false}`, "$.row[0]", "not violation"},
+	} {
+		tools := []sigma.Tool{{Name: "pair", InputSchema: []byte(`{"type":"object","properties":{"row":` + tc.schema + `}}`)}}
+		call := sigma.ToolCall{Name: "pair", Arguments: `{"row":["007",{"key":null},42]}`}
+		for _, coerce := range []bool{false, true} {
+			_, err := sigma.ValidateToolCallWithOptions(tools, call, sigma.ToolValidationOptions{CoercePrimitives: coerce})
+			if err == nil && tc.wantPath == "" {
+				continue
+			}
+			var invalid *sigma.ToolValidationError
+			if !errors.As(err, &invalid) || invalid.Path != tc.wantPath || invalid.Reason != tc.wantReason {
+				t.Errorf("schema %s, coerce %t: got %v, want %q at %q", tc.schema, coerce, err, tc.wantReason, tc.wantPath)
+			}
+		}
+	}
+}
+
 func TestArraySchemaSelectionRejectsMalformedTuples(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []string{

@@ -929,12 +929,12 @@ func (context *validationContext) validateArray(schema map[string]any, array []a
 		return err
 	}
 	for i, item := range array {
-		itemSchema, _ := rules.item(i)
-		if itemSchema == nil {
+		itemSchema, _, mode := rules.item(i)
+		if mode == arrayItemAllowRest {
 			break
 		}
 		itemPath := fmt.Sprintf("%s[%d]", path, i)
-		if rules.closed && i >= len(rules.prefix) {
+		if mode == arrayItemRejectRest {
 			return toolValidationError(toolName, itemPath, fmt.Sprintf("at most %d items", len(rules.prefix)), item, "additional item is not allowed", nil)
 		}
 		if err := context.validateValue(itemSchema, item, itemPath, toolName); err != nil {
@@ -944,11 +944,19 @@ func (context *validationContext) validateArray(schema map[string]any, array []a
 	return nil
 }
 
+type arrayItemMode uint8
+
+const (
+	arrayItemAllowRest arrayItemMode = iota
+	arrayItemRejectRest
+	arrayItemApply
+)
+
 type arraySchemas struct {
 	prefix             []map[string]any
 	prefixKey, tailKey string
 	tail               map[string]any
-	closed             bool
+	tailMode           arrayItemMode
 }
 
 // arrayItemSchemas resolves both tuple dialects before any element is
@@ -975,23 +983,30 @@ func arrayItemSchemas(schema map[string]any, path, toolName string) (arraySchema
 		}
 		rules.prefix[i] = item
 	}
-	if raw, exists := schema[rules.tailKey]; exists {
+	raw, exists := schema[rules.tailKey]
+	switch {
+	case !exists || raw == true:
+		rules.tailMode = arrayItemAllowRest
+	case rules.prefixKey != "" && raw == false:
+		rules.tailMode = arrayItemRejectRest
+	default:
 		item, ok := subschemaObject(raw)
 		if !ok {
 			return arraySchemas{}, toolValidationError(toolName, path, rules.tailKey+" schema object", raw, "schema is malformed", nil)
 		}
 		rules.tail = item
-		rules.closed = rules.prefixKey != "" && raw == false
+		rules.tailMode = arrayItemApply
 	}
 	return rules, nil
 }
 
-// item returns the applicable schema and its relative JSON Pointer.
-func (rules arraySchemas) item(index int) (map[string]any, string) {
+// item returns the schema and relative JSON Pointer to apply, or a decision
+// for all remaining items.
+func (rules arraySchemas) item(index int) (map[string]any, string, arrayItemMode) {
 	if index < len(rules.prefix) {
-		return rules.prefix[index], "/" + rules.prefixKey + "/" + strconv.Itoa(index)
+		return rules.prefix[index], "/" + rules.prefixKey + "/" + strconv.Itoa(index), arrayItemApply
 	}
-	return rules.tail, "/" + rules.tailKey
+	return rules.tail, "/" + rules.tailKey, rules.tailMode
 }
 
 func validateString(schema map[string]any, text string, path string, toolName string) error {
