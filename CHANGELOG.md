@@ -14,8 +14,9 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 
 ### Added
 
-- The December 12 catalog adds 41 text routes, including GPT-6.3 Astra,
-  new Bedrock profiles, and regional Qwen and Xiaomi plan models. OpenRouter
+- The December 12 catalog adds 58 text entries, including GPT-6.3 Astra,
+  new Bedrock profiles, regional Qwen and Xiaomi plan models, and 17 non-Spot
+  [Fireworks models and routers](docs/providers.md#fireworks-ai). OpenRouter
   gains three image routes, including Nano Banana 2.1 and 3.
 - `githubcopilot.Register` and `cloudflare.RegisterAIGateway` each support
   Chat Completions, Responses, and Anthropic Messages in one registry.

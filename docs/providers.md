@@ -499,20 +499,23 @@ client := sigma.NewClient(sigma.WithRegistry(registry))
 
 Environment: `FIREWORKS_API_KEY`.
 
-The built-in Fireworks Chat Completions models cover GLM 5.3 and Kimi K3 and
-K3.1 Pro, including Fireworks routers such as `accounts/fireworks/routers/glm-latest`
-and `accounts/fireworks/routers/kimi-k3-fast`. The adapter uses Fireworks'
-OpenAI-compatible Chat Completions endpoint and supports streaming text, usage,
-thinking, and function tools in the shared `openai-completions` path.
-`sigma.WithReasoningLevel` maps to Fireworks `reasoning_effort`;
-`sigma.WithThinkingBudgetTokens` maps to the Fireworks `thinking` object.
+Choose the provider that matches the model's API. Use the full model or router
+ID, including the `accounts/fireworks/models/` or `accounts/fireworks/routers/`
+prefix. The catalog excludes Spot routes.
 
-The built-in Fireworks Anthropic-compatible models, under
-`ProviderFireworksAnthropic`, cover DeepSeek V4.1 Flash, MiniMax M3 and
-M3.1 Flash, Muse Spark Open, Qwen3.8, and their Fireworks routers. Register them
-with `fireworks.RegisterAnthropic`; they use the shared Anthropic Messages
-adapter against Fireworks' `/messages` endpoint and carry compatibility metadata
-for thinking levels, cache behavior, and tool use.
+- `fireworks.Register` serves GLM 5.3 and Kimi K3 and K3.1 Pro through Chat
+  Completions. Routers include GLM Flex, US variants of both families, and
+  `accounts/fireworks/routers/kimi-k3p1-pro-ultrafast`. Use
+  `sigma.WithReasoningLevel` for `reasoning_effort`.
+- `fireworks.RegisterAnthropic` serves DeepSeek, Ember, HY4, Inkling, Kimi
+  aliases, MiniMax, Muse, Nemotron, Qwen, and Ultramarine through Messages. Select
+  `sigma.ProviderFireworksAnthropic` for `accounts/fireworks/models/qwen4-max`
+  or `accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex`.
+
+Fireworks lists [Nemotron 3 Ultra NVFP4](https://fireworks.ai/models/fireworks/nemotron-3-ultra-nvfp4)
+for on-demand deployment only. [Register a copy](custom-models.md) of the
+catalog entry with the model ID supplied for your deployment. Check its billing terms
+before using the catalog's token rates for estimates.
 
 ### Baseten
 

@@ -9,7 +9,7 @@ See the [changelog](../CHANGELOG.md) for the full list.
 
 ### Check saved model IDs
 
-The December 12 catalog contains 677 text, 52 image, and eight embedding
+The December 12 catalog contains 694 text, 52 image, and eight embedding
 models. If your configuration pins any of the following IDs, choose a
 replacement from the same provider before upgrading.
 

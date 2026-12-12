@@ -141,9 +141,8 @@ Jump to [model registry generation](#model-registry-generation),
       OpenRouter, Vercel AI Gateway, OpenCode, and Bedrock only after route
       shape, auth, compatibility metadata, pricing, and regional availability
       are reviewed per provider family.
-- [ ] Add Fireworks `accounts/fireworks/models/ember-1` once surface probes
-      pass reliably; it returned repeated 500 errors and timeouts on the
-      Anthropic-compatible route on November 22, 2026.
+- [ ] Recheck Fireworks `accounts/fireworks/models/ember-1` with live Messages
+      probes. It returned repeated 500 errors and timeouts on November 22, 2026.
 - [ ] Add Fireworks Spot models (`accounts/fireworks/models/glm-5p3-spot`,
       `kimi-k3-spot`, `deepseek-v4p1-flash-spot`, and
       `deepseek-v4p1-flash-1017-spot`) once a Spot-enabled account confirms
