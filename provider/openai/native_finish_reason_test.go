@@ -180,6 +180,23 @@ func TestCompletionsRejectsReusedIDAcrossStreamIndexes(t *testing.T) {
 	}
 }
 
+func TestCompletionsDoesNotAliasIgnoredConflictingToolCallID(t *testing.T) {
+	t.Parallel()
+	final, err := parseNativeReasonTestStream(t, sigma.ProviderOpenAI, "",
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"first","arguments":"{\"a\":"}}]}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_2","function":{"arguments":"1}"}}]}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_2","function":{"name":"second","arguments":"{\"b\":2}"}}]},"finish_reason":"tool_calls"}]}`)
+	if err != nil {
+		t.Fatalf("expected distinct index 1 call_2 to succeed, got %v", err)
+	}
+	if got, want := len(final.Content), 2; got != want {
+		t.Fatalf("content blocks = %d, want %d: %#v", got, want, final.Content)
+	}
+	if final.Content[0].ToolCallID != "call_1" || final.Content[1].ToolCallID != "call_2" {
+		t.Fatalf("tool call IDs = [%q, %q], want [call_1, call_2]", final.Content[0].ToolCallID, final.Content[1].ToolCallID)
+	}
+}
+
 func TestCompletionsRejectsToolFinishWithoutCalls(t *testing.T) {
 	t.Parallel()
 	for _, frames := range [][]string{

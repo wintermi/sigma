@@ -443,9 +443,12 @@ func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) (string,
 			return "", p.conflictingToolCall()
 		}
 		p.toolCallIndexes[key] = *delta.Index
+		p.toolCallAliases[fmt.Sprintf("index:%d", *delta.Index)] = key
 	}
-	for _, alias := range aliases {
-		p.toolCallAliases[alias] = key
+	if delta.ID != "" {
+		if _, hasProviderID := p.providerIDKeys[key]; !hasProviderID {
+			p.toolCallAliases["id:"+delta.ID] = key
+		}
 	}
 	return key, nil
 }
