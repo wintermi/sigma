@@ -620,3 +620,28 @@ func TestPersistReasoningItemWithoutSummary(t *testing.T) {
 		t.Fatal("accepted empty thinking for a different API")
 	}
 }
+
+func TestByteSchemasSurviveRequestPersistence(t *testing.T) {
+	t.Parallel()
+	schema := []byte(`{"type":"object","properties":{"key":{"const":9007199254740993}},"required":["key"]}`)
+	req := sigma.Request{Tools: []sigma.Tool{{Name: "read", InputSchema: schema}, {Name: "write", InputSchema: schema}}}
+	data, err := sigma.MarshalRequest(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := sigma.UnmarshalRequest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range req.Tools {
+		if _, ok := tool.InputSchema.([]byte); !ok {
+			t.Fatal("marshal changed caller's schema")
+		}
+		if _, err := sigma.ValidateToolCall(saved.Tools, sigma.ToolCall{Name: tool.Name, Arguments: `{"key":9007199254740993}`}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sigma.ValidateToolCall(saved.Tools, sigma.ToolCall{Name: tool.Name, Arguments: `{}`}); err == nil {
+			t.Fatal("lost required key")
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -22,6 +23,18 @@ const (
 func MarshalRequest(req Request) ([]byte, error) {
 	if err := ValidateRequest(req); err != nil {
 		return nil, err
+	}
+	// Byte schemas are raw JSON. Marshal them without base64 encoding or
+	// changing the caller's tool definitions.
+	cloned := false
+	for i, tool := range req.Tools {
+		if schema, ok := tool.InputSchema.([]byte); ok {
+			if !cloned {
+				req.Tools = slices.Clone(req.Tools)
+				cloned = true
+			}
+			req.Tools[i].InputSchema = json.RawMessage(schema)
+		}
 	}
 	return json.Marshal(req)
 }
