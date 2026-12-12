@@ -141,6 +141,9 @@ func (c *Client) deferredProviderForModel(model Model) (Model, DeferredTextProvi
 	if !ok {
 		return Model{}, nil, providerNotFoundError(model.Provider, model.ID)
 	}
+	if model.API != "" && model.API != provider.API() {
+		return Model{}, nil, invalidDeferredRouteError(model.Provider, model.ID)
+	}
 	deferred, ok := provider.(DeferredTextProvider)
 	if !ok {
 		return Model{}, nil, unsupportedDeferredProviderError(model)

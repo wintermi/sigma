@@ -200,6 +200,10 @@ func (c *Client) Stream(ctx context.Context, model Model, req Request, opts ...O
 		})
 	}
 
+	// Built-in model metadata may have been loaded before the adapter.
+	if api := provider.API(); model.API != "" && model.API != api {
+		return errorStream(ctx, invalidOptionsError(model, fmt.Sprintf("model API %q does not match registered text provider API %q", model.API, api)), AssistantMessage{Model: model.ID, Provider: model.Provider})
+	}
 	options := c.requestOptions(model, opts)
 	options = applyAutomaticMaxTokensForContext(model, req, options)
 	options = applyProviderNeutralControls(model, options)

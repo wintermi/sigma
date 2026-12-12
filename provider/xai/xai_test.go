@@ -541,3 +541,34 @@ func assertJSONPath(t *testing.T, data []byte, path []string, want any) {
 		t.Fatalf("json path %v = %#v, want %#v", path, value, want)
 	}
 }
+
+func TestRejectMismatchedCatalogAPI(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("mismatched adapter reached transport")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(server.Close)
+	catalog := sigma.DefaultRegistry()
+	if err := xai.Register(catalog, xai.WithBaseURL(server.URL)); err != nil {
+		t.Fatal(err)
+	}
+	model, ok := catalog.Model(sigma.ProviderXAI, "grok-4.5")
+	if !ok || model.API != sigma.APIOpenAIResponses {
+		t.Fatal("missing Responses model")
+	}
+	client := sigma.NewClient(sigma.WithRegistry(catalog))
+	for _, selected := range []sigma.Model{model, {Provider: model.Provider, ID: model.ID}} {
+		_, err := client.Complete(t.Context(), selected, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}, sigma.WithAPIKey("fixture"))
+		if !errors.Is(err, sigma.ErrInvalidOptions) {
+			t.Fatalf("unexpected dispatch error %v", err)
+		}
+	}
+	registry := sigma.NewRegistry()
+	if err := xai.Register(registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterModel(model); err == nil {
+		t.Fatal("accepted mismatch with adapter registered first")
+	}
+}
