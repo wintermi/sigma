@@ -20,8 +20,9 @@ import (
 // Pointer of the schema being applied, and wraps lists the locations of the
 // items schemas the current value has been wrapped against on its way there.
 type schemaPosition struct {
-	location string
-	wraps    []string
+	location   string
+	wraps      []string
+	fromSingle bool // The value was not an array before applying references and branches.
 }
 
 // child is the position of a subschema applied to a child value, which has
@@ -37,7 +38,8 @@ func (at schemaPosition) child(tokens ...string) schemaPosition {
 // branch is the position of a subschema applied to the same value, which
 // keeps the wraps made on its way.
 func (at schemaPosition) branch(keyword string, index int) schemaPosition {
-	return schemaPosition{location: at.location + "/" + keyword + "/" + strconv.Itoa(index), wraps: at.wraps}
+	at.location += "/" + keyword + "/" + strconv.Itoa(index)
+	return at
 }
 
 // canWrap reports whether a single value may become a one-item array of the
@@ -56,6 +58,9 @@ var jsonPointerTokenEscaper = strings.NewReplacer("~", "~0", "/", "~1")
 
 // coerceValue coerces value against the schema at position at.
 func (context *validationContext) coerceValue(schema map[string]any, value any, path string, toolName string, at schemaPosition) (any, error) {
+	if _, array := value.([]any); !array {
+		at.fromSingle = true
+	}
 	if reference, exists := schema["$ref"]; exists {
 		target, ref, err := context.followReference(reference, path, toolName)
 		if err != nil {
@@ -66,7 +71,9 @@ func (context *validationContext) coerceValue(schema map[string]any, value any, 
 			return nil, toolValidationError(toolName, path, "non-cyclic local JSON Pointer reference", ref, "schema is malformed", nil)
 		}
 		context.coercing[key] = struct{}{}
-		value, err = context.coerceValue(target, value, path, toolName, schemaPosition{location: ref, wraps: at.wraps})
+		targetPosition := at
+		targetPosition.location = ref
+		value, err = context.coerceValue(target, value, path, toolName, targetPosition)
 		delete(context.coercing, key)
 		if err != nil {
 			return nil, err
@@ -239,6 +246,11 @@ func (context *validationContext) coerceNestedValue(schema map[string]any, value
 			return nil, err
 		}
 	case []any:
+		// A reference or branch may have wrapped the same value already.
+		// Apply sibling item rules with its wrap history, as for a direct wrap.
+		if at.fromSingle {
+			return context.coerceWrappedValue(schema, container[0], path, toolName, at)
+		}
 		if err := context.coerceArray(schema, container, path, toolName, at); err != nil {
 			return nil, err
 		}

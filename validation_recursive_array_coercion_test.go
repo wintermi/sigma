@@ -30,6 +30,32 @@ func TestValidateToolCallWithOptionsStopsWrappingThroughRecursiveArrays(t *testi
 			defs: map[string]any{"x": map[string]any{"type": "array", "prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}}}},
 		},
 		{
+			name: "recursive tuple after allOf wraps a scalar",
+			defs: map[string]any{"x": map[string]any{
+				"allOf":       []any{map[string]any{"type": "array"}},
+				"prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}},
+			}},
+		},
+		{
+			name: "recursive tuple in a later allOf branch",
+			defs: map[string]any{"x": map[string]any{
+				"allOf": []any{
+					map[string]any{"type": "array"},
+					map[string]any{"prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}}},
+				},
+			}},
+		},
+		{
+			name: "recursive tuple beside a reference that wraps a scalar",
+			defs: map[string]any{
+				"base": map[string]any{"type": "array"},
+				"x": map[string]any{
+					"$ref":        "#/$defs/base",
+					"prefixItems": []any{map[string]any{"$ref": "#/$defs/x"}},
+				},
+			},
+		},
+		{
 			name: "self-referencing items",
 			defs: map[string]any{
 				"x": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/x"}},
@@ -90,6 +116,17 @@ func TestValidateToolCallWithOptionsWrapsNestedArrays(t *testing.T) {
 			}},
 			args: `{"grid":"5"}`,
 			want: map[string]any{"grid": []any{[]any{json.Number("5")}}},
+		},
+		{
+			name: "composed tuple inside a supplied array",
+			schema: sigma.Schema{"type": "object", "properties": map[string]any{
+				"grid": map[string]any{"type": "array", "items": map[string]any{
+					"allOf":       []any{map[string]any{"type": "array"}},
+					"prefixItems": []any{map[string]any{"type": "integer"}},
+				}},
+			}},
+			args: `{"grid":["5",["6"]]}`,
+			want: map[string]any{"grid": []any{[]any{json.Number("5")}, []any{json.Number("6")}}},
 		},
 		{
 			name: "recursive tree",
