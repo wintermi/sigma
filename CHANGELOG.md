@@ -36,6 +36,20 @@ See the [upgrade notes](docs/release-notes-v1.3.0.md#upgrade-notes).
 - Anthropic OAuth rejects ambiguous client tool names before dispatch.
   Declarations and forced choices use consistent casing, streamed calls
   restore the caller's spelling, and provider-defined names stay intact.
+- Stream state, SSE framing, Bedrock EventStream decoding, Codex WebSocket
+  framing, and provider stream parsers reduce per-event allocations, lock
+  contention, and redundant JSON copying.
+- Request preparation, option and registry lookups, handoff transforms,
+  payload building, Anthropic thread continuations, and scalar cloning remove
+  redundant deep copies and reflection, and reuse the zero-allocation base64
+  validator across persistence, images, and providers.
+- Tool-call validation, coercion, and strict schema derivation avoid redundant
+  JSON round-trips, reflection, and sorting.
+- Embedding vector math, batching, caching, and wire dimension parsing reduce
+  allocations, and `SplitRetrievalText` bounds memory to the active chunk
+  window instead of the full document length.
+- Redaction, debug hooks, and error classification avoid per-key replacers,
+  double redaction, eager error formatting, and duplicate scans.
 
 ### Fixed
 

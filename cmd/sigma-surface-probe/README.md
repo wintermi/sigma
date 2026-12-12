@@ -115,8 +115,8 @@ OpenCode Go rejects some cases for specific models because of upstream limits:
 logprobs on Beam Contributor and DeepSeek V4.1 Flash, `response_format` on Iceman
 Contributor Free, and a required `tool_choice` on the Muse Spark contributor
 models. The `go` route skips those cases for those models. It also skips the
-scalar thinking controls for Qwen3.7 Plus, which accepts only the thinking
-object.
+scalar thinking controls for DeepSeek-format models and Hy4, which accept only
+the thinking object.
 
 Probe the Fireworks OpenAI-compatible route:
 

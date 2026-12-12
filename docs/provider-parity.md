@@ -149,12 +149,12 @@ Release scope values:
   to direct route registration, request shape, focused generated metadata,
   provider errors, and stream cancellation.
 - Baseten uses the shared OpenAI-compatible Chat Completions adapter through a
-  thin provider wrapper. Its first-class catalog is limited to GLM 5.2 and Kimi
-  K2.6 with model-specific thinking controls; broader catalog, hosted-tool, and
-  live-provider coverage remain deferred.
+  thin provider wrapper. Its first-class catalog is limited to GLM 5.2 and
+  GPT-OSS 120B with model-specific thinking controls; broader catalog,
+  hosted-tool, and live-provider coverage remain deferred.
 - Qwen Token Plan uses the shared OpenAI-compatible Chat Completions adapter
-  through regional and Individual thin wrappers. The regional catalog has 20
-  Qwen, DeepSeek, GLM, Kimi, and MiniMax models, through Qwen4 Max, and the
+  through regional and Individual thin wrappers. The regional catalog has 19
+  Qwen, DeepSeek, GLM, and Kimi models, through Qwen4 Max, and the
   Individual route a curated 13-model catalog, each with model-specific input
   and thinking metadata.
   Broader catalog coverage and provider-specific hosted-tool behavior remain

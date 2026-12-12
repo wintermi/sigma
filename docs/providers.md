@@ -462,7 +462,8 @@ The Kimi wrappers use Sigma's shared Anthropic-compatible Messages adapter with
 the Kimi endpoint base URL and Kimi CLI request header defaults. Built-in
 metadata is available under `ProviderKimi` for the canonical `kimi-for-coding`
 route. `ProviderKimiCoding` carries the expanded coding model family with
-`k3`, `kimi-for-coding`, and `kimi-for-coding-highspeed`,
+`k3`, `k3-256k`, `k3.1-pro`, `k3.1-pro-highspeed`, `kimi-for-coding`, and
+`kimi-for-coding-highspeed`,
 including adaptive thinking, session-affinity, tool-use, and image-input
 metadata where supported by the model. K3 supports `low`, `high`, and `max`
 adaptive-thinking efforts.
@@ -565,10 +566,11 @@ Environment: `MOONSHOT_API_KEY`.
 
 The Moonshot wrappers use Sigma's shared OpenAI-compatible Chat Completions
 adapter with direct Moonshot AI and Moonshot AI CN base URL defaults. Built-in
-metadata includes direct Kimi K2 rows such as `kimi-k2.7-code` and
-`kimi-k2.7-code-highspeed`, including image input, tool use, DeepSeek-style
-thinking controls, streaming usage, and K2.7 compatibility metadata that omits
-explicit disabled-thinking payloads by default.
+metadata includes direct Kimi K2 and K3 rows such as `kimi-k2.7-code`,
+`kimi-k2.7-code-highspeed`, `kimi-k3`, and `kimi-k3.1-pro`, including image
+input, tool use, DeepSeek-style thinking controls, streaming usage, and K2.7
+compatibility metadata that omits explicit disabled-thinking payloads by
+default.
 
 ### Qwen Token Plan
 
@@ -642,9 +644,9 @@ metadata, and usage in fixture-tested paths.
 
 ### Google Vertex AI
 
-The generated catalog includes 12 native Gemini text models, three Gemini image
+The generated catalog includes 13 native Gemini text models, three Gemini image
 models, and one embedding model under `google-vertex`. Separate registrations
-provide 15 Claude models under `google-vertex-anthropic` and seven
+provide 14 Claude models under `google-vertex-anthropic` and seven
 OpenAI-compatible MaaS models under `google-vertex-openai`, including Llama,
 GPT-OSS, Grok, and GLM. Use `anthropic.RegisterVertex` or `openai.RegisterVertex`
 for those text routes; native text registration does not register MaaS adapters.
@@ -768,8 +770,9 @@ environment: credentials without an expiry are cached for 15 minutes, and
 expiring credentials are cached until five minutes before expiry. A subsequent
 request resolves them again. When the instance metadata service gives no
 credentials, it is skipped for one minute for the same credential environment,
-so hosts outside EC2 do not wait for its timeouts on every request. Changing a profile file in place does not
-immediately invalidate that cache. Environment
+so hosts outside EC2 do not wait for its timeouts on every request. The cache
+key includes each shared credential and config file's modification time and
+size, so edits to a profile file apply on the next request. Environment
 and request-scoped static credentials are checked before the cache.
 
 Use `bedrock.WithCredentialSource(bedrock.CredentialSourceAuthResolver)` and an

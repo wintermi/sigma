@@ -93,7 +93,7 @@ Native Vertex requires `GOOGLE_CLOUD_PROJECT` or `GCLOUD_PROJECT`,
 `GOOGLE_CLOUD_ACCESS_TOKEN` or `GOOGLE_CLOUD_API_KEY`:
 
 ```sh
-mise run eval -- -provider google-vertex -model gemini-2.5-flash
+mise run eval -- -provider google-vertex -model gemini-3.5-flash
 ```
 
 Additional arguments are forwarded to `sigma-evals-runner`. The same command

@@ -1,7 +1,9 @@
 # Sigma v1.3.0 release notes
 
-**Unreleased.** This update lets a single Copilot or Cloudflare AI Gateway
-client use several text APIs. It also changes how Sigma validates model
+**Unreleased.** This update refreshes the built-in model catalog, lets a
+single Copilot or Cloudflare AI Gateway client use several text APIs, and
+reduces allocations across streaming, tool validation, payload building,
+redaction, and embeddings/retrieval. It also changes how Sigma validates model
 routes, replays saved conversations, and handles incomplete provider output.
 See the [changelog](../CHANGELOG.md) for the full list.
 
