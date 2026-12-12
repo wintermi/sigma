@@ -131,6 +131,7 @@ type completionStreamParser struct {
 	reasoningOpaque  string
 	toolCalls        map[string]*streamblocks.ToolCall
 	toolCallAliases  map[string]string
+	toolCallIndexes  map[string]int
 	providerIDKeys   map[string]struct{}
 	customToolCalls  map[*streamblocks.ToolCall]*completionCustomToolCall
 	grammarTools     map[string]string
@@ -158,6 +159,7 @@ func parseCompletionsStream(ctx context.Context, r io.Reader, writer sigma.Strea
 		model:           model,
 		toolCalls:       make(map[string]*streamblocks.ToolCall),
 		toolCallAliases: make(map[string]string),
+		toolCallIndexes: make(map[string]int),
 		providerIDKeys:  make(map[string]struct{}),
 		customToolCalls: make(map[*streamblocks.ToolCall]*completionCustomToolCall),
 		grammarTools:    grammarTools,
@@ -369,7 +371,11 @@ func (p *completionStreamParser) handleDelta(ctx context.Context, delta streamDe
 		})
 	}
 	for _, toolCall := range delta.ToolCalls {
-		if err := p.emitToolCall(ctx, p.toolCallKey(toolCall), toolCall); err != nil {
+		key, err := p.toolCallKey(toolCall)
+		if err != nil {
+			return err
+		}
+		if err := p.emitToolCall(ctx, key, toolCall); err != nil {
 			return err
 		}
 	}
@@ -454,7 +460,7 @@ func (p *completionStreamParser) emitThinking(ctx context.Context, delta string)
 // toolCallKey resolves a delta to its tool call by stream index, then by
 // provider id, so a call stays whole when providers send the index and the id
 // on different deltas.
-func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) string {
+func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) (string, error) {
 	var aliases []string
 	if delta.Index != nil {
 		aliases = append(aliases, fmt.Sprintf("index:%d", *delta.Index))
@@ -464,8 +470,11 @@ func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) string {
 	}
 	key := ""
 	for _, alias := range aliases {
-		if key = p.toolCallAliases[alias]; key != "" {
-			break
+		if existing := p.toolCallAliases[alias]; existing != "" {
+			if key != "" && key != existing {
+				return "", p.conflictingToolCall()
+			}
+			key = existing
 		}
 	}
 	if key == "" {
@@ -473,16 +482,24 @@ func (p *completionStreamParser) toolCallKey(delta streamToolCallDelta) string {
 		// continuation of the most recent tool call (providers that send the
 		// id only on the first delta). Anything else starts a new call.
 		if len(aliases) == 0 && delta.Function.Name == "" && delta.Custom.Name == "" && p.lastToolCallKey != "" {
-			return p.lastToolCallKey
+			return p.lastToolCallKey, nil
 		}
 		key = fmt.Sprintf("call:%d", len(p.toolCalls))
 	}
-	for _, alias := range aliases {
-		if _, ok := p.toolCallAliases[alias]; !ok {
-			p.toolCallAliases[alias] = key
+	if delta.Index != nil {
+		if index, ok := p.toolCallIndexes[key]; ok && index != *delta.Index {
+			return "", p.conflictingToolCall()
 		}
+		p.toolCallIndexes[key] = *delta.Index
 	}
-	return key
+	for _, alias := range aliases {
+		p.toolCallAliases[alias] = key
+	}
+	return key, nil
+}
+
+func (p *completionStreamParser) conflictingToolCall() error {
+	return openAIStreamProviderError(p.model, sigma.APIOpenAICompletions, &streamError{Message: "Conflicting tool call ID and stream index"})
 }
 
 func (p *completionStreamParser) emitToolCall(ctx context.Context, key string, delta streamToolCallDelta) error {

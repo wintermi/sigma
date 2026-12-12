@@ -7,6 +7,7 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -172,5 +173,15 @@ func TestCompletionsStreamReportsNativeFinishReason(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(err.Error(), "native_finish_reason: SAFETY_TIMEOUT") {
 		t.Fatalf("error = %v, want the native finish reason", err)
+	}
+}
+
+func TestCompletionsRejectsReusedIDAcrossStreamIndexes(t *testing.T) {
+	t.Parallel()
+	_, err := parseNativeReasonTestStream(t, false,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"dup","function":{"name":"first","arguments":"{}"}}]}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"dup","function":{"name":"second","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
+	if !errors.Is(err, sigma.ErrProviderResponse) {
+		t.Fatalf("expected conflicting calls to fail, got %v", err)
 	}
 }
