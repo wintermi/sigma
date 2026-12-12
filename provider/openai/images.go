@@ -845,10 +845,12 @@ func parseImagesStream(ctx context.Context, body io.Reader, writer sigma.ImageSt
 			body, _ := json.Marshal(map[string]any{"error": decoded.Error})
 			return sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenAIImages), model.ID, 0, "", 0, body, sigma.ErrProviderResponse)
 		}
-		if decoded.Type == "image_generation.completed" || decoded.Type == "image_edit.completed" {
+		eventType := firstNonEmpty(decoded.Type, event.Event)
+		if eventType == "image_generation.completed" || eventType == "image_edit.completed" {
 			completed = true
 		}
-		partial := strings.Contains(decoded.Type, "partial")
+		untyped := eventType == "" || eventType == "message"
+		partial := strings.Contains(eventType, "partial") || (untyped && decoded.PartialImageIndex != nil)
 		images := decoded.outputImages(req)
 		// Preview bytes can accompany a final snapshot even without a partial event type.
 		preview := len(images) == 0 && decoded.PartialImageB64 != ""

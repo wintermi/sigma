@@ -793,6 +793,30 @@ func TestStreamImagesRequiresCompletion(t *testing.T) {
 			complete: true, wantPartials: 1, wantUsage: 5,
 		},
 		{
+			name: "preview identified by SSE event name",
+			body: "event: image_generation.partial_image\ndata: " + `{"b64_json":"cGFydGlhbA=="}` + "\n\ndata: " +
+				`{"type":"image_generation.completed","response":{"usage":{"total_tokens":5}}}` + "\n\n",
+			complete: true, wantPartials: 1, wantUsage: 5,
+		},
+		{
+			name: "untyped preview identified by index zero",
+			body: "data: " + `{"partial_image_index":0,"b64_json":"cGFydGlhbA=="}` + "\n\ndata: " +
+				`{"type":"image_generation.completed","response":{"usage":{"total_tokens":5}}}` + "\n\n",
+			complete: true, wantPartials: 1, wantUsage: 5,
+		},
+		{
+			name: "edit preview and completion identified by SSE names",
+			body: "event: image_edit.partial_image\ndata: " + `{"partial_image_index":0,"b64_json":"cGFydGlhbA=="}` + "\n\n" +
+				"event: image_edit.completed\ndata: " + `{"b64_json":"ZmluYWw="}` + "\n\n",
+			complete: true, wantPartials: 1, wantImages: 1, wantData: "ZmluYWw=",
+		},
+		{
+			name: "explicit JSON completion takes precedence over preview markers",
+			body: "event: image_generation.partial_image\ndata: " +
+				`{"type":"image_generation.completed","partial_image_index":0,"b64_json":"ZmluYWw="}` + "\n\n",
+			complete: true, wantImages: 1, wantData: "ZmluYWw=",
+		},
+		{
 			name:     "final bytes take precedence over preview bytes",
 			body:     "data: " + `{"type":"image_generation.completed","b64_json":"ZmluYWw=","partial_image_b64":"cGFydGlhbA=="}` + "\n\n",
 			complete: true, wantImages: 1, wantData: "ZmluYWw=",
