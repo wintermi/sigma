@@ -407,27 +407,81 @@ func TestResponsesDeferredStorageControlsReplay(t *testing.T) {
 	past := sigma.Thinking("summary", "")
 	past.ProviderMetadata = map[string]any{"id": "rs_test"}
 	req := sigma.Request{Messages: []sigma.Message{{Role: sigma.RoleAssistant, Provider: model.Provider, API: model.API, Model: model.ID, Content: []sigma.ContentBlock{past, sigma.Text("ok")}}, sigma.UserText("next")}}
-	for _, store := range []any{nil, true, false} {
-		var options []sigma.Option
-		if store != nil {
-			options = append(options, sigma.WithProviderOption(model.Provider, "store", store))
+	store := func(enabled bool) sigma.Option { return sigma.WithProviderOption(model.Provider, "store", enabled) }
+	sampling := sigma.WithOpenAIOptions(sigma.OpenAIOptions{SamplingParameters: map[string]any{"store": true}})
+	extraOff := sigma.WithProviderOption(model.Provider, "extra_body", map[string]any{"store": false})
+	extraOn := sigma.WithProviderOption(model.Provider, "extraBody", map[string]any{"store": true})
+	for _, tc := range []struct {
+		name                  string
+		origin                any
+		options               []sigma.Option
+		wantStore, wantReplay bool
+	}{
+		{"implicit storage", nil, nil, true, false},
+		{"explicit storage", nil, []sigma.Option{store(true)}, true, true},
+		{"disabled storage", true, []sigma.Option{store(false)}, false, false},
+		{"malformed origin", "false", []sigma.Option{store(true)}, true, false},
+		{"sampling overrides provider", nil, []sigma.Option{store(false), sampling}, true, true},
+		{"extra body overrides sampling", true, []sigma.Option{sampling, extraOff}, false, false},
+		{"explicit extra body", nil, []sigma.Option{extraOn}, true, true},
+	} {
+		if tc.origin == nil {
+			delete(past.ProviderMetadata, "responses_stored")
+		} else {
+			past.ProviderMetadata["responses_stored"] = tc.origin
 		}
-		if _, err := client.SubmitDeferred(t.Context(), model, req, options...); err != nil {
+		result, err := client.SubmitDeferred(t.Context(), model, req, tc.options...)
+		if err != nil {
 			t.Fatal(err)
 		}
 		payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
 		first := payload["input"].([]any)[0].(map[string]any)
-		if payload["store"] != (store != false) || (first["id"] == "rs_test") != (store == true) {
-			t.Fatalf("store option %v: %v", store, payload)
+		if payload["store"] != tc.wantStore || result.Handle.ProviderMetadata["responses_stored"] != tc.wantStore || (first["id"] == "rs_test") != tc.wantReplay {
+			t.Errorf("%s: unexpected storage or replay: %v, %v", tc.name, payload, result.Handle)
 		}
 	}
-	past.ProviderMetadata["responses_stored"] = "false"
-	if _, err := client.SubmitDeferred(t.Context(), model, req, sigma.WithProviderOption(model.Provider, "store", true)); err != nil {
+}
+
+type retryStorageAuth struct {
+	sigma.AuthResolverFunc
+	attempts atomic.Int32
+}
+
+func (a *retryStorageAuth) ResolveAuthResolution(context.Context, sigma.Model, sigma.Options) (sigma.AuthResolution, error) {
+	return sigma.AuthResolution{
+		Credential:      sigma.Credential{Type: sigma.CredentialTypeAPIKey, Value: "fixture"},
+		ProviderOptions: map[string]any{"extra_body": map[string]any{"store": a.attempts.Add(1) == 2}},
+	}, nil
+}
+
+func TestResponsesStorageTracksSuccessfulAttempt(t *testing.T) {
+	t.Parallel()
+	requests := make(chan capturedRequest, 2)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		if attempts.Add(1) == 1 {
+			http.Error(w, `{"error":{"message":"retry"}}`, http.StatusInternalServerError)
+			return
+		}
+		writeResponsesSSE(t, w, `data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[]}]}}`+"\n\n")
+	}))
+	t.Cleanup(server.Close)
+	model := responsesTestModel(sigma.ProviderOpenAI)
+	client := responsesTestClient(t, model.Provider, model, server.URL)
+	final, err := client.Complete(t.Context(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("retry")}},
+		sigma.WithMaxRetries(1), sigma.WithProviderAuthResolver(model.Provider, &retryStorageAuth{}))
+	if err != nil {
 		t.Fatal(err)
 	}
-	payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
-	if first := payload["input"].([]any)[0].(map[string]any); first["id"] == "rs_test" {
-		t.Fatal("replayed ID with invalid storage metadata")
+	for _, want := range []bool{false, true} {
+		payload := decodeResponsesPayload(t, receiveRequest(t, requests).Body)
+		if payload["store"] != want {
+			t.Fatalf("store = %v, want %v", payload["store"], want)
+		}
+	}
+	if len(final.Content) != 1 || final.Content[0].ProviderMetadata["responses_stored"] != true {
+		t.Fatalf("lost storage from successful attempt: %v", final.Content)
 	}
 }
 

@@ -66,7 +66,7 @@ func (p *ResponsesProvider) run(ctx context.Context, writer sigma.StreamWriter, 
 		Provider: model.Provider,
 	}
 
-	resp, err := p.do(ctx, model, req, opts)
+	resp, storedItems, err := p.do(ctx, model, req, opts)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			final.StopReason = sigma.StopReasonAborted
@@ -93,6 +93,7 @@ func (p *ResponsesProvider) run(ctx context.Context, writer sigma.StreamWriter, 
 		_ = writer.Error(ctx, err, final)
 		return
 	}
+	streamOptions.storedItems = storedItems
 	final, err = parseResponsesStream(ctx, body, writer, model, streamOptions)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -107,30 +108,34 @@ func (p *ResponsesProvider) run(ctx context.Context, writer sigma.StreamWriter, 
 	_ = writer.Done(ctx, final)
 }
 
-func (p *ResponsesProvider) do(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (*http.Response, error) {
-	return sigma.DoHTTPWithRetry(
+func (p *ResponsesProvider) do(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (*http.Response, bool, error) {
+	var storedItems bool
+	resp, err := sigma.DoHTTPWithRetry(
 		ctx,
 		p.base.httpClient(opts),
 		opts,
 		func(ctx context.Context) (*http.Request, error) {
-			return p.newRequest(ctx, model, req, opts)
+			attempt, credential, err := p.base.resolveAuth(ctx, model, opts)
+			if err != nil {
+				return nil, err
+			}
+			payload, err := responsesPayload(model, req, attempt)
+			if err != nil {
+				return nil, err
+			}
+			// Auth can change the wire options on each retry.
+			storedItems, _ = payload[providerOptionStore].(bool)
+			return p.newRequest(ctx, model, req, attempt, credential, payload)
 		},
 		func(resp *http.Response) *sigma.ProviderError {
 			return responsesResponseError(resp, model)
 		},
 		sigma.TextResponseDebugHTTPHook(ctx, opts, model.Provider, sigma.APIOpenAIResponses, model.ID),
 	)
+	return resp, storedItems, err
 }
 
-func (p *ResponsesProvider) newRequest(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (*http.Request, error) {
-	opts, credential, err := p.base.resolveAuth(ctx, model, opts)
-	if err != nil {
-		return nil, err
-	}
-	payload, err := responsesPayload(model, req, opts)
-	if err != nil {
-		return nil, err
-	}
+func (p *ResponsesProvider) newRequest(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options, credential sigma.Credential, payload map[string]any) (*http.Request, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("openai responses: encode request: %w", err)

@@ -187,7 +187,9 @@ func (p *AzureResponsesProvider) run(ctx context.Context, writer sigma.StreamWri
 		return
 	}
 
-	streamOptions, err := responsesStreamOptionsForRequest(model, req, opts, responsesStreamOptions{})
+	streamOptions, err := responsesStreamOptionsForRequest(model, req, opts, responsesStreamOptions{
+		storedItems: responsesStorageForRequest(model, opts, false).enabled,
+	})
 	if err != nil {
 		_ = writer.Error(ctx, err, final)
 		return

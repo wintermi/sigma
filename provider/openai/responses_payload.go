@@ -320,11 +320,21 @@ func responsesStorageForRequest(model sigma.Model, opts sigma.Options, defaultSt
 	if model.API == sigma.APIOpenAICodexResponses {
 		return responsesStorage{}
 	}
-	stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore)
-	if !ok {
-		return responsesStorage{enabled: defaultStore}
+	// Match the final payload overrides in addResponsesProviderOptions.
+	var sampling map[string]any
+	if opts.OpenAIOptions != nil {
+		sampling = opts.OpenAIOptions.SamplingParameters
 	}
-	return responsesStorage{enabled: stored, explicit: true}
+	for _, overrides := range []map[string]any{extraBody(opts, model.Provider), sampling} {
+		if value, ok := overrides[providerOptionStore]; ok {
+			stored, valid := value.(bool)
+			return responsesStorage{enabled: stored, explicit: valid}
+		}
+	}
+	if stored, ok := boolOption(providerOptions(opts, model.Provider), providerOptionStore); ok {
+		return responsesStorage{enabled: stored, explicit: true}
+	}
+	return responsesStorage{enabled: defaultStore}
 }
 
 // responsesInput converts the request's messages into input items and returns
