@@ -47,6 +47,18 @@
       "url": "https://docs.fireworks.ai/api-reference/anthropic-messages"
     },
     {
+      "name": "Fireworks inference pricing",
+      "url": "https://fireworks.ai/pricing"
+    },
+    {
+      "name": "Fireworks Messages compatibility",
+      "url": "https://docs.fireworks.ai/tools-sdks/anthropic-compatibility"
+    },
+    {
+      "name": "Fireworks Nemotron 3 Ultra deployment options",
+      "url": "https://fireworks.ai/models/fireworks/nemotron-3-ultra-nvfp4"
+    },
+    {
       "name": "Google Gemini models",
       "url": "https://ai.google.dev/gemini-api/docs/models"
     },
@@ -27972,6 +27984,843 @@
       },
       "unsupportedThinkingLevels": [
         "off",
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flash-flex",
+      "name": "GLM 5.3 Flash Flex (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.075,
+        "outputPerMillion": 0.25,
+        "cacheReadInputPerMillion": 0.015,
+        "currency": "USD"
+      },
+      "contextWindow": 1048573,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "fireworks",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported"
+      },
+      "providerMetadata": {
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "glm",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "off",
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-flex",
+      "name": "GLM 5.3 Flex (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.7,
+        "outputPerMillion": 2.2,
+        "cacheReadInputPerMillion": 0.13,
+        "currency": "USD"
+      },
+      "contextWindow": 1048573,
+      "maxOutputTokens": 262144,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "fireworks",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported"
+      },
+      "providerMetadata": {
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "glm",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "off",
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/glm-5p3-us",
+      "name": "GLM 5.3 US (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 2.1,
+        "outputPerMillion": 6.6,
+        "cacheReadInputPerMillion": 0.39,
+        "currency": "USD"
+      },
+      "contextWindow": 1048573,
+      "maxOutputTokens": 262144,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "fireworks",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported"
+      },
+      "providerMetadata": {
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "glm",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "off",
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3-us",
+      "name": "Kimi K3 US (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 4.5,
+        "outputPerMillion": 22.5,
+        "cacheReadInputPerMillion": 0.45,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "reasoning_effort",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported",
+        "requiresReasoningContentOnAssistantMessages": "supported"
+      },
+      "providerMetadata": {
+        "deferredToolsMode": "kimi",
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "kimi",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
+      "name": "Kimi K3.1 Pro Ultra-fast (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 5,
+        "outputPerMillion": 25,
+        "cacheReadInputPerMillion": 0.5,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "reasoning_effort",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported",
+        "requiresReasoningContentOnAssistantMessages": "supported"
+      },
+      "providerMetadata": {
+        "deferredToolsMode": "kimi",
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "kimi",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p1-pro-us",
+      "name": "Kimi K3.1 Pro US (Fireworks)",
+      "provider": "fireworks",
+      "api": "openai-completions",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 2.5,
+        "outputPerMillion": 12.5,
+        "cacheReadInputPerMillion": 0.25,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "openAICompletionsCompat": {
+        "reasoningFormat": "reasoning_effort",
+        "supportsStreamingUsage": "supported",
+        "supportsStrictTools": "supported",
+        "maxTokensField": "max_tokens",
+        "supportsSessionAffinity": "supported",
+        "supportsLongCacheRetention": "unsupported",
+        "requiresReasoningContentOnAssistantMessages": "supported"
+      },
+      "providerMetadata": {
+        "deferredToolsMode": "kimi",
+        "disabledThinkingFormat": "object-disabled",
+        "fireworksSurface": "openai",
+        "modelFamily": "kimi",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/ember-1",
+      "name": "Ember-1 (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 3,
+        "outputPerMillion": 15,
+        "cacheReadInputPerMillion": 0.3,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "ember"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/hy4-flash",
+      "name": "HY4 Flash (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.07,
+        "outputPerMillion": 0.281,
+        "cacheReadInputPerMillion": 0.003,
+        "currency": "USD"
+      },
+      "contextWindow": 524288,
+      "maxOutputTokens": 65536,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "hy4"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "low",
+        "medium",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/inkling-2-mini",
+      "name": "Inkling 2 Mini (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.5,
+        "cacheReadInputPerMillion": 0.015,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "inkling"
+      },
+      "thinkingLevelMap": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "off"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/inkling-2-small",
+      "name": "Inkling 2 Small (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.3,
+        "outputPerMillion": 1,
+        "cacheReadInputPerMillion": 0.03,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 262144,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "inkling"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      }
+    },
+    {
+      "id": "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+      "name": "NVIDIA Nemotron 3 Ultra NVFP4 (Fireworks Anthropic, on-demand only)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.6,
+        "outputPerMillion": 2.4,
+        "cacheReadInputPerMillion": 0.12,
+        "currency": "USD"
+      },
+      "contextWindow": 262144,
+      "maxOutputTokens": 128000,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "nemotron"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "medium": "medium",
+        "high": "high"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "low",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+      "name": "Nemotron 3.5 Lightning 30B A3B (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.05,
+        "outputPerMillion": 0.2,
+        "cacheReadInputPerMillion": 0.01,
+        "currency": "USD"
+      },
+      "contextWindow": 262144,
+      "maxOutputTokens": 262144,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "budget",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "nemotron"
+      },
+      "thinkingLevels": [
+        "high"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/qwen4-max",
+      "name": "Qwen4 Max (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 4.5,
+        "cacheReadInputPerMillion": 0.075,
+        "currency": "USD"
+      },
+      "contextWindow": 262144,
+      "maxOutputTokens": 262144,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "qwen"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "low": "low",
+        "high": "high",
+        "xhigh": "xhigh"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "max"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/models/ultramarine-1-flash-us",
+      "name": "Ultramarine 1 Flash (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.5,
+        "cacheReadInputPerMillion": 0.03,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "ultramarine"
+      },
+      "thinkingLevelMap": {
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "off",
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
+      "name": "DeepSeek V4.1 Flash 1017 Flex (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.6,
+        "cacheReadInputPerMillion": 0.003,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 384000,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "deepseek",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+      "name": "DeepSeek V4.1 Flash 1017 US (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.45,
+        "outputPerMillion": 1.8,
+        "cacheReadInputPerMillion": 0.009,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 384000,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "deepseek",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
+        "minimal",
+        "medium",
+        "xhigh"
+      ]
+    },
+    {
+      "id": "accounts/fireworks/routers/deepseek-v4p1-flash-us",
+      "name": "DeepSeek V4.1 Flash US (Fireworks Anthropic)",
+      "provider": "fireworks-anthropic",
+      "api": "anthropic-messages",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "supportedInputs": [
+        "text",
+        "image"
+      ],
+      "supportsTools": true,
+      "supportsThinking": true,
+      "cost": {
+        "inputPerMillion": 0.45,
+        "outputPerMillion": 1.8,
+        "cacheReadInputPerMillion": 0.009,
+        "currency": "USD"
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 384000,
+      "headers": {},
+      "authEnvNames": [
+        "FIREWORKS_API_KEY"
+      ],
+      "defaultTransport": "sse",
+      "anthropicMessagesCompat": {
+        "supportsEagerToolInputStreaming": "unsupported",
+        "supportsLongCacheRetention": "unsupported",
+        "supportsSessionAffinity": "supported",
+        "supportsCacheControlOnTools": "unsupported",
+        "thinkingFormat": "adaptive",
+        "supportsEmptyThinkingSignature": "supported"
+      },
+      "providerMetadata": {
+        "fireworksSurface": "anthropic",
+        "modelFamily": "deepseek",
+        "router": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "low": "low",
+        "high": "high",
+        "max": "max"
+      },
+      "unsupportedThinkingLevels": [
         "minimal",
         "medium",
         "xhigh"

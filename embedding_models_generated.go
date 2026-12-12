@@ -18,6 +18,9 @@
 // - Fireworks Fire Pass setup: https://docs.fireworks.ai/firepass
 // - Fireworks Kimi K3 model catalog: https://fireworks.ai/models/fireworks/kimi-k3
 // - Fireworks Anthropic-compatible Messages API: https://docs.fireworks.ai/api-reference/anthropic-messages
+// - Fireworks inference pricing: https://fireworks.ai/pricing
+// - Fireworks Messages compatibility: https://docs.fireworks.ai/tools-sdks/anthropic-compatibility
+// - Fireworks Nemotron 3 Ultra deployment options: https://fireworks.ai/models/fireworks/nemotron-3-ultra-nvfp4
 // - Google Gemini models: https://ai.google.dev/gemini-api/docs/models
 // - Google Vertex AI Gemini model lifecycle: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions
 // - Google Vertex AI Gemini pricing: https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing

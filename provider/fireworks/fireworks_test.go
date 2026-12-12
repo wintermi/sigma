@@ -70,6 +70,74 @@ func TestRegisterReportsProviderAPIs(t *testing.T) {
 	}
 }
 
+func TestCatalogRoutesThinkingControls(t *testing.T) {
+	t.Parallel()
+
+	registry := sigma.DefaultRegistry()
+	if err := fireworks.Register(registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := fireworks.RegisterAnthropic(registry); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	for _, tt := range []struct {
+		provider sigma.ProviderID
+		id       sigma.ModelID
+		level    sigma.ThinkingLevel
+	}{
+		{sigma.ProviderFireworks, "accounts/fireworks/routers/glm-5p3-flash-flex", sigma.ThinkingLevelMax},
+		{sigma.ProviderFireworks, "accounts/fireworks/routers/kimi-k3p1-pro-us", sigma.ThinkingLevelLow},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex", sigma.ThinkingLevelOff},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/qwen4-max", sigma.ThinkingLevelXHigh},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/ember-1", sigma.ThinkingLevelMedium},
+	} {
+		t.Run(string(tt.id), func(t *testing.T) {
+			t.Parallel()
+
+			model, ok := client.GetModel(tt.provider, tt.id)
+			if !ok {
+				t.Fatalf("missing %s on %s", tt.id, tt.provider)
+			}
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				if r.URL.Path == "/inference/v1/chat/completions" {
+					writeFixture(t, w, "text_usage.sse")
+				} else {
+					writeAnthropicCompleted(t, w)
+				}
+			}))
+			t.Cleanup(server.Close)
+			model.ProviderMetadata["baseURL"] = server.URL + "/inference/v1"
+			_, err := client.Complete(t.Context(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+				sigma.WithAPIKey("request-key"), sigma.WithReasoningLevel(tt.level))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := receiveRequest(t, requests)
+			assertJSONPath(t, req.Body, []string{"model"}, string(tt.id))
+			if tt.provider == sigma.ProviderFireworks {
+				if req.Path != "/inference/v1/chat/completions" {
+					t.Fatalf("unexpected Chat Completions path %q", req.Path)
+				}
+				assertJSONPath(t, req.Body, []string{"reasoning_effort"}, string(tt.level))
+				return
+			}
+			if req.Path != "/inference/v1/messages" {
+				t.Fatalf("unexpected Messages path %q", req.Path)
+			}
+			if tt.level == sigma.ThinkingLevelOff {
+				assertJSONPath(t, req.Body, []string{"thinking", "type"}, "disabled")
+				assertNoJSONPath(t, req.Body, []string{"output_config", "effort"})
+			} else {
+				assertJSONPath(t, req.Body, []string{"thinking", "type"}, "adaptive")
+				assertJSONPath(t, req.Body, []string{"output_config", "effort"}, string(tt.level))
+			}
+		})
+	}
+}
+
 func TestCompleteStreamsTextWithFireworksAnthropicDefaults(t *testing.T) {
 	t.Parallel()
 
