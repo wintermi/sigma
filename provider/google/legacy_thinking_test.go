@@ -145,3 +145,78 @@ func TestUnversionedGeminiCatalogFlagsAndVertexXHigh(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleDisabledThinkingRespectsCapabilityAndDeclaredFormat(t *testing.T) {
+	t.Parallel()
+
+	t.Run("gemini-2.5-pro with thinkingConfig budget preserves minimum 128 budget", func(t *testing.T) {
+		t.Parallel()
+
+		pro, ok := sigma.GetModel(sigma.ProviderGoogle, "gemini-2.5-pro")
+		if !ok {
+			t.Fatal("missing google/gemini-2.5-pro")
+		}
+		meta := make(map[string]any, len(pro.ProviderMetadata)+1)
+		for k, v := range pro.ProviderMetadata {
+			meta[k] = v
+		}
+		meta["thinkingConfig"] = "budget"
+		pro.ProviderMetadata = meta
+
+		got := googleDisabledThinkingConfig(pro)
+		if got["thinkingBudget"] != 128 {
+			t.Fatalf("gemini-2.5-pro disabled thinking = %#v, want thinkingBudget 128", got)
+		}
+		if _, hasLevel := got["thinkingLevel"]; hasLevel {
+			t.Fatalf("gemini-2.5-pro disabled thinking unexpectedly set thinkingLevel: %#v", got)
+		}
+	})
+
+	t.Run("unmapped budget model that cannot disable thinking uses legacy minimum budget", func(t *testing.T) {
+		t.Parallel()
+
+		model := sigma.Model{
+			ID:                        "gemini-2.5-pro-custom",
+			Provider:                  sigma.ProviderGoogle,
+			API:                       sigma.APIGoogleGenerativeAI,
+			SupportsThinking:          true,
+			UnsupportedThinkingLevels: []sigma.ThinkingLevel{sigma.ThinkingLevelOff},
+			ProviderMetadata:          map[string]any{"thinkingConfig": "budget"},
+		}
+		got := googleDisabledThinkingConfig(model)
+		if got["thinkingBudget"] != 128 {
+			t.Fatalf("disabled thinking = %#v, want thinkingBudget 128", got)
+		}
+	})
+
+	t.Run("gemini-flash-latest with thinkingConfig level uses thinkingLevel MINIMAL instead of budget 0", func(t *testing.T) {
+		t.Parallel()
+
+		for _, id := range []sigma.ModelID{"gemini-flash-latest", "gemini-flash-lite-latest"} {
+			model, ok := sigma.GetModel(sigma.ProviderGoogle, id)
+			if !ok {
+				t.Fatalf("missing google/%s", id)
+			}
+			got := googleDisabledThinkingConfig(model)
+			if got["thinkingLevel"] != "MINIMAL" {
+				t.Fatalf("%s disabled thinking = %#v, want thinkingLevel MINIMAL", id, got)
+			}
+			if _, hasBudget := got["thinkingBudget"]; hasBudget {
+				t.Fatalf("%s disabled thinking unexpectedly set thinkingBudget: %#v", id, got)
+			}
+		}
+	})
+
+	t.Run("gemini-pro-latest with thinkingConfig level uses LOW", func(t *testing.T) {
+		t.Parallel()
+
+		model, ok := sigma.GetModel(sigma.ProviderGoogle, "gemini-pro-latest")
+		if !ok {
+			t.Fatal("missing google/gemini-pro-latest")
+		}
+		got := googleDisabledThinkingConfig(model)
+		if got["thinkingLevel"] != "LOW" {
+			t.Fatalf("gemini-pro-latest disabled thinking = %#v, want thinkingLevel LOW", got)
+		}
+	})
+}

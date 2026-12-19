@@ -666,23 +666,26 @@ func googleThinkingDisabled(opts sigma.Options) bool {
 }
 
 func googleDisabledThinkingConfig(model sigma.Model) map[string]any {
-	if usesLevel, ok := usesGoogleThinkingLevel(model); ok && !usesLevel {
-		return map[string]any{"thinkingBudget": 0}
-	}
+	usesLevel, hasFormat := usesGoogleThinkingLevel(model)
 	if !model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
-		// The model cannot turn thinking off, so request its lowest supported level.
-		for _, level := range []sigma.ThinkingLevel{sigma.ThinkingLevelMinimal, sigma.ThinkingLevelLow, sigma.ThinkingLevelMedium, sigma.ThinkingLevelHigh} {
-			value, ok := model.ProviderThinkingLevel(level)
-			if !ok {
-				continue
-			}
-			if tokens, err := strconv.Atoi(value); err == nil {
-				return map[string]any{"thinkingBudget": tokens}
-			}
-			if thinkingLevel, ok := googleThinkingLevel(value); ok {
-				return map[string]any{"thinkingLevel": thinkingLevel}
-			}
+		// The model cannot turn thinking off, so request its lowest supported
+		// level encoded in the model's declared or inferred thinkingConfig format.
+		if cfg := googleLowestSupportedThinkingConfig(model, usesLevel, hasFormat); cfg != nil {
+			return cfg
 		}
+	} else if offValue := model.ThinkingLevelMap[sigma.ThinkingLevelOff]; offValue != "" {
+		if cfg := encodeGoogleThinkingValue(model, sigma.ThinkingLevelOff, offValue, usesLevel, hasFormat); cfg != nil {
+			return cfg
+		}
+	}
+	if hasFormat {
+		if !usesLevel {
+			return map[string]any{"thinkingBudget": 0}
+		}
+		if isGemini3ProModel(model.ID) {
+			return map[string]any{"thinkingLevel": "LOW"}
+		}
+		return map[string]any{"thinkingLevel": "MINIMAL"}
 	}
 	switch {
 	case isGemini3ProModel(model.ID):
@@ -692,6 +695,43 @@ func googleDisabledThinkingConfig(model sigma.Model) map[string]any {
 	default:
 		return map[string]any{"thinkingBudget": 0}
 	}
+}
+
+func googleLowestSupportedThinkingConfig(model sigma.Model, usesLevel bool, hasFormat bool) map[string]any {
+	for _, level := range []sigma.ThinkingLevel{sigma.ThinkingLevelMinimal, sigma.ThinkingLevelLow, sigma.ThinkingLevelMedium, sigma.ThinkingLevelHigh} {
+		value, ok := model.ProviderThinkingLevel(level)
+		if !ok {
+			continue
+		}
+		if cfg := encodeGoogleThinkingValue(model, level, value, usesLevel, hasFormat); cfg != nil {
+			return cfg
+		}
+	}
+	return nil
+}
+
+func encodeGoogleThinkingValue(model sigma.Model, level sigma.ThinkingLevel, value string, usesLevel bool, hasFormat bool) map[string]any {
+	if hasFormat && !usesLevel {
+		if tokens, err := strconv.Atoi(value); err == nil {
+			return map[string]any{"thinkingBudget": tokens}
+		}
+		if budget, ok := legacyGeminiThinkingBudget(model, level); ok {
+			return map[string]any{"thinkingBudget": budget}
+		}
+		return nil
+	}
+	if !hasFormat {
+		if budget, ok := legacyGeminiThinkingBudget(model, level); ok {
+			return map[string]any{"thinkingBudget": budget}
+		}
+	}
+	if tokens, err := strconv.Atoi(value); err == nil {
+		return map[string]any{"thinkingBudget": tokens}
+	}
+	if thinkingLevel, ok := googleThinkingLevel(value); ok {
+		return map[string]any{"thinkingLevel": thinkingLevel}
+	}
+	return nil
 }
 
 func googleThinkingLevel(value string) (string, bool) {
