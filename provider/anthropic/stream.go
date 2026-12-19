@@ -389,7 +389,7 @@ func (p *streamParser) captureContent(index int, content streamContent) {
 		state := p.toolCallState(index)
 		state.SetID(content.ID)
 		name := content.Name
-		if p.compat.claudeCodeIdentity && content.Type == "tool_use" {
+		if p.compat.claudeCodeToolNames && content.Type == "tool_use" {
 			name = restoreCallerToolName(name, p.requestTools)
 		}
 		state.SetName(name)

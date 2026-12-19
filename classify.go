@@ -506,7 +506,11 @@ func messageIndicatesRateLimit(message string) bool {
 		strings.Contains(message, "too many requests") ||
 		strings.Contains(message, "throttling") ||
 		// OpenAI slow_down and Qwen throttling wording.
-		strings.Contains(message, "rate increased too quickly")
+		strings.Contains(message, "rate increased too quickly") ||
+		// Token-rate throttling wording that would otherwise match the generic
+		// "too many tokens" context-overflow check when no HTTP 429 status is present.
+		strings.Contains(message, "too many tokens, please wait") ||
+		strings.Contains(message, "too many tokens per")
 }
 
 func messageIndicatesTransient(message string) bool {

@@ -8,6 +8,7 @@ package radius
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -95,5 +96,46 @@ func TestLoginRadiusBrowserFailsOnMatchingStateError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "authorization failed") {
 		t.Fatalf("error = %v, want authorization failed", err)
+	}
+}
+
+func TestLoginRadiusBrowserFallsBackWhenCallbackPortIsBusy(t *testing.T) {
+	t.Parallel()
+
+	blocker, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen blocker: %v", err)
+	}
+	t.Cleanup(func() { _ = blocker.Close() })
+	busyRedirect := "http://" + blocker.Addr().String() + "/callback"
+
+	var exchangedRedirect string
+	gateway := radiusCallbackGateway(t, func(values url.Values) {
+		exchangedRedirect = values.Get("redirect_uri")
+		if got := values.Get("code"); got != "fallback-code" {
+			t.Errorf("exchanged code = %q, want fallback-code", got)
+		}
+	})
+
+	client := radiusOAuthTestClientConfig(gateway.URL)
+	client.RedirectURI = busyRedirect
+	var authRedirect string
+	_, err = LoginRadiusBrowser(context.Background(), RadiusBrowserLoginOptions{
+		Client: client,
+		OnAuth: func(info RadiusBrowserAuthInfo) {
+			parsed, _ := url.Parse(info.URL)
+			authRedirect = parsed.Query().Get("redirect_uri")
+			state := url.QueryEscape(parsed.Query().Get("state"))
+			go sendRadiusCallbacks(authRedirect, [2]string{http.MethodGet, "?code=fallback-code&state=" + state})
+		},
+	})
+	if err != nil {
+		t.Fatalf("LoginRadiusBrowser returned error: %v", err)
+	}
+	if authRedirect == "" || authRedirect == busyRedirect {
+		t.Fatalf("auth redirect_uri = %q, want ephemeral fallback different from busy %q", authRedirect, busyRedirect)
+	}
+	if exchangedRedirect != authRedirect {
+		t.Fatalf("token exchange redirect_uri = %q, want %q", exchangedRedirect, authRedirect)
 	}
 }

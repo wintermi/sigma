@@ -235,10 +235,13 @@ func LoginRadiusBrowser(ctx context.Context, opts RadiusBrowserLoginOptions) (Ra
 		return RadiusOAuthCredentials{}, fmt.Errorf("radius oauth: generate state: %w", err)
 	}
 	server, err := startRadiusBrowserCallbackServer(client.RedirectURI, state)
-	if err != nil {
+	if err != nil && opts.OnManualCode == nil {
 		return RadiusOAuthCredentials{}, err
 	}
-	defer server.close()
+	if server != nil {
+		defer server.close()
+		client.RedirectURI = server.redirectURI
+	}
 
 	authURL, err := radiusAuthorizationURL(authorizationEndpoint, client, challenge, state)
 	if err != nil {
@@ -742,8 +745,9 @@ func radiusOAuthHTTPClient(client *http.Client) *http.Client {
 }
 
 type radiusBrowserCallbackServer struct {
-	server *http.Server
-	done   chan radiusBrowserCallbackResult
+	server      *http.Server
+	done        chan radiusBrowserCallbackResult
+	redirectURI string
 }
 
 type radiusBrowserCallbackResult struct {
@@ -756,11 +760,22 @@ func startRadiusBrowserCallbackServer(redirectURI string, state string) (*radius
 	if err != nil {
 		return nil, fmt.Errorf("radius oauth: parse redirect URI: %w", err)
 	}
-	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", net.JoinHostPort(callback.Hostname(), callback.Port()))
+	listenConfig := &net.ListenConfig{}
+	listener, err := listenConfig.Listen(context.Background(), "tcp", net.JoinHostPort(callback.Hostname(), callback.Port()))
+	if err != nil && callback.Port() != "0" {
+		listener, err = listenConfig.Listen(context.Background(), "tcp", net.JoinHostPort(callback.Hostname(), "0"))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("radius oauth: start callback server: %w", err)
 	}
-	serverInfo := &radiusBrowserCallbackServer{done: make(chan radiusBrowserCallbackResult, 1)}
+	resolvedRedirect := *callback
+	if _, port, splitErr := net.SplitHostPort(listener.Addr().String()); splitErr == nil && port != "" {
+		resolvedRedirect.Host = net.JoinHostPort(callback.Hostname(), port)
+	}
+	serverInfo := &radiusBrowserCallbackServer{
+		done:        make(chan radiusBrowserCallbackResult, 1),
+		redirectURI: resolvedRedirect.String(),
+	}
 	// The path is matched directly rather than registered as a ServeMux
 	// pattern: a caller-supplied path such as "/" or one with spaces would
 	// collide with or fail pattern parsing and panic after the listener opened.
@@ -841,10 +856,14 @@ func waitRadiusBrowserAuthorizationCode(ctx context.Context, state string, serve
 			manualResult <- radiusBrowserCallbackResult{code: parsed.code}
 		}()
 	}
+	var serverDone <-chan radiusBrowserCallbackResult
+	if server != nil {
+		serverDone = server.done
+	}
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case result := <-server.done:
+	case result := <-serverDone:
 		if result.err != nil {
 			return "", result.err
 		}

@@ -57,6 +57,10 @@ type AnthropicOptions struct {
 	OutputFormat           any
 	DisableParallelToolUse *bool
 	EnableRefusalFallbacks bool
+	// ClaudeCodeToolNames controls whether Anthropic OAuth requests rename
+	// client tools to and from Claude Code's canonical tool names. When nil,
+	// renaming is enabled for Anthropic OAuth credentials.
+	ClaudeCodeToolNames *bool
 }
 
 // AnthropicToolChoiceType identifies Anthropic Messages tool selection behavior.
@@ -648,6 +652,7 @@ func cloneAnthropicOptions(options *AnthropicOptions) *AnthropicOptions {
 	copied.InterleavedThinking = cloneBoolPtr(options.InterleavedThinking)
 	copied.OutputFormat = cloneAnyValue(options.OutputFormat)
 	copied.DisableParallelToolUse = cloneBoolPtr(options.DisableParallelToolUse)
+	copied.ClaudeCodeToolNames = cloneBoolPtr(options.ClaudeCodeToolNames)
 	return &copied
 }
 

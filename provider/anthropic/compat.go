@@ -43,6 +43,9 @@ type messagesCompat struct {
 	// credential is an Anthropic OAuth token, which Anthropic only accepts
 	// from requests that identify as Claude Code.
 	claudeCodeIdentity bool
+	// claudeCodeToolNames controls whether client tools are renamed to and from
+	// Claude Code canonical casing on Anthropic OAuth requests.
+	claudeCodeToolNames bool
 }
 
 func anthropicMessagesCompat(model sigma.Model, baseURL string, override *MessagesCompat) messagesCompat {

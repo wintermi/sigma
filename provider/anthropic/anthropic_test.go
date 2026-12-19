@@ -1219,6 +1219,81 @@ func TestOAuthCredentialUsesClaudeCodeIdentity(t *testing.T) {
 	}
 }
 
+func TestOAuthCredentialCanOptOutOfClaudeCodeToolNames(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		writeMessagesSSE(t, w, strings.Replace(claudeCodeToolUseEvent, `"name":"Read"`, `"name":"read"`, 1))
+	}))
+	t.Cleanup(server.Close)
+
+	model := anthropicTestModel(sigma.ProviderAnthropic)
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterTextProvider(sigma.ProviderAnthropic, anthropic.NewProvider(anthropic.WithBaseURL(server.URL))); err != nil {
+		t.Fatalf("RegisterTextProvider returned error: %v", err)
+	}
+	if err := registry.RegisterModel(model); err != nil {
+		t.Fatalf("RegisterModel returned error: %v", err)
+	}
+	resolver := sigma.AuthResolverFunc(func(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
+		return sigma.Credential{Type: sigma.CredentialTypeOAuthToken, Value: "sk-ant-oat01-token"}, nil
+	})
+	client := sigma.NewClient(sigma.WithRegistry(registry), sigma.WithAuthResolver(resolver))
+
+	disableToolNames := false
+	message, err := client.Complete(
+		context.Background(),
+		model,
+		sigma.Request{
+			SystemPrompt: "Caller system prompt.",
+			Messages: []sigma.Message{
+				sigma.UserText("Read the file."),
+				{
+					Role: sigma.RoleAssistant,
+					Content: []sigma.ContentBlock{
+						sigma.ToolCallBlock("toolu_prior", "read", map[string]any{"path": "old.txt"}),
+					},
+				},
+				sigma.ToolResult("toolu_prior", "prior result"),
+			},
+			Tools: []sigma.Tool{
+				{Name: "read", Description: "Read a file", InputSchema: sigma.Schema{"type": "object"}},
+			},
+		},
+		sigma.WithAnthropicOptions(sigma.AnthropicOptions{
+			ClaudeCodeToolNames: &disableToolNames,
+			ToolChoice:          &sigma.AnthropicToolChoice{Type: sigma.AnthropicToolChoiceTool, Name: "read"},
+		}),
+	)
+	if err != nil {
+		t.Fatalf("Complete returned error: %v", err)
+	}
+
+	request := receiveRequest(t, requests)
+	if got, want := request.Headers.Get("X-App"), "cli"; got != want {
+		t.Fatalf("X-App = %q, want %q (OAuth identity should stay active)", got, want)
+	}
+	payload := decodePayload(t, request.Body)
+	tools := payload["tools"].([]any)
+	if got := tools[0].(map[string]any)["name"]; got != "read" {
+		t.Fatalf("declared tool name = %v, want verbatim \"read\"", got)
+	}
+	choice := payload["tool_choice"].(map[string]any)
+	if got := choice["name"]; got != "read" {
+		t.Fatalf("tool_choice name = %v, want verbatim \"read\"", got)
+	}
+	messages := payload["messages"].([]any)
+	replayed := messages[1].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if got := replayed["name"]; got != "read" {
+		t.Fatalf("replayed tool_use name = %v, want verbatim \"read\"", got)
+	}
+	if len(message.Content) == 0 || message.Content[0].ToolName != "read" {
+		t.Fatalf("streamed tool call = %#v, want verbatim \"read\"", message.Content)
+	}
+}
+
 func TestAPIKeyCredentialDoesNotUseClaudeCodeIdentity(t *testing.T) {
 	t.Parallel()
 

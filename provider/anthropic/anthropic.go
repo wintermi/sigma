@@ -164,6 +164,7 @@ func (p *Provider) run(ctx context.Context, writer sigma.StreamWriter, model sig
 	}
 
 	compat.claudeCodeIdentity = claudeCode
+	compat.claudeCodeToolNames = claudeCode && claudeCodeToolNamesEnabled(opts)
 	payload, err := messagesPayload(model, req, opts, compat)
 	if err != nil {
 		_ = writer.Error(ctx, err, final)
@@ -337,6 +338,7 @@ func (p *Provider) newRequest(ctx context.Context, model sigma.Model, req sigma.
 	baseURL := p.baseURLForModel(model, opts)
 	compat := anthropicMessagesCompat(model, baseURL, p.compat)
 	compat.claudeCodeIdentity = claudeCode
+	compat.claudeCodeToolNames = claudeCode && claudeCodeToolNamesEnabled(opts)
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic messages: encode request: %w", err)
@@ -597,6 +599,13 @@ func (p *Provider) httpClient(opts sigma.Options) *http.Client {
 		return p.client
 	}
 	return http.DefaultClient
+}
+
+func claudeCodeToolNamesEnabled(opts sigma.Options) bool {
+	if opts.AnthropicOptions != nil && opts.AnthropicOptions.ClaudeCodeToolNames != nil {
+		return *opts.AnthropicOptions.ClaudeCodeToolNames
+	}
+	return true
 }
 
 func anthropicVersion(provider sigma.ProviderID, opts sigma.Options) string {

@@ -414,3 +414,49 @@ func TestClassifyErrorTreatsSubscriptionUsageLimitsAsQuota(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyErrorTreatsStatusZeroTokenThrottlingAsRateLimited(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		body         string
+		wantClass    sigma.ErrorClass
+		wantOverflow bool
+	}{
+		{
+			name:      "status-0 too many tokens please wait",
+			body:      `{"error":{"message":"Too many tokens, please wait before trying again."}}`,
+			wantClass: sigma.ErrorClassRateLimited,
+		},
+		{
+			name:      "status-0 too many tokens per minute",
+			body:      `{"error":{"message":"Too many tokens per minute for this model."}}`,
+			wantClass: sigma.ErrorClassRateLimited,
+		},
+		{
+			name:         "status-0 genuine context overflow wording",
+			body:         `{"error":{"message":"Too many tokens: prompt length 210000 exceeds 200000"}}`,
+			wantClass:    sigma.ErrorClassContextOverflow,
+			wantOverflow: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := sigma.NewProviderError(sigma.ProviderAmazonBedrock, sigma.APIBedrockConverseStream, "model", 0, "", 0, []byte(tt.body), sigma.ErrProviderResponse)
+			if got := sigma.ClassifyError(err).Class; got != tt.wantClass {
+				t.Fatalf("class = %q, want %q", got, tt.wantClass)
+			}
+			msg := sigma.AssistantMessage{
+				StopReason:  sigma.StopReasonError,
+				Diagnostics: []sigma.Diagnostic{err.Diagnostic()},
+			}
+			if got := sigma.IsContextOverflow(msg, 0); got != tt.wantOverflow {
+				t.Fatalf("IsContextOverflow = %v, want %v", got, tt.wantOverflow)
+			}
+		})
+	}
+}
