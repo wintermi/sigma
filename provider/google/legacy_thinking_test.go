@@ -219,4 +219,28 @@ func TestGoogleDisabledThinkingRespectsCapabilityAndDeclaredFormat(t *testing.T)
 			t.Fatalf("gemini-pro-latest disabled thinking = %#v, want thinkingLevel LOW", got)
 		}
 	})
+
+	t.Run("explicit thinkingConfig budget applies to enabled reasoning on unversioned and Gemini 3+ IDs", func(t *testing.T) {
+		t.Parallel()
+
+		for _, id := range []sigma.ModelID{"gemini-custom-alias", "gemini-3-custom-budget"} {
+			model := sigma.Model{
+				ID:               id,
+				Provider:         sigma.ProviderGoogle,
+				API:              sigma.APIGoogleGenerativeAI,
+				SupportsThinking: true,
+				ProviderMetadata: map[string]any{"thinkingConfig": "budget"},
+			}
+			got, err := googleThinkingConfig(model, sigma.Options{ReasoningLevel: sigma.ThinkingLevelHigh})
+			if err != nil {
+				t.Fatalf("%s: googleThinkingConfig returned error: %v", id, err)
+			}
+			if got["thinkingBudget"] != -1 {
+				t.Fatalf("%s: thinking = %#v, want thinkingBudget -1", id, got)
+			}
+			if _, hasLevel := got["thinkingLevel"]; hasLevel {
+				t.Fatalf("%s: thinking unexpectedly set thinkingLevel: %#v", id, got)
+			}
+		}
+	})
 }

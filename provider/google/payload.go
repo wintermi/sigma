@@ -627,15 +627,18 @@ func googleThinkingConfig(model sigma.Model, opts sigma.Options) (map[string]any
 // model before Gemini 3 without its own level mapping. Those models take
 // thinkingBudget and reject thinkingLevel; unknown ones get -1, dynamic.
 func legacyGeminiThinkingBudget(model sigma.Model, level sigma.ThinkingLevel) (int, bool) {
-	if usesLevel, ok := usesGoogleThinkingLevel(model); ok && usesLevel {
+	usesLevel, hasFormat := usesGoogleThinkingLevel(model)
+	if hasFormat && usesLevel {
 		return 0, false
 	}
 	if _, mapped := model.ThinkingLevelMap[level]; mapped {
 		return 0, false
 	}
-	major, ok := geminiMajorVersion(model.ID)
-	if !ok || major >= 3 {
-		return 0, false
+	if !hasFormat {
+		major, ok := geminiMajorVersion(model.ID)
+		if !ok || major >= 3 {
+			return 0, false
+		}
 	}
 	id := strings.ToLower(string(model.ID))
 	var budgets map[sigma.ThinkingLevel]int
