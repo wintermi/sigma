@@ -494,3 +494,61 @@ func TestGenerateImagesUsesEffectiveRequestModelForRoutingAndPricing(t *testing.
 		}
 	})
 }
+
+func TestGenerateImagesEndpointForwardsCountAndQuality(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{
+			"created": 1790885807,
+			"data": [
+				{"b64_json": "ZmFrZS1wbmc=", "media_type": "image/png"},
+				{"b64_json": "ZmFrZS1wbmc=", "media_type": "image/png"}
+			]
+		}`)
+	}))
+	t.Cleanup(server.Close)
+
+	model, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "openai/gpt-image-2")
+	if !ok {
+		t.Fatal("missing openai/gpt-image-2 in catalog")
+	}
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterImageModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	if _, err := client.GenerateImages(
+		context.Background(),
+		model,
+		sigma.ImageRequest{
+			Prompt:  "a storefront at dusk",
+			Quality: string(sigma.ImageQualityHigh),
+			Count:   2,
+		},
+		sigma.WithImageAPIKey("key"),
+	); err != nil {
+		t.Fatalf("GenerateImages returned error: %v", err)
+	}
+
+	req := receiveRequest(t, requests)
+	if req.Path != "/images" {
+		t.Fatalf("path = %q, want /images", req.Path)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(req.Body, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if got := payload["n"]; got != float64(2) {
+		t.Fatalf("n = %#v, want 2", got)
+	}
+	if got := payload["quality"]; got != "high" {
+		t.Fatalf("quality = %#v, want \"high\"", got)
+	}
+}

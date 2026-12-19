@@ -281,12 +281,18 @@ func imagesEndpointPayload(model sigma.ImageModel, req sigma.ImageRequest, opts 
 		"response_format": "b64_json",
 	}
 	options := providerOptions(opts)
-	aspectRatio, resolution := imagesSizeAndAspectRatio(req, options)
+	aspectRatio, resolution, quality, count := imagesEndpointParams(req, options)
 	if aspectRatio != "" {
 		body["aspect_ratio"] = aspectRatio
 	}
 	if resolution != "" {
 		body["resolution"] = resolution
+	}
+	if quality != "" {
+		body["quality"] = quality
+	}
+	if count > 0 {
+		body["n"] = count
 	}
 	if len(inputReferences) > 0 {
 		body["input_references"] = inputReferences
@@ -303,7 +309,7 @@ func imagesEndpointPayload(model sigma.ImageModel, req sigma.ImageRequest, opts 
 	return body, nil
 }
 
-func imagesSizeAndAspectRatio(req sigma.ImageRequest, options map[string]any) (string, string) {
+func imagesEndpointParams(req sigma.ImageRequest, options map[string]any) (string, string, string, int) {
 	var aspectRatio, resolution string
 	if req.Size != "" {
 		if mapped := aspectRatioForSize(req.Size); mapped != "" {
@@ -312,6 +318,8 @@ func imagesSizeAndAspectRatio(req sigma.ImageRequest, options map[string]any) (s
 			resolution = req.Size
 		}
 	}
+	quality := req.Quality
+	count := req.Count
 	for _, key := range []string{"image_config", "imageConfig"} {
 		cfg, ok := mapOption(options, key)
 		if !ok {
@@ -325,6 +333,15 @@ func imagesSizeAndAspectRatio(req sigma.ImageRequest, options map[string]any) (s
 		} else if value, ok := stringOption(cfg, "image_size"); ok {
 			resolution = value
 		}
+		if value, ok := stringOption(cfg, "quality"); ok {
+			quality = value
+		}
+		if value, ok := intOption(cfg, "count"); ok && value > 0 {
+			count = value
+		}
+		if value, ok := intOption(cfg, "n"); ok && value > 0 {
+			count = value
+		}
 	}
 	if value, ok := stringOption(options, "aspect_ratio"); ok {
 		aspectRatio = value
@@ -334,7 +351,33 @@ func imagesSizeAndAspectRatio(req sigma.ImageRequest, options map[string]any) (s
 	if value, ok := stringOption(options, "resolution"); ok {
 		resolution = value
 	}
-	return aspectRatio, resolution
+	if value, ok := stringOption(options, "quality"); ok {
+		quality = value
+	}
+	if value, ok := intOption(options, "count"); ok && value > 0 {
+		count = value
+	}
+	if value, ok := intOption(options, "n"); ok && value > 0 {
+		count = value
+	}
+	return aspectRatio, resolution, quality, count
+}
+
+func intOption(options map[string]any, key string) (int, bool) {
+	value, ok := options[key]
+	if !ok {
+		return 0, false
+	}
+	switch v := value.(type) {
+	case int:
+		return v, true
+	case int64:
+		return int(v), true
+	case float64:
+		return int(v), true
+	default:
+		return 0, false
+	}
 }
 
 func payload(model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (map[string]any, error) {
