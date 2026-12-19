@@ -26,7 +26,14 @@ func vertexCatalogOptions() sigma.Options {
 
 func TestVertexCatalogImageRequests(t *testing.T) {
 	t.Parallel()
-	for _, id := range []sigma.ModelID{"gemini-2.5-flash-image", "gemini-3-pro-image", "gemini-3.1-flash-image"} {
+	for _, id := range []sigma.ModelID{
+		"gemini-2.5-flash-image",
+		"gemini-3-pro-image",
+		"gemini-3.1-flash-image",
+		"gemini-3.1-flash-lite-image",
+		"gemini-nano-banana-2.1",
+		"gemini-nano-banana-3",
+	} {
 		t.Run(string(id), func(t *testing.T) {
 			t.Parallel()
 			model, ok := sigma.GetImageModel(sigma.ProviderGoogleVertex, id)
@@ -148,6 +155,45 @@ func TestVertexCatalogEmbeddingBatchLimits(t *testing.T) {
 			}
 			if len(result.Embeddings.Vectors) != 6 || total != 6 || calls != (6+tt.limit-1)/tt.limit {
 				t.Fatalf("vectors=%d total=%d calls=%d", len(result.Embeddings.Vectors), total, calls)
+			}
+		})
+	}
+}
+
+func TestVertexCatalogGeminiHeliumThinking(t *testing.T) {
+	t.Parallel()
+
+	model, ok := sigma.GetModel(sigma.ProviderGoogleVertex, "gemini-helium")
+	if !ok {
+		t.Fatal("missing gemini-helium model on google-vertex")
+	}
+
+	off := true
+	tests := []struct {
+		name      string
+		opts      sigma.Options
+		wantLevel string
+	}{
+		{name: "minimal", opts: sigma.Options{ReasoningLevel: sigma.ThinkingLevelMinimal}, wantLevel: "MINIMAL"},
+		{name: "high", opts: sigma.Options{ReasoningLevel: sigma.ThinkingLevelHigh}, wantLevel: "HIGH"},
+		{name: "xhigh", opts: sigma.Options{ReasoningLevel: sigma.ThinkingLevelXHigh}, wantLevel: "XHIGH"},
+		{name: "off clamps to minimal level", opts: sigma.Options{ReasoningLevel: sigma.ThinkingLevelOff}, wantLevel: "MINIMAL"},
+		{name: "disable thinking clamps to minimal level", opts: sigma.Options{GoogleOptions: &sigma.GoogleOptions{DisableThinking: &off}}, wantLevel: "MINIMAL"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := googleThinkingConfig(model, tt.opts)
+			if err != nil {
+				t.Fatalf("googleThinkingConfig returned error: %v", err)
+			}
+			if got["thinkingLevel"] != tt.wantLevel {
+				t.Fatalf("thinkingLevel = %v, want %q (config = %#v)", got["thinkingLevel"], tt.wantLevel, got)
+			}
+			if _, hasBudget := got["thinkingBudget"]; hasBudget {
+				t.Fatalf("gemini-helium must not emit thinkingBudget: %#v", got)
 			}
 		})
 	}

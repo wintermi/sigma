@@ -509,14 +509,10 @@ prefix. The catalog excludes Spot routes.
   `accounts/fireworks/routers/kimi-k3p1-pro-ultrafast`. Use
   `sigma.WithReasoningLevel` for `reasoning_effort`.
 - `fireworks.RegisterAnthropic` serves DeepSeek, Ember, HY4, Inkling, Kimi
-  aliases, MiniMax, Muse, Nemotron, Qwen, and Ultramarine through Messages. Select
+  aliases, MiniMax (including `accounts/fireworks/models/minimax-m4`), Muse,
+  Nemotron, Qwen, and Ultramarine through Messages. Select
   `sigma.ProviderFireworksAnthropic` for `accounts/fireworks/models/qwen4-max`
-  or `accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex`.
-
-Fireworks lists [Nemotron 3 Ultra NVFP4](https://fireworks.ai/models/fireworks/nemotron-3-ultra-nvfp4)
-for on-demand deployment only. [Register a copy](custom-models.md) of the
-catalog entry with the model ID supplied for your deployment. Check its billing terms
-before using the catalog's token rates for estimates.
+  or `accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex`.
 
 ### Baseten
 
@@ -644,14 +640,15 @@ metadata, and usage in fixture-tested paths.
 
 ### Google Vertex AI
 
-The generated catalog includes 13 native Gemini text models, three Gemini image
-models, and one embedding model under `google-vertex`. Separate registrations
-provide 14 Claude models under `google-vertex-anthropic` and seven
-OpenAI-compatible MaaS models under `google-vertex-openai`, including Llama,
-GPT-OSS, Grok, and GLM. Use `anthropic.RegisterVertex` or `openai.RegisterVertex`
+The generated catalog includes 14 native Gemini text models (including
+`gemini-helium`), six Gemini image models, and one embedding model under
+`google-vertex`. Separate registrations provide 14 Claude models under
+`google-vertex-anthropic` and 12 OpenAI-compatible MaaS models under
+`google-vertex-openai`, including DeepSeek, Gemma, Llama, GPT-OSS, Grok, and
+GLM. Use `anthropic.RegisterVertex` or `openai.RegisterVertex`
 for those text routes; native text registration does not register MaaS adapters.
 Catalog presence does not guarantee account access or availability in every
-region. In particular, select `global` for GLM-5.2.
+region. In particular, select `global` for DeepSeek, Gemma, and GLM-5.2.
 
 Gemini Pro rows include long-context cost tiers, while newer Claude rows use
 flat global endpoint estimates. Regional Claude prices can differ. See
@@ -660,10 +657,11 @@ and [model lifecycle dates](https://docs.cloud.google.com/gemini-enterprise-agen
 Deprecated entries remain selectable until their scheduled retirement; Sigma
 does not automatically migrate a caller to another model.
 
-GPT-OSS supports named reasoning effort. Grok and GLM MaaS models preserve
-provider-default reasoning and reject named levels locally. GLM's Vertex-specific
-`chat_template_kwargs.enable_thinking` switch can be supplied explicitly through
-provider `extra_body`; the direct Z.ai `thinking` shape does not apply. See
+GPT-OSS supports named reasoning effort. DeepSeek, Gemma, Grok, and GLM MaaS
+models preserve provider-default reasoning and reject named levels locally.
+GLM and Gemma's Vertex-specific `chat_template_kwargs.enable_thinking` switch
+can be supplied explicitly through provider `extra_body`; the direct Z.ai
+`thinking` shape does not apply. See
 [Vertex thinking controls](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/maas/capabilities/thinking).
 
 ```go

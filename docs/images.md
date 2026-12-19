@@ -102,16 +102,16 @@ rich auth once before building each HTTP attempt, including retries.
 ## Google and Vertex Gemini Results
 
 The Vertex catalog includes `gemini-2.5-flash-image`, `gemini-3-pro-image`,
-and `gemini-3.1-flash-image`, all through the existing `generateContent` route
-with explicit project/location routing.
+`gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image`,
+`gemini-nano-banana-2.1`, and `gemini-nano-banana-3`, all through the existing
+`generateContent` route with explicit project/location routing.
 Generated sizes describe supported aspect ratios. A request `Size` of
 `1024x1536` or `1536x1024` maps to Gemini's `2:3` or `3:2` aspect ratio; Imagen
 has no such ratios, so those sizes keep the Imagen default. Cost metadata is a baseline
 output estimate (1K where applicable), not a resolution-aware quote; larger
 outputs and input tokens can add cost. Consult
 [Vertex image pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing)
-when selecting output resolution. For `gemini-3.1-flash-lite-image`, use the
-OpenRouter catalog entry.
+when selecting output resolution.
 
 Gemini image results preserve raw candidate reasons in
 `ProviderMetadata["finishReasons"]`, in candidate order, and prompt feedback in

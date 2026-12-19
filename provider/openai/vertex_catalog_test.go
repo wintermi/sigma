@@ -21,12 +21,17 @@ func TestVertexCatalogMaaSRequests(t *testing.T) {
 		level  sigma.ThinkingLevel
 		effort string
 	}{
+		{id: "deepseek-ai/deepseek-v4.1-flash-1017-maas"},
+		{id: "deepseek-ai/deepseek-v4.1-flash-maas"},
+		{id: "google/gemma-4-26b-a4b-it-maas"},
 		{id: "meta/llama-4-maverick-17b-128e-instruct-maas"},
+		{id: "meta/llama-4-scout-17b-16e-instruct-maas"},
 		{id: "openai/gpt-oss-120b-maas", level: sigma.ThinkingLevelHigh, effort: "high"},
 		{id: "xai/grok-4.20-non-reasoning"},
 		{id: "xai/grok-4.20-reasoning"},
 		{id: "xai/grok-4.3"},
 		{id: "xai/grok-4.6"},
+		{id: "xai/grok-4.7"},
 		{id: "zai-org/glm-5.2-maas"},
 	} {
 		t.Run(string(tt.id)+"/"+string(tt.level), func(t *testing.T) {

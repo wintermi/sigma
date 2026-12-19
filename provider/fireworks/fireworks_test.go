@@ -89,6 +89,10 @@ func TestCatalogRoutesThinkingControls(t *testing.T) {
 		{sigma.ProviderFireworks, "accounts/fireworks/routers/glm-5p3-flash-flex", sigma.ThinkingLevelMax},
 		{sigma.ProviderFireworks, "accounts/fireworks/routers/kimi-k3p1-pro-us", sigma.ThinkingLevelLow},
 		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex", sigma.ThinkingLevelOff},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/deepseek-v4p1-flash-1214", sigma.ThinkingLevelHigh},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex", sigma.ThinkingLevelOff},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/minimax-m4", sigma.ThinkingLevelXHigh},
+		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/ultramarine-1-flash", sigma.ThinkingLevelHigh},
 		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/qwen4-max", sigma.ThinkingLevelXHigh},
 		{sigma.ProviderFireworksAnthropic, "accounts/fireworks/models/ember-1", sigma.ThinkingLevelMedium},
 	} {
