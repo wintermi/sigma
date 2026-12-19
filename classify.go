@@ -510,7 +510,10 @@ func messageIndicatesRateLimit(message string) bool {
 		// Token-rate throttling wording that would otherwise match the generic
 		// "too many tokens" context-overflow check when no HTTP 429 status is present.
 		strings.Contains(message, "too many tokens, please wait") ||
-		strings.Contains(message, "too many tokens per")
+		strings.Contains(message, "too many tokens per sec") ||
+		strings.Contains(message, "too many tokens per min") ||
+		strings.Contains(message, "too many tokens per hour") ||
+		strings.Contains(message, "too many tokens per day")
 }
 
 func messageIndicatesTransient(message string) bool {

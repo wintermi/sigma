@@ -420,6 +420,7 @@ func TestClassifyErrorTreatsStatusZeroTokenThrottlingAsRateLimited(t *testing.T)
 
 	tests := []struct {
 		name         string
+		status       int
 		body         string
 		wantClass    sigma.ErrorClass
 		wantOverflow bool
@@ -435,6 +436,24 @@ func TestClassifyErrorTreatsStatusZeroTokenThrottlingAsRateLimited(t *testing.T)
 			wantClass: sigma.ErrorClassRateLimited,
 		},
 		{
+			name:      "status-0 too many tokens per day",
+			body:      `{"error":{"message":"Too many tokens per day for this model."}}`,
+			wantClass: sigma.ErrorClassRateLimited,
+		},
+		{
+			name:         "http 400 too many tokens per request is context overflow",
+			status:       400,
+			body:         `{"error":{"message":"Too many tokens per request. Maximum context length is 8192."}}`,
+			wantClass:    sigma.ErrorClassContextOverflow,
+			wantOverflow: true,
+		},
+		{
+			name:         "status-0 too many tokens per request is context overflow",
+			body:         `{"error":{"message":"Too many tokens per request. Maximum context length is 8192."}}`,
+			wantClass:    sigma.ErrorClassContextOverflow,
+			wantOverflow: true,
+		},
+		{
 			name:         "status-0 genuine context overflow wording",
 			body:         `{"error":{"message":"Too many tokens: prompt length 210000 exceeds 200000"}}`,
 			wantClass:    sigma.ErrorClassContextOverflow,
@@ -446,7 +465,7 @@ func TestClassifyErrorTreatsStatusZeroTokenThrottlingAsRateLimited(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := sigma.NewProviderError(sigma.ProviderAmazonBedrock, sigma.APIBedrockConverseStream, "model", 0, "", 0, []byte(tt.body), sigma.ErrProviderResponse)
+			err := sigma.NewProviderError(sigma.ProviderAmazonBedrock, sigma.APIBedrockConverseStream, "model", tt.status, "", 0, []byte(tt.body), sigma.ErrProviderResponse)
 			if got := sigma.ClassifyError(err).Class; got != tt.wantClass {
 				t.Fatalf("class = %q, want %q", got, tt.wantClass)
 			}
