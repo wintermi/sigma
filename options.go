@@ -630,8 +630,8 @@ func cloneOpenAIOptions(options *OpenAIOptions) *OpenAIOptions {
 		return nil
 	}
 	copied := *options
-	copied.ToolChoice = cloneAnyValue(options.ToolChoice)
-	copied.ResponseFormat = cloneAnyValue(options.ResponseFormat)
+	copied.ToolChoice = cloneJSONValue(options.ToolChoice, cloneProviderOptions)
+	copied.ResponseFormat = cloneJSONValue(options.ResponseFormat, cloneProviderOptions)
 	copied.ParallelToolCalls = cloneBoolPtr(options.ParallelToolCalls)
 	copied.EnableGrammarTools = cloneBoolPtr(options.EnableGrammarTools)
 	copied.CodexWebSocketConnectTimeout = cloneDurationPtr(options.CodexWebSocketConnectTimeout)

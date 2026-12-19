@@ -7,6 +7,8 @@ package sigma_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/wintermi/sigma"
@@ -121,5 +123,62 @@ func TestOpenAIOptionsIsolateToolChoiceAndResponseFormat(t *testing.T) {
 	}
 	if _, leaked := gotFormat["leaked"]; leaked {
 		t.Fatalf("ResponseFormat leaked from first request: %#v", gotFormat)
+	}
+}
+
+func TestOpenAIOptionsPreservesEmptyJSONObjects(t *testing.T) {
+	t.Parallel()
+
+	provider := sigmatest.NewFauxProvider(
+		sigmatest.Script{Final: sigma.AssistantMessage{Content: []sigma.ContentBlock{sigma.Text("ok")}}},
+	)
+	model := sigmatest.TextModel()
+	model.API = sigma.APIOpenAICompletions
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterTextProvider(model.Provider, openAIFauxProvider{provider}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	if _, err := client.Complete(
+		context.Background(),
+		model,
+		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+		sigma.WithOpenAIOptions(sigma.OpenAIOptions{
+			ToolChoice: map[string]any{"type": "function", "extra": map[string]any{}},
+			ResponseFormat: map[string]any{
+				"type": "json_schema",
+				"json_schema": map[string]any{
+					"name": "empty_props",
+					"schema": map[string]any{
+						"type":       "object",
+						"properties": map[string]any{},
+					},
+				},
+			},
+		}),
+	); err != nil {
+		t.Fatalf("Complete returned error: %v", err)
+	}
+
+	last, ok := provider.LastRequest()
+	if !ok {
+		t.Fatal("provider recorded no request")
+	}
+	encodedFormat, err := json.Marshal(last.Options.OpenAIOptions.ResponseFormat)
+	if err != nil {
+		t.Fatalf("Marshal ResponseFormat: %v", err)
+	}
+	if !strings.Contains(string(encodedFormat), `"properties":{}`) {
+		t.Fatalf("ResponseFormat = %s, want empty properties object preserved as {}", encodedFormat)
+	}
+	encodedChoice, err := json.Marshal(last.Options.OpenAIOptions.ToolChoice)
+	if err != nil {
+		t.Fatalf("Marshal ToolChoice: %v", err)
+	}
+	if !strings.Contains(string(encodedChoice), `"extra":{}`) {
+		t.Fatalf("ToolChoice = %s, want empty object preserved as {}", encodedChoice)
 	}
 }
