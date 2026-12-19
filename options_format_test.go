@@ -58,3 +58,48 @@ func TestOptionsAndAuthResolutionRedactSecrets(t *testing.T) {
 		t.Fatalf("%%+v dropped other fields: %s", out)
 	}
 }
+
+func TestOptionsAndAuthResolutionRedactOpaqueSecretsUnderSensitiveKeys(t *testing.T) {
+	t.Parallel()
+
+	secrets := []string{
+		"opaque-bearer-123",
+		"opaque-apikey-456",
+		"opaque-aws-secret-789",
+		"opaque-auth-header-000",
+	}
+	opts := Options{
+		ProviderOptions: map[ProviderID]map[string]any{
+			ProviderAmazonBedrock: {
+				"bearer_token":      secrets[0],
+				"secret_access_key": secrets[2],
+				"region":            "us-east-1",
+			},
+			ProviderOpenAI: {
+				"nested": map[string]any{
+					"apiKey":        secrets[1],
+					"authorization": secrets[3],
+				},
+			},
+		},
+	}
+	resolution := AuthResolution{
+		ProviderOptions: map[string]any{
+			"bearerToken": secrets[0],
+			"api_key":     secrets[1],
+		},
+	}
+	for _, verb := range []string{"%v", "%+v", "%#v"} {
+		for _, value := range []any{opts, &opts, resolution, &resolution} {
+			out := fmt.Sprintf(verb, value)
+			for _, secret := range secrets {
+				if strings.Contains(out, secret) {
+					t.Fatalf("%s of %T leaked %q: %s", verb, value, secret, out)
+				}
+			}
+		}
+	}
+	if out := fmt.Sprintf("%+v", opts); !strings.Contains(out, "us-east-1") {
+		t.Fatalf("%%+v dropped non-sensitive region field: %s", out)
+	}
+}

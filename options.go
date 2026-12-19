@@ -287,9 +287,58 @@ func redactedProviderOptionMap(values map[string]any) map[string]any {
 	}
 	redacted := make(map[string]any, len(values))
 	for key, value := range values {
+		if isSensitiveProviderOptionKey(key) {
+			redacted[key] = redactedSensitiveOptionValue(value)
+			continue
+		}
 		redacted[key] = redactedProviderOptionValue(value)
 	}
 	return redacted
+}
+
+func redactedSensitiveOptionValue(value any) any {
+	switch typed := value.(type) {
+	case string:
+		return redact.Secret(typed)
+	case []string:
+		out := make([]string, len(typed))
+		for i, item := range typed {
+			out[i] = redact.Secret(item)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, item := range typed {
+			out[i] = redactedSensitiveOptionValue(item)
+		}
+		return out
+	default:
+		return redactedProviderOptionValue(value)
+	}
+}
+
+func isSensitiveProviderOptionKey(key string) bool {
+	var normalized strings.Builder
+	for i := range len(key) {
+		c := key[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			normalized.WriteByte(c + ('a' - 'A'))
+		case c == '_' || c == '-' || c == ' ':
+			continue
+		default:
+			normalized.WriteByte(c)
+		}
+	}
+	switch normalized.String() {
+	case "apikey", "xapikey", "xgoogapikey",
+		"bearertoken", "accesstoken", "refreshtoken", "idtoken", "sessiontoken",
+		"clientsecret", "secretaccesskey", "authorization", "proxyauthorization",
+		"cfaigauthorization", "cookie", "setcookie":
+		return true
+	default:
+		return false
+	}
 }
 
 func redactedProviderOptionValue(value any) any {
