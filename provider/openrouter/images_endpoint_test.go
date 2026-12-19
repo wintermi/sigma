@@ -597,4 +597,56 @@ func TestGenerateImagesEndpointForwardsCountAndQuality(t *testing.T) {
 	if got := payload["quality"]; got != "high" {
 		t.Fatalf("quality = %#v, want \"high\"", got)
 	}
+
+	t.Run("provider option count accepts json.Number and ignores fractional floats", func(t *testing.T) {
+		t.Parallel()
+
+		for _, tt := range []struct {
+			name  string
+			opt   any
+			wantN any
+		}{
+			{name: "json.Number", opt: json.Number("3"), wantN: float64(3)},
+			{name: "whole float64", opt: float64(4), wantN: float64(4)},
+			{name: "fractional float64 ignored", opt: 2.7, wantN: nil},
+			{name: "NaN ignored", opt: math.NaN(), wantN: nil},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
+				reqs := make(chan capturedRequest, 1)
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					captureRequest(t, reqs, r)
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"created":1,"data":[{"b64_json":"ZmFrZS1wbmc=","media_type":"image/png"}]}`)
+				}))
+				t.Cleanup(srv.Close)
+
+				reg := sigma.NewRegistry()
+				if err := reg.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(srv.URL))); err != nil {
+					t.Fatal(err)
+				}
+				if err := reg.RegisterImageModel(model); err != nil {
+					t.Fatal(err)
+				}
+				c := sigma.NewClient(sigma.WithRegistry(reg))
+				if _, err := c.GenerateImages(
+					context.Background(),
+					model,
+					sigma.ImageRequest{Prompt: "a storefront"},
+					sigma.WithImageAPIKey("key"),
+					sigma.WithImageProviderOption(sigma.ProviderOpenRouter, "n", tt.opt),
+				); err != nil {
+					t.Fatalf("GenerateImages returned error: %v", err)
+				}
+				var body map[string]any
+				if err := json.Unmarshal(receiveRequest(t, reqs).Body, &body); err != nil {
+					t.Fatal(err)
+				}
+				if got := body["n"]; got != tt.wantN {
+					t.Fatalf("n = %#v, want %#v", got, tt.wantN)
+				}
+			})
+		}
+	})
 }

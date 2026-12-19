@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -371,10 +372,24 @@ func intOption(options map[string]any, key string) (int, bool) {
 	switch v := value.(type) {
 	case int:
 		return v, true
+	case int32:
+		return int(v), true
 	case int64:
+		if v < math.MinInt || v > math.MaxInt {
+			return 0, false
+		}
 		return int(v), true
 	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < float64(math.MinInt) || v >= float64(math.MaxInt) {
+			return 0, false
+		}
 		return int(v), true
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil || n < math.MinInt || n > math.MaxInt {
+			return 0, false
+		}
+		return int(n), true
 	default:
 		return 0, false
 	}
