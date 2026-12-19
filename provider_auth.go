@@ -30,13 +30,15 @@ type AuthResolution struct {
 	Source          string
 }
 
-// Format prints the resolution with its credential, header values, and
-// provider environment values redacted, since environment values can be API
-// keys.
+// Format prints the resolution with its credential, header values, provider
+// environment values, and recognized secrets in routing fields redacted, since
+// environment values and URLs can carry API keys.
 func (r AuthResolution) Format(state fmt.State, verb rune) {
 	type plain AuthResolution
 	redacted := plain(r)
+	redacted.BaseURL = redact.String(r.BaseURL)
 	redacted.Headers = redactedHeaderMap(r.Headers)
+	redacted.ProviderOptions = redactedProviderOptionMap(r.ProviderOptions)
 	if r.ProviderEnv != nil {
 		redacted.ProviderEnv = make(map[string]string, len(r.ProviderEnv))
 		for name, value := range r.ProviderEnv {

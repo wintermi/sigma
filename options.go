@@ -174,6 +174,17 @@ type BedrockOptions struct {
 	AdditionalModelResponseFieldPaths []string
 }
 
+// Format prints BedrockOptions with BearerToken redacted, so logging with any
+// fmt verb does not expose credentials.
+func (o BedrockOptions) Format(state fmt.State, verb rune) {
+	type plain BedrockOptions
+	redacted := plain(o)
+	if redacted.BearerToken != "" {
+		redacted.BearerToken = redact.Secret(redacted.BearerToken)
+	}
+	_, _ = fmt.Fprintf(state, fmt.FormatString(state, verb), redacted)
+}
+
 // StructuredOutputType identifies provider-neutral structured-output modes.
 type StructuredOutputType string
 
@@ -247,8 +258,9 @@ func WithTemperature(temperature float64) Option {
 	}
 }
 
-// Format prints options with APIKey and header values redacted, so logging
-// options with any fmt verb does not expose credentials.
+// Format prints options with APIKey, header values, and recognized secrets in
+// provider options redacted, so logging options with any fmt verb does not
+// expose credentials.
 func (o Options) Format(state fmt.State, verb rune) {
 	type plain Options
 	redacted := plain(o)
@@ -256,7 +268,49 @@ func (o Options) Format(state fmt.State, verb rune) {
 		redacted.APIKey = redact.Secret(redacted.APIKey)
 	}
 	redacted.Headers = redactedHeaderMap(o.Headers)
+	if o.ProviderOptions != nil {
+		redacted.ProviderOptions = make(map[ProviderID]map[string]any, len(o.ProviderOptions))
+		for provider, values := range o.ProviderOptions {
+			redacted.ProviderOptions[provider] = redactedProviderOptionMap(values)
+		}
+	}
 	_, _ = fmt.Fprintf(state, fmt.FormatString(state, verb), redacted)
+}
+
+func redactedProviderOptionMap(values map[string]any) map[string]any {
+	if values == nil {
+		return nil
+	}
+	redacted := make(map[string]any, len(values))
+	for key, value := range values {
+		redacted[key] = redactedProviderOptionValue(value)
+	}
+	return redacted
+}
+
+func redactedProviderOptionValue(value any) any {
+	switch typed := value.(type) {
+	case string:
+		return redact.String(typed)
+	case map[string]any:
+		return redactedProviderOptionMap(typed)
+	case map[string]string:
+		return redactedHeaderMap(typed)
+	case []any:
+		out := make([]any, len(typed))
+		for i, item := range typed {
+			out[i] = redactedProviderOptionValue(item)
+		}
+		return out
+	case []string:
+		out := make([]string, len(typed))
+		for i, item := range typed {
+			out[i] = redact.String(item)
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 func redactedHeaderMap(headers map[string]string) map[string]string {
