@@ -325,6 +325,7 @@ func (o *assistantOutput) reset() {
 }
 
 func conversationTools(model sigma.Model, tools []sigma.Tool) ([]map[string]any, error) {
+	supportsStrict := mistralSupportsStrictTools(model)
 	converted := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
 		if tool.ProviderDefinedType != "" {
@@ -336,7 +337,7 @@ func conversationTools(model sigma.Model, tools []sigma.Tool) ([]map[string]any,
 			continue
 		}
 		strict, hasStrict := tool.ProviderMetadata["strict"].(bool)
-		parameters, err := mistralToolParameters(tool, strict)
+		parameters, err := mistralToolParameters(tool, supportsStrict && strict)
 		if err != nil {
 			return nil, err
 		}
@@ -345,7 +346,7 @@ func conversationTools(model sigma.Model, tools []sigma.Tool) ([]map[string]any,
 			"description": tool.Description,
 			"parameters":  parameters,
 		}
-		if hasStrict {
+		if supportsStrict && hasStrict {
 			function["strict"] = strict
 		}
 		converted = append(converted, map[string]any{
@@ -354,6 +355,19 @@ func conversationTools(model sigma.Model, tools []sigma.Tool) ([]map[string]any,
 		})
 	}
 	return converted, nil
+}
+
+// mistralSupportsStrictTools reports whether model opts into strict
+// schema-constrained tools. Strict tools are off by default on Mistral because
+// constrained decoding can stall tool calls on models such as Mistral Large 4.
+func mistralSupportsStrictTools(model sigma.Model) bool {
+	if value, ok := model.ProviderMetadata["supportsStrictTools"].(bool); ok {
+		return value
+	}
+	if value, ok := model.ProviderMetadata["supportsStrictMode"].(bool); ok {
+		return value
+	}
+	return false
 }
 
 func mistralToolParameters(tool sigma.Tool, strict bool) (any, error) {

@@ -594,14 +594,17 @@ func TestConversationsSerializesStrictFunctionToolMetadata(t *testing.T) {
 
 	tests := []struct {
 		name       string
+		modelMeta  map[string]any
 		metadata   map[string]any
 		hasStrict  bool
 		wantStrict bool
 	}{
-		{name: "absent"},
-		{name: "non boolean", metadata: map[string]any{"strict": "true"}},
-		{name: "enabled", metadata: map[string]any{"strict": true}, hasStrict: true, wantStrict: true},
-		{name: "disabled", metadata: map[string]any{"strict": false}, hasStrict: true},
+		{name: "default omits strict even when requested", metadata: map[string]any{"strict": true}},
+		{name: "opted in absent", modelMeta: map[string]any{"supportsStrictTools": true}},
+		{name: "opted in non boolean", modelMeta: map[string]any{"supportsStrictTools": true}, metadata: map[string]any{"strict": "true"}},
+		{name: "opted in enabled", modelMeta: map[string]any{"supportsStrictTools": true}, metadata: map[string]any{"strict": true}, hasStrict: true, wantStrict: true},
+		{name: "opted in via supportsStrictMode", modelMeta: map[string]any{"supportsStrictMode": true}, metadata: map[string]any{"strict": true}, hasStrict: true, wantStrict: true},
+		{name: "opted in disabled", modelMeta: map[string]any{"supportsStrictTools": true}, metadata: map[string]any{"strict": false}, hasStrict: true},
 	}
 
 	for _, tt := range tests {
@@ -618,6 +621,14 @@ func TestConversationsSerializesStrictFunctionToolMetadata(t *testing.T) {
 
 			providerID := sigma.ProviderID("mistral-strict-function-tools-test")
 			model := mistralTestModel(providerID)
+			if len(tt.modelMeta) > 0 {
+				if model.ProviderMetadata == nil {
+					model.ProviderMetadata = make(map[string]any)
+				}
+				for key, value := range tt.modelMeta {
+					model.ProviderMetadata[key] = value
+				}
+			}
 			client := mistralTestClient(t, providerID, model, server.URL)
 			schema := sigma.Schema{
 				"type": "object",
