@@ -798,3 +798,128 @@ func TestGenerateAndStreamImagesResolveClientRegistryOverrides(t *testing.T) {
 		}
 	})
 }
+
+func TestGenerateImagesAccountsRoutedServingModelPricing(t *testing.T) {
+	t.Parallel()
+
+	t.Run("openrouter/auto routed to catalog image model bills against serving model", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-auto-routed",
+				"model": "google/gemini-3-pro-image",
+				"choices": [{
+					"finish_reason": "stop",
+					"message": {
+						"content": null,
+						"images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1hZ2U="}}]
+					}
+				}],
+				"usage": {
+					"prompt_tokens": 500,
+					"completion_tokens": 1100,
+					"total_tokens": 1600,
+					"completion_tokens_details": {"image_tokens": 1000}
+				}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		autoModel := openRouterImageModel()
+		autoModel.ID = "openrouter/auto"
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(autoModel); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			autoModel,
+			sigma.ImageRequest{Prompt: "a compass"},
+			sigma.WithImageAPIKey("key"),
+		)
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		if result.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("result.Model = %q, want google/gemini-3-pro-image", result.Model)
+		}
+		if result.Usage == nil || result.Usage.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("usage = %#v, want model google/gemini-3-pro-image", result.Usage)
+		}
+		// 500 * $2/M + 100 * $12/M + 1000 * $120/M = 0.001 + 0.0012 + 0.12 = 0.1222
+		wantTotal := 0.1222
+		if result.Cost == nil || math.Abs(result.Cost.TotalCost-wantTotal) > 1e-12 {
+			t.Fatalf("cost = %#v, want total %.6f", result.Cost, wantTotal)
+		}
+	})
+
+	t.Run("unregistered reported snapshot ID retains requested model rates", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-snapshot-routed",
+				"model": "google/gemini-3-pro-image-20261201",
+				"choices": [{
+					"finish_reason": "stop",
+					"message": {
+						"content": null,
+						"images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1hZ2U="}}]
+					}
+				}],
+				"usage": {
+					"prompt_tokens": 500,
+					"completion_tokens": 1000,
+					"total_tokens": 1500,
+					"completion_tokens_details": {"image_tokens": 1000}
+				}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		geminiModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "google/gemini-3-pro-image")
+		if !ok {
+			t.Fatal("missing google/gemini-3-pro-image in catalog")
+		}
+		geminiModel.ProviderMetadata = cloneMetadataWithoutBaseURL(geminiModel.ProviderMetadata)
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(geminiModel); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			geminiModel,
+			sigma.ImageRequest{Prompt: "a lighthouse"},
+			sigma.WithImageAPIKey("key"),
+		)
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		if result.Model != "google/gemini-3-pro-image-20261201" {
+			t.Fatalf("result.Model = %q, want google/gemini-3-pro-image-20261201", result.Model)
+		}
+		if result.Usage == nil || result.Usage.Model != "google/gemini-3-pro-image-20261201" {
+			t.Fatalf("usage = %#v, want model google/gemini-3-pro-image-20261201", result.Usage)
+		}
+		// 500 * $2/M + 1000 * $120/M = 0.001 + 0.12 = 0.121
+		wantTotal := 0.121
+		if result.Cost == nil || math.Abs(result.Cost.TotalCost-wantTotal) > 1e-12 {
+			t.Fatalf("cost = %#v, want fallback total %.6f", result.Cost, wantTotal)
+		}
+	})
+}

@@ -694,6 +694,7 @@ type chatResponse struct {
 
 type imagesEndpointResponse struct {
 	Created int64                `json:"created"`
+	Model   string               `json:"model"`
 	Data    []imagesEndpointItem `json:"data"`
 	Usage   json.RawMessage      `json:"usage"`
 	Error   *responseError       `json:"error"`
@@ -750,12 +751,13 @@ func decodeImagesEndpointResponse(body []byte, model sigma.ImageModel) (sigma.As
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
-	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
+	billedModel := accountingImageModel(model, decoded.Model)
+	usagePtr, costPtr := accountImageResponseUsage(billedModel, decoded.Usage)
 	if decoded.Error != nil {
-		return failedGeneration(model, body, *decoded.Error, "", usagePtr, costPtr)
+		return failedGeneration(billedModel, body, *decoded.Error, "", usagePtr, costPtr)
 	}
 	if len(decoded.Data) == 0 {
-		return failedGeneration(model, body, responseError{Message: "Provider returned no images"}, "", usagePtr, costPtr)
+		return failedGeneration(billedModel, body, responseError{Message: "Provider returned no images"}, "", usagePtr, costPtr)
 	}
 	outputs := make([]sigma.ImageInput, 0, len(decoded.Data))
 	for _, item := range decoded.Data {
@@ -768,20 +770,20 @@ func decodeImagesEndpointResponse(body []byte, model sigma.ImageModel) (sigma.As
 		}
 		mediaType := strings.TrimSpace(item.MediaType)
 		if mediaType == "" {
-			return failedGeneration(model, body, responseError{Message: "Provider returned an image without a media type"}, "", usagePtr, costPtr)
+			return failedGeneration(billedModel, body, responseError{Message: "Provider returned an image without a media type"}, "", usagePtr, costPtr)
 		}
 		outputs = append(outputs, sigma.ImageOutputData(mediaType, item.B64JSON))
 	}
 	if len(outputs) == 0 {
-		return failedGeneration(model, body, responseError{Message: "Provider returned no inline image data"}, "", usagePtr, costPtr)
+		return failedGeneration(billedModel, body, responseError{Message: "Provider returned no inline image data"}, "", usagePtr, costPtr)
 	}
 	images := sigma.AssistantImages{
 		Images:     outputs,
 		StopReason: sigma.StopReasonEndTurn,
 		Usage:      usagePtr,
 		Cost:       costPtr,
-		Model:      model.ID,
-		Provider:   model.Provider,
+		Model:      billedModel.ID,
+		Provider:   billedModel.Provider,
 	}
 	if decoded.Created > 0 {
 		images.ProviderMetadata = map[string]any{"created": decoded.Created}
@@ -794,24 +796,25 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
-	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
+	billedModel := accountingImageModel(model, decoded.Model)
+	usagePtr, costPtr := accountImageResponseUsage(billedModel, decoded.Usage)
 	// OpenRouter reports some failed generations in a 200 response.
 	if decoded.Error != nil {
-		return failedGeneration(model, body, *decoded.Error, decoded.ID, usagePtr, costPtr)
+		return failedGeneration(billedModel, body, *decoded.Error, decoded.ID, usagePtr, costPtr)
 	}
 	if len(decoded.Choices) == 0 {
-		return failedGeneration(model, body, responseError{Message: "Provider returned no choices"}, decoded.ID, usagePtr, costPtr)
+		return failedGeneration(billedModel, body, responseError{Message: "Provider returned no choices"}, decoded.ID, usagePtr, costPtr)
 	}
 	if choice := decoded.Choices[0]; choice.Error != nil {
-		return failedGeneration(model, body, *choice.Error, decoded.ID, usagePtr, costPtr)
+		return failedGeneration(billedModel, body, *choice.Error, decoded.ID, usagePtr, costPtr)
 	} else if choice.FinishReason == "error" {
-		return failedGeneration(model, body, responseError{Code: "error", Message: "Provider finish_reason: error"}, decoded.ID, usagePtr, costPtr)
+		return failedGeneration(billedModel, body, responseError{Code: "error", Message: "Provider finish_reason: error"}, decoded.ID, usagePtr, costPtr)
 	}
 
 	images := sigma.AssistantImages{
 		ResponseID: decoded.ID,
-		Model:      providerModel(decoded.Model, model.ID),
-		Provider:   model.Provider,
+		Model:      billedModel.ID,
+		Provider:   billedModel.Provider,
 		Usage:      usagePtr,
 		Cost:       costPtr,
 		ProviderMetadata: map[string]any{
@@ -828,13 +831,13 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	images.StopReason = stopReason(choice.FinishReason)
 	content, err := outputContent(choice.Message.Content)
 	if err != nil {
-		return sigma.AssistantImages{Model: images.Model, Provider: model.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
+		return sigma.AssistantImages{Model: images.Model, Provider: billedModel.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 	}
 	images.Images = append(images.Images, content...)
 	for _, image := range choice.Message.Images {
 		output, err := outputImage(image)
 		if err != nil {
-			return sigma.AssistantImages{Model: images.Model, Provider: model.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
+			return sigma.AssistantImages{Model: images.Model, Provider: billedModel.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 		}
 		images.Images = append(images.Images, output)
 	}
@@ -846,9 +849,20 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	// image that was asked for.
 	if !hasImage(images.Images) && (images.StopReason == sigma.StopReasonEndTurn || images.StopReason == sigma.StopReasonUnknown) {
 		images.StopReason = sigma.StopReasonError
-		return images, sigma.NewProviderError(model.Provider, sigma.API(sigma.ImageAPIOpenRouterImages), model.ID, http.StatusOK, "", 0, body, fmt.Errorf("openrouter images: response has no images: %w", sigma.ErrProviderResponse))
+		return images, sigma.NewProviderError(billedModel.Provider, sigma.API(sigma.ImageAPIOpenRouterImages), billedModel.ID, http.StatusOK, "", 0, body, fmt.Errorf("openrouter images: response has no images: %w", sigma.ErrProviderResponse))
 	}
 	return images, nil
+}
+
+func accountingImageModel(requested sigma.ImageModel, reported string) sigma.ImageModel {
+	if reported == "" || sigma.ModelID(reported) == requested.ID {
+		return requested
+	}
+	if resolved, ok := sigma.GetImageModel(requested.Provider, sigma.ModelID(reported)); ok {
+		return resolved
+	}
+	requested.ID = sigma.ModelID(reported)
+	return requested
 }
 
 // failedGeneration reports a generation that failed inside a successful HTTP
@@ -907,13 +921,6 @@ func hasImage(outputs []sigma.ImageInput) bool {
 		}
 	}
 	return false
-}
-
-func providerModel(providerModel string, fallback sigma.ModelID) sigma.ModelID {
-	if providerModel == "" {
-		return fallback
-	}
-	return sigma.ModelID(providerModel)
 }
 
 func outputContent(content json.RawMessage) ([]sigma.ImageInput, error) {
