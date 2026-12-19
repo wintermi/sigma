@@ -264,15 +264,21 @@ type OpenAICodexResponsesConfig struct {
 
 // ImageModel describes a provider image model available through sigma.
 type ImageModel struct {
-	ID               ModelID        `json:"id"`
-	Provider         ProviderID     `json:"provider"`
-	API              ImageAPI       `json:"api,omitempty"`
-	Name             string         `json:"name,omitempty"`
-	MaxWidth         int            `json:"maxWidth,omitempty"`
-	MaxHeight        int            `json:"maxHeight,omitempty"`
-	SupportedSizes   []string       `json:"supportedSizes,omitempty"`
-	SupportedFormats []string       `json:"supportedFormats,omitempty"`
-	ProviderMetadata map[string]any `json:"providerMetadata,omitempty"`
+	ID                            ModelID        `json:"id"`
+	Provider                      ProviderID     `json:"provider"`
+	API                           ImageAPI       `json:"api,omitempty"`
+	Name                          string         `json:"name,omitempty"`
+	MaxWidth                      int            `json:"maxWidth,omitempty"`
+	MaxHeight                     int            `json:"maxHeight,omitempty"`
+	SupportedSizes                []string       `json:"supportedSizes,omitempty"`
+	SupportedFormats              []string       `json:"supportedFormats,omitempty"`
+	InputCostPerMillion           float64        `json:"inputCostPerMillion,omitempty"`
+	OutputCostPerMillion          float64        `json:"outputCostPerMillion,omitempty"`
+	ImageOutputCostPerMillion     float64        `json:"imageOutputCostPerMillion,omitempty"`
+	CacheReadInputCostPerMillion  float64        `json:"cacheReadInputCostPerMillion,omitempty"`
+	CacheWriteInputCostPerMillion float64        `json:"cacheWriteInputCostPerMillion,omitempty"`
+	CostCurrency                  string         `json:"costCurrency,omitempty"`
+	ProviderMetadata              map[string]any `json:"providerMetadata,omitempty"`
 }
 
 // EmbeddingModel describes a provider embedding model available through sigma.

@@ -1,0 +1,372 @@
+// Copyright (c) 2026 Matthew Winter
+//
+// This source code is licensed under the MIT license found in the LICENSE file
+// in the root directory of this source tree.
+
+package openrouter_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/wintermi/sigma"
+	"github.com/wintermi/sigma/provider/openrouter"
+)
+
+func TestGenerateImagesRoutesImagesOnlyModelsToImagesEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []sigma.ModelID{
+		"black-forest-labs/flux.2-pro",
+		"bytedance-seed/seedream-5-0-pro",
+		"recraft/recraft-v4.1",
+		"openai/gpt-image-2",
+	} {
+		t.Run(string(id), func(t *testing.T) {
+			t.Parallel()
+
+			catalogModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, id)
+			if !ok {
+				t.Fatalf("missing generated OpenRouter image model %s", id)
+			}
+
+			requests := make(chan capturedRequest, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				captureRequest(t, requests, r)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{
+					"created": 1790885807,
+					"data": [
+						{"b64_json": "ZmFrZS1wbmc=", "media_type": "image/png"},
+						{"b64_json": "data:image/webp;base64,ZmFrZS13ZWJw"}
+					],
+					"usage": {
+						"prompt_tokens": 12,
+						"completion_tokens": 4175,
+						"total_tokens": 4187,
+						"cost": 0.041
+					}
+				}`)
+			}))
+			t.Cleanup(server.Close)
+
+			registry := sigma.NewRegistry()
+			if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+				t.Fatal(err)
+			}
+			model := catalogModel
+			model.ProviderMetadata = cloneMetadataWithoutBaseURL(model.ProviderMetadata)
+			if err := registry.RegisterImageModel(model); err != nil {
+				t.Fatal(err)
+			}
+			client := sigma.NewClient(sigma.WithRegistry(registry))
+
+			result, err := client.GenerateImages(
+				context.Background(),
+				model,
+				sigma.ImageRequest{
+					Prompt: "Generate a dog",
+					Inputs: []sigma.ImageInput{
+						sigma.ImageText("Warm lighting"),
+						sigma.ImageData("image/jpeg", "aW5wdXQ="),
+					},
+					Size: "2K",
+				},
+				sigma.WithImageAPIKey("key"),
+				sigma.WithImageProviderOptions(sigma.ProviderOpenRouter, map[string]any{
+					"image_config": map[string]any{"aspect_ratio": "16:9"},
+					"provider":     map[string]any{"data_collection": "deny"},
+				}),
+			)
+			if err != nil {
+				t.Fatalf("GenerateImages returned error: %v", err)
+			}
+			if result.StopReason != sigma.StopReasonEndTurn {
+				t.Fatalf("stop reason = %q, want end-turn", result.StopReason)
+			}
+			wantImages := []sigma.ImageInput{
+				sigma.ImageOutputData("image/png", "ZmFrZS1wbmc="),
+				sigma.ImageOutputData("image/webp", "ZmFrZS13ZWJw"),
+			}
+			if !reflect.DeepEqual(result.Images, wantImages) {
+				t.Fatalf("images = %#v, want %#v", result.Images, wantImages)
+			}
+			if result.Usage == nil || result.Usage.InputTokens != 12 || result.Usage.OutputTokens != 4175 || result.Usage.TotalTokens != 4187 {
+				t.Fatalf("usage = %#v, want 12/4175/4187", result.Usage)
+			}
+			if result.Usage.ImageOutputTokens != nil {
+				t.Fatalf("ImageOutputTokens = %v, want nil when provider omits split", result.Usage.ImageOutputTokens)
+			}
+			if result.Cost == nil || result.Cost.ProviderReportedCost == nil || math.Abs(*result.Cost.ProviderReportedCost-0.041) > 1e-12 {
+				t.Fatalf("cost = %#v, want provider reported cost 0.041", result.Cost)
+			}
+
+			req := receiveRequest(t, requests)
+			if req.Path != "/images" {
+				t.Fatalf("request path = %q, want /images", req.Path)
+			}
+			var payload map[string]any
+			if err := json.Unmarshal(req.Body, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if got := payload["model"]; got != string(id) {
+				t.Fatalf("model = %v, want %s", got, id)
+			}
+			if got := payload["prompt"]; got != "Generate a dog\n\nWarm lighting" {
+				t.Fatalf("prompt = %q, want joined prompt", got)
+			}
+			if got := payload["response_format"]; got != "b64_json" {
+				t.Fatalf("response_format = %v, want b64_json", got)
+			}
+			if got := payload["aspect_ratio"]; got != "16:9" {
+				t.Fatalf("aspect_ratio = %v, want 16:9", got)
+			}
+			if got := payload["resolution"]; got != "2K" {
+				t.Fatalf("resolution = %v, want 2K", got)
+			}
+			refs, ok := payload["input_references"].([]any)
+			if !ok || len(refs) != 1 {
+				t.Fatalf("input_references = %#v, want 1 reference", payload["input_references"])
+			}
+			if _, hasMessages := payload["messages"]; hasMessages {
+				t.Fatalf("/images payload unexpectedly included messages: %#v", payload)
+			}
+		})
+	}
+}
+
+func TestGenerateImagesDualEndpointModelUsesChatCompletions(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captureRequest(t, requests, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aW1hZ2U="}}]}}]}`)
+	}))
+	t.Cleanup(server.Close)
+
+	model := openRouterImageModel()
+	model.ID = "custom/dual-endpoint"
+	model.ProviderMetadata = map[string]any{
+		"endpoints": []string{"/api/v1/images", "/api/v1/chat/completions"},
+	}
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterImageModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	if _, err := client.GenerateImages(context.Background(), model, sigma.ImageRequest{Prompt: "a cat"}, sigma.WithImageAPIKey("key")); err != nil {
+		t.Fatalf("GenerateImages returned error: %v", err)
+	}
+	if got := receiveRequest(t, requests).Path; got != "/chat/completions" {
+		t.Fatalf("request path = %q, want /chat/completions when both endpoints are listed", got)
+	}
+}
+
+func TestGenerateImagesEndpointErrorsAndMissingMediaType(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		body        string
+		wantMessage string
+	}{
+		{
+			name:        "empty data array",
+			body:        `{"data":[]}`,
+			wantMessage: "Provider returned no images",
+		},
+		{
+			name:        "missing media type rejects whole response",
+			body:        `{"created":1,"data":[{"b64_json":"ZmFrZS1wbmc=","media_type":"image/png"},{"b64_json":"ZmFrZS1wbmc="}]}`,
+			wantMessage: "Provider returned an image without a media type",
+		},
+		{
+			name:        "inline error body",
+			body:        `{"error":{"code":422,"message":"Resolution not supported"},"usage":{"prompt_tokens":5,"completion_tokens":0,"cost":0}}`,
+			wantMessage: "Resolution not supported",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, tt.body)
+			}))
+			t.Cleanup(server.Close)
+
+			model := openRouterImageModel()
+			model.ID = "black-forest-labs/flux.2-pro"
+			model.ProviderMetadata = map[string]any{"endpoints": []string{"/api/v1/images"}}
+
+			registry := sigma.NewRegistry()
+			if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+				t.Fatal(err)
+			}
+			if err := registry.RegisterImageModel(model); err != nil {
+				t.Fatal(err)
+			}
+			client := sigma.NewClient(sigma.WithRegistry(registry))
+			result, err := client.GenerateImages(context.Background(), model, sigma.ImageRequest{Prompt: "a compass"}, sigma.WithImageAPIKey("key"))
+			if !errors.Is(err, sigma.ErrProviderResponse) {
+				t.Fatalf("error = %v, want ErrProviderResponse", err)
+			}
+			if result.StopReason != sigma.StopReasonError {
+				t.Fatalf("stop reason = %q, want error", result.StopReason)
+			}
+			if len(result.Images) != 0 {
+				t.Fatalf("images = %#v, want empty on failure", result.Images)
+			}
+			var providerErr *sigma.ProviderError
+			if !errors.As(err, &providerErr) || providerErr.ProviderMessage != tt.wantMessage {
+				t.Fatalf("provider error = %#v, want message %q", providerErr, tt.wantMessage)
+			}
+		})
+	}
+}
+
+func TestGenerateImagesEndpointRequiresTextPrompt(t *testing.T) {
+	t.Parallel()
+
+	var called bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+	}))
+	t.Cleanup(server.Close)
+
+	model := openRouterImageModel()
+	model.ID = "black-forest-labs/flux.2-pro"
+	model.ProviderMetadata = map[string]any{"endpoints": []string{"/api/v1/images"}}
+
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterImageModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+	_, err := client.GenerateImages(
+		context.Background(),
+		model,
+		sigma.ImageRequest{Inputs: []sigma.ImageInput{sigma.ImageData("image/png", "aW1hZ2U=")}},
+		sigma.WithImageAPIKey("key"),
+	)
+	if err == nil || !strings.Contains(err.Error(), "text prompt is required") {
+		t.Fatalf("error = %v, want text prompt is required", err)
+	}
+	if called {
+		t.Fatal("server was called without a text prompt")
+	}
+}
+
+func TestGenerateImagesAccountsImageOutputPricingAndReportedCost(t *testing.T) {
+	t.Parallel()
+
+	t.Run("split image_tokens priced at ImageOutputCostPerMillion", func(t *testing.T) {
+		t.Parallel()
+
+		catalogModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "google/gemini-3-pro-image")
+		if !ok {
+			t.Fatal("missing google/gemini-3-pro-image in catalog")
+		}
+		if catalogModel.ImageOutputCostPerMillion != 120 {
+			t.Fatalf("ImageOutputCostPerMillion = %v, want 120", catalogModel.ImageOutputCostPerMillion)
+		}
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-split-1",
+				"choices": [{
+					"finish_reason": "stop",
+					"message": {
+						"content": null,
+						"images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1hZ2U="}}]
+					}
+				}],
+				"usage": {
+					"prompt_tokens": 15,
+					"completion_tokens": 2290,
+					"completion_tokens_details": {"reasoning_tokens": 1000, "image_tokens": 1120}
+				}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		model := catalogModel
+		model.ProviderMetadata = cloneMetadataWithoutBaseURL(model.ProviderMetadata)
+		if err := registry.RegisterImageModel(model); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(context.Background(), model, sigma.ImageRequest{Prompt: "a compass"}, sigma.WithImageAPIKey("key"))
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		if result.Usage == nil || result.Usage.ImageOutputTokens == nil || *result.Usage.ImageOutputTokens != 1120 {
+			t.Fatalf("usage = %#v, want ImageOutputTokens=1120", result.Usage)
+		}
+		wantOutput := (1120*120 + 1170*12) / 1_000_000.0
+		if result.Cost == nil || math.Abs(result.Cost.OutputCost-wantOutput) > 1e-12 {
+			t.Fatalf("cost = %#v, want OutputCost %.12f", result.Cost, wantOutput)
+		}
+		if result.Cost.ProviderReportedCost != nil {
+			t.Fatalf("ProviderReportedCost = %v, want nil when omitted", result.Cost.ProviderReportedCost)
+		}
+	})
+
+	t.Run("preserves reported zero cost on finish_reason error", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-err-zero",
+				"usage": {
+					"prompt_tokens": 12,
+					"completion_tokens": 556,
+					"cost": 0,
+					"is_byok": false
+				},
+				"choices": [{
+					"finish_reason": "error",
+					"message": {"role": "assistant", "content": null}
+				}]
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		client := openRouterTestClient(t, server.URL)
+		result, err := client.GenerateImages(context.Background(), openRouterImageModel(), sigma.ImageRequest{Prompt: "a compass"})
+		if !errors.Is(err, sigma.ErrProviderResponse) {
+			t.Fatalf("error = %v, want ErrProviderResponse", err)
+		}
+		if result.ResponseID != "gen-err-zero" {
+			t.Fatalf("ResponseID = %q, want gen-err-zero", result.ResponseID)
+		}
+		if result.Cost == nil || result.Cost.ProviderReportedCost == nil || *result.Cost.ProviderReportedCost != 0 {
+			t.Fatalf("cost = %#v, want ProviderReportedCost == 0", result.Cost)
+		}
+	})
+}

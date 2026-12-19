@@ -30,18 +30,27 @@ func TestGenerateImagesRequestsModelOutputModalities(t *testing.T) {
 		}
 		return model
 	}
+	imageOnlyChatModel := func() sigma.ImageModel {
+		model := openRouterImageModel()
+		model.ID = "custom/image-only-chat"
+		model.ProviderMetadata = map[string]any{
+			"outputModalities": []string{"image"},
+			"endpoints":        []string{"/api/v1/chat/completions"},
+		}
+		return model
+	}
 	tests := []struct {
 		name  string
 		model sigma.ImageModel
 		opts  []sigma.ImageOption
 		want  []string
 	}{
-		{name: "image-only catalog model", model: catalogModel("black-forest-labs/flux.2-pro"), want: []string{"image"}},
+		{name: "image-only chat model", model: imageOnlyChatModel(), want: []string{"image"}},
 		{name: "text-capable catalog model", model: catalogModel("google/gemini-2.5-flash-image"), want: []string{"image", "text"}},
 		{name: "model without modality metadata", model: openRouterImageModel(), want: []string{"image", "text"}},
 		{
 			name:  "explicit modalities option",
-			model: catalogModel("black-forest-labs/flux.2-pro"),
+			model: imageOnlyChatModel(),
 			opts:  []sigma.ImageOption{sigma.WithImageProviderOption(sigma.ProviderOpenRouter, "modalities", []string{"image", "text"})},
 			want:  []string{"image", "text"},
 		},

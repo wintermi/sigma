@@ -149,6 +149,73 @@ func modelCostRatesForUsage(model Model, usage Usage) ModelCostTier {
 	return rates
 }
 
+// CostForImageUsage calculates deterministic image-generation request cost from
+// model rates. When ImageOutputCostPerMillion is set, image output tokens are
+// priced separately from text/reasoning output tokens; if Usage.ImageOutputTokens
+// is nil, all OutputTokens are priced at ImageOutputCostPerMillion so missing
+// provider splits do not under-report image spend.
+func CostForImageUsage(model ImageModel, usage Usage) Cost {
+	inputCost := costForTokens(usage.InputTokens, model.InputCostPerMillion)
+	imageTokens := 0
+	if model.ImageOutputCostPerMillion > 0 {
+		if usage.ImageOutputTokens == nil {
+			imageTokens = max(0, usage.OutputTokens)
+		} else {
+			imageTokens = min(max(0, usage.OutputTokens), max(0, *usage.ImageOutputTokens))
+		}
+	}
+	textOutputTokens := max(0, usage.OutputTokens-imageTokens)
+	outputCost := costForTokens(textOutputTokens, model.OutputCostPerMillion) +
+		costForTokens(imageTokens, model.ImageOutputCostPerMillion)
+	cacheReadCost := costForTokens(usage.CacheReadInputTokens, model.CacheReadInputCostPerMillion)
+	shortCacheWriteTokens := max(0, usage.CacheWriteInputTokens-usage.LongCacheWriteInputTokens)
+	cacheWriteCost := costForTokens(shortCacheWriteTokens, model.CacheWriteInputCostPerMillion) +
+		costForTokens(usage.LongCacheWriteInputTokens, model.InputCostPerMillion*2)
+
+	return Cost{
+		InputCost:           inputCost,
+		OutputCost:          outputCost,
+		CacheReadInputCost:  cacheReadCost,
+		CacheWriteInputCost: cacheWriteCost,
+		TotalCost:           inputCost + outputCost + cacheReadCost + cacheWriteCost,
+		Currency:            imageCostCurrency(model),
+	}
+}
+
+// AccountImageUsage stamps usage with image model identity, preserves raw
+// provider usage, and calculates Sigma's estimated and provider-reported cost.
+func AccountImageUsage(model ImageModel, usage Usage, opts ...UsageAccountingOption) (Usage, Cost) {
+	config := usageAccountingConfig{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&config)
+		}
+	}
+
+	usage = usage.Clone()
+	usage.Provider = model.Provider
+	usage.Model = model.ID
+	if raw := usageRawMap(config.raw); raw != nil {
+		usage.Raw = raw
+	} else {
+		usage.Raw = usageRawMap(usage.Raw)
+	}
+
+	cost := CostForImageUsage(model, usage)
+	if config.providerReportedCost != nil {
+		reported := *config.providerReportedCost
+		cost.ProviderReportedCost = &reported
+		cost.ProviderReportedCurrency = config.providerReportedCurrency
+	} else if reported, currency, ok := providerReportedCostFromRaw(usage.Raw); ok {
+		cost.ProviderReportedCost = &reported
+		cost.ProviderReportedCurrency = currency
+	}
+	if config.estimatedCostAdjustment != nil {
+		config.estimatedCostAdjustment(&cost)
+	}
+	return usage, cost
+}
+
 // CostForEmbeddingUsage calculates deterministic embedding request cost from model rates.
 func CostForEmbeddingUsage(model EmbeddingModel, usage Usage) Cost {
 	inputCost := costForTokens(usage.InputTokens, model.InputCostPerMillion)
@@ -180,6 +247,13 @@ func embeddingCostCurrency(model EmbeddingModel) string {
 	return defaultCostCurrency
 }
 
+func imageCostCurrency(model ImageModel) string {
+	if model.CostCurrency != "" {
+		return model.CostCurrency
+	}
+	return defaultCostCurrency
+}
+
 func usageRawMap(raw any) map[string]any {
 	switch typed := raw.(type) {
 	case nil:
@@ -202,6 +276,7 @@ func usageRawMap(raw any) map[string]any {
 // Clone returns a copy of usage that shares no mutable state with it,
 // including its Raw provider payload.
 func (usage Usage) Clone() Usage {
+	usage.ImageOutputTokens = cloneIntPtr(usage.ImageOutputTokens)
 	usage.Raw = cloneUsageRawMap(usage.Raw)
 	return usage
 }
@@ -240,7 +315,7 @@ func providerReportedCostFromRaw(raw map[string]any) (float64, string, bool) {
 		return openRouterBYOKCost(raw)
 	}
 	for _, key := range []string{rawCostKey, "total_cost", "totalCost"} {
-		cost, ok := numericRawValue(raw[key])
+		cost, ok := validRawCost(raw[key])
 		if ok {
 			return cost, rawCurrency(raw), true
 		}

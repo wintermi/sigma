@@ -296,3 +296,112 @@ func TestCostForUsageZeroCostModel(t *testing.T) {
 		t.Fatalf("zero-cost model produced non-zero cost: %+v", cost)
 	}
 }
+
+func TestCostForImageUsageSeparatesImageAndTextOutput(t *testing.T) {
+	t.Parallel()
+
+	model := sigma.ImageModel{
+		ID:                            "google/gemini-3-pro-image",
+		Provider:                      sigma.ProviderOpenRouter,
+		InputCostPerMillion:           2,
+		OutputCostPerMillion:          12,
+		ImageOutputCostPerMillion:     120,
+		CacheReadInputCostPerMillion:  0.2,
+		CacheWriteInputCostPerMillion: 0.375,
+		CostCurrency:                  "USD",
+	}
+
+	intPtr := func(v int) *int { return &v }
+
+	tests := []struct {
+		name       string
+		usage      sigma.Usage
+		wantOutput float64
+		wantTotal  float64
+	}{
+		{
+			name: "split image and text output tokens",
+			usage: sigma.Usage{
+				InputTokens:       15,
+				OutputTokens:      2290,
+				ImageOutputTokens: intPtr(1120),
+			},
+			wantOutput: (1120*120 + 1170*12) / 1_000_000.0,
+			wantTotal:  (15*2 + 1120*120 + 1170*12) / 1_000_000.0,
+		},
+		{
+			name: "nil image output tokens conservatively uses image rate for all output",
+			usage: sigma.Usage{
+				OutputTokens: 1000,
+			},
+			wantOutput: 1000 * 120 / 1_000_000.0,
+			wantTotal:  1000 * 120 / 1_000_000.0,
+		},
+		{
+			name: "explicit zero image output tokens uses text output rate",
+			usage: sigma.Usage{
+				OutputTokens:      1000,
+				ImageOutputTokens: intPtr(0),
+			},
+			wantOutput: 1000 * 12 / 1_000_000.0,
+			wantTotal:  1000 * 12 / 1_000_000.0,
+		},
+		{
+			name: "image output tokens clamped to total output tokens",
+			usage: sigma.Usage{
+				OutputTokens:      500,
+				ImageOutputTokens: intPtr(900),
+			},
+			wantOutput: 500 * 120 / 1_000_000.0,
+			wantTotal:  500 * 120 / 1_000_000.0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := sigma.CostForImageUsage(model, tt.usage)
+			if math.Abs(got.OutputCost-tt.wantOutput) > 1e-12 {
+				t.Fatalf("OutputCost = %.12f, want %.12f", got.OutputCost, tt.wantOutput)
+			}
+			if math.Abs(got.TotalCost-tt.wantTotal) > 1e-12 {
+				t.Fatalf("TotalCost = %.12f, want %.12f", got.TotalCost, tt.wantTotal)
+			}
+		})
+	}
+}
+
+func TestAccountImageUsageClonesPointerAndReadsReportedCosts(t *testing.T) {
+	t.Parallel()
+
+	imageTokens := 1120
+	orig := sigma.Usage{
+		OutputTokens:      2000,
+		ImageOutputTokens: &imageTokens,
+	}
+	model := sigma.ImageModel{
+		ID:                        "google/gemini-3-pro-image",
+		Provider:                  sigma.ProviderOpenRouter,
+		OutputCostPerMillion:      12,
+		ImageOutputCostPerMillion: 120,
+	}
+
+	usage, cost := sigma.AccountImageUsage(model, orig, sigma.WithRawUsage(map[string]any{
+		"cost": float64(0.041),
+	}))
+	imageTokens = 0
+	if usage.ImageOutputTokens == nil || *usage.ImageOutputTokens != 1120 {
+		t.Fatalf("ImageOutputTokens = %v, want cloned 1120", usage.ImageOutputTokens)
+	}
+	if cost.ProviderReportedCost == nil || math.Abs(*cost.ProviderReportedCost-0.041) > 1e-12 {
+		t.Fatalf("ProviderReportedCost = %v, want 0.041", cost.ProviderReportedCost)
+	}
+
+	_, negativeCost := sigma.AccountImageUsage(model, orig, sigma.WithRawUsage(map[string]any{
+		"cost": float64(-1),
+	}))
+	if negativeCost.ProviderReportedCost != nil {
+		t.Fatalf("ProviderReportedCost = %v, want nil for negative reported cost", negativeCost.ProviderReportedCost)
+	}
+}

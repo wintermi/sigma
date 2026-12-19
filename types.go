@@ -576,6 +576,7 @@ func (b ContentBlock) Clone() ContentBlock {
 type Usage struct {
 	InputTokens               int            `json:"inputTokens,omitempty"`
 	OutputTokens              int            `json:"outputTokens,omitempty"`
+	ImageOutputTokens         *int           `json:"imageOutputTokens,omitempty"`
 	TotalTokens               int            `json:"totalTokens,omitempty"`
 	CacheReadInputTokens      int            `json:"cacheReadInputTokens,omitempty"`
 	CacheWriteInputTokens     int            `json:"cacheWriteInputTokens,omitempty"`

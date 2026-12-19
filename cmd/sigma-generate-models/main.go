@@ -525,6 +525,14 @@ func writeImageModel(b *bytes.Buffer, model modeldata.ImageModel) {
 	writeIntField(b, "MaxHeight", model.MaxHeight)
 	writeStringSliceField(b, "SupportedSizes", "", model.SupportedSizes)
 	writeStringSliceField(b, "SupportedFormats", "", model.SupportedFormats)
+	if model.Cost.Unit == "million tokens" {
+		writeFloatField(b, "InputCostPerMillion", model.Cost.Values["input"])
+		writeFloatField(b, "OutputCostPerMillion", model.Cost.Values["output"])
+		writeFloatField(b, "ImageOutputCostPerMillion", model.Cost.Values["imageOutput"])
+		writeFloatField(b, "CacheReadInputCostPerMillion", model.Cost.Values["cacheRead"])
+		writeFloatField(b, "CacheWriteInputCostPerMillion", model.Cost.Values["cacheWrite"])
+		writeStringField(b, "CostCurrency", "", model.Cost.Currency)
+	}
 	writeProviderMetadataField(b, imageProviderMetadata(model))
 	b.WriteString("\t},\n")
 }

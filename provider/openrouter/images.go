@@ -26,11 +26,13 @@ import (
 const (
 	DefaultBaseURL = "https://openrouter.ai/api/v1"
 
-	providerOptionBaseURL      = "base_url"
-	providerOptionBaseURLCamel = "baseURL"
-	providerOptionEndpoint     = "endpoint"
-	providerOptionExtraBody    = "extra_body"
-	providerOptionExtraBodyGo  = "extraBody"
+	providerOptionBaseURL       = "base_url"
+	providerOptionBaseURLCamel  = "baseURL"
+	providerOptionEndpoint      = "endpoint"
+	providerOptionImageEndpoint = "image_endpoint"
+	providerOptionImageEndCamel = "imageEndpoint"
+	providerOptionExtraBody     = "extra_body"
+	providerOptionExtraBodyGo   = "extraBody"
 )
 
 // ImagesProvider adapts OpenRouter image-capable chat completions to sigma.
@@ -99,18 +101,25 @@ func (p *ImagesProvider) API() sigma.ImageAPI {
 	return sigma.ImageAPIOpenRouterImages
 }
 
-// Generate sends req to OpenRouter's non-streaming Chat Completions image path.
+// Generate sends req to OpenRouter's /images or non-streaming /chat/completions
+// image endpoint depending on the model's advertised endpoints and options.
 func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (_ sigma.AssistantImages, resultErr error) {
 	defer func() { resultErr = redact.Error(resultErr) }()
 	ctx, cancel := sigma.ContextWithRequestTimeout(ctx, opts)
 	defer cancel()
 
+	var isImagesEndpoint bool
 	resp, err := sigma.DoHTTPWithRetry(
 		ctx,
 		p.httpClient(opts),
 		opts,
 		func(ctx context.Context) (*http.Request, error) {
-			return p.newRequest(ctx, model, req, opts)
+			httpReq, usesImages, err := p.newRequest(ctx, model, req, opts)
+			if err != nil {
+				return nil, err
+			}
+			isImagesEndpoint = usesImages
+			return httpReq, nil
 		},
 		func(resp *http.Response) *sigma.ProviderError {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -140,6 +149,9 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, providerError(resp, model, respBody, nil)
 	}
 
+	if isImagesEndpoint {
+		return decodeImagesEndpointResponse(respBody, model)
+	}
 	return decodeResponse(respBody, model)
 }
 
@@ -175,9 +187,9 @@ func readBoundedBody(reader io.Reader, limit int64, contentLength int64) ([]byte
 
 var errImageResponseTooLarge = errors.New("openrouter images: response exceeds 64 MiB limit")
 
-func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (*http.Request, error) {
+func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (*http.Request, bool, error) {
 	if opts.AuthResolver == nil {
-		return nil, &sigma.Error{
+		return nil, false, &sigma.Error{
 			Code:     sigma.ErrorUnsupported,
 			Message:  "openrouter images: auth resolver is required",
 			Provider: model.Provider,
@@ -186,24 +198,29 @@ func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel,
 	}
 	opts, credential, err := sigma.ResolveAuthForRequest(ctx, authModel(model), opts)
 	if err != nil {
-		return nil, fmt.Errorf("openrouter images: resolve auth: %w", err)
+		return nil, false, fmt.Errorf("openrouter images: resolve auth: %w", err)
 	}
-	payload, err := payload(model, req, opts)
+	endpoint, isImagesEndpoint, err := p.endpoint(model, opts)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	body, err := json.Marshal(payload)
+	var bodyMap map[string]any
+	if isImagesEndpoint {
+		bodyMap, err = imagesEndpointPayload(model, req, opts)
+	} else {
+		bodyMap, err = payload(model, req, opts)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("openrouter images: encode request: %w", err)
+		return nil, false, err
+	}
+	body, err := json.Marshal(bodyMap)
+	if err != nil {
+		return nil, false, fmt.Errorf("openrouter images: encode request: %w", err)
 	}
 
-	endpoint, err := p.endpoint(opts)
-	if err != nil {
-		return nil, err
-	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -219,9 +236,103 @@ func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel,
 	}
 	sigma.ApplySuppressedHeaders(httpReq.Header, opts)
 	if err := sigma.RunImagePayloadDebugHooks(ctx, opts, model.Provider, sigma.ImageAPIOpenRouterImages, model.ID, body, httpReq.Header); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return httpReq, nil
+	return httpReq, isImagesEndpoint, nil
+}
+
+func imagesEndpointPayload(model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (map[string]any, error) {
+	var promptParts []string
+	if text := strings.TrimSpace(req.Prompt); text != "" {
+		promptParts = append(promptParts, text)
+	}
+	var inputReferences []map[string]any
+	for _, input := range req.Inputs {
+		switch input.Type {
+		case sigma.ImageInputText:
+			if text := strings.TrimSpace(input.Text); text != "" {
+				promptParts = append(promptParts, text)
+			}
+		case sigma.ImageInputImage:
+			imageURL, err := inputImageURL(input)
+			if err != nil {
+				return nil, err
+			}
+			inputReferences = append(inputReferences, map[string]any{
+				"type": "image_url",
+				"image_url": map[string]any{
+					"url": imageURL,
+				},
+			})
+		default:
+			return nil, fmt.Errorf("openrouter images: unsupported input type %q", input.Type)
+		}
+	}
+	prompt := strings.TrimSpace(strings.Join(promptParts, "\n\n"))
+	if prompt == "" {
+		return nil, fmt.Errorf("openrouter images: text prompt is required")
+	}
+
+	body := map[string]any{
+		"model":           string(modelID(model, req)),
+		"prompt":          prompt,
+		"response_format": "b64_json",
+	}
+	options := providerOptions(opts)
+	aspectRatio, resolution := imagesSizeAndAspectRatio(req, options)
+	if aspectRatio != "" {
+		body["aspect_ratio"] = aspectRatio
+	}
+	if resolution != "" {
+		body["resolution"] = resolution
+	}
+	if len(inputReferences) > 0 {
+		body["input_references"] = inputReferences
+	}
+	if len(opts.Metadata) > 0 {
+		body["metadata"] = copyAnyMap(opts.Metadata)
+	}
+	if routing := routing(opts); len(routing) > 0 {
+		body["provider"] = routing
+	}
+	for key, value := range extraBody(opts) {
+		body[key] = value
+	}
+	return body, nil
+}
+
+func imagesSizeAndAspectRatio(req sigma.ImageRequest, options map[string]any) (string, string) {
+	var aspectRatio, resolution string
+	if req.Size != "" {
+		if mapped := aspectRatioForSize(req.Size); mapped != "" {
+			aspectRatio = mapped
+		} else {
+			resolution = req.Size
+		}
+	}
+	for _, key := range []string{"image_config", "imageConfig"} {
+		cfg, ok := mapOption(options, key)
+		if !ok {
+			continue
+		}
+		if value, ok := stringOption(cfg, "aspect_ratio"); ok {
+			aspectRatio = value
+		}
+		if value, ok := stringOption(cfg, "resolution"); ok {
+			resolution = value
+		} else if value, ok := stringOption(cfg, "image_size"); ok {
+			resolution = value
+		}
+	}
+	if value, ok := stringOption(options, "aspect_ratio"); ok {
+		aspectRatio = value
+	} else if value, ok := stringOption(options, "aspectRatio"); ok {
+		aspectRatio = value
+	}
+	if value, ok := stringOption(options, "resolution"); ok {
+		resolution = value
+	}
+	return aspectRatio, resolution
 }
 
 func payload(model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (map[string]any, error) {
@@ -425,10 +536,12 @@ func authModel(model sigma.ImageModel) sigma.Model {
 	}
 }
 
-func (p *ImagesProvider) endpoint(opts sigma.Options) (string, error) {
+func (p *ImagesProvider) endpoint(model sigma.ImageModel, opts sigma.Options) (string, bool, error) {
 	options := providerOptions(opts)
 	if endpoint, ok := stringOption(options, providerOptionEndpoint); ok {
-		return endpoint, nil
+		parsed, err := url.Parse(endpoint)
+		isImages := err == nil && isImagesEndpointPath(parsed.Path)
+		return endpoint, isImages, nil
 	}
 	baseURL := p.baseURL
 	if baseURL == "" {
@@ -442,9 +555,48 @@ func (p *ImagesProvider) endpoint(opts sigma.Options) (string, error) {
 	baseURL = strings.TrimRight(baseURL, "/")
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return "", fmt.Errorf("openrouter images: invalid base URL %q", baseURL)
+		return "", false, fmt.Errorf("openrouter images: invalid base URL %q", baseURL)
 	}
-	return baseURL + "/chat/completions", nil
+	if usesImagesEndpoint(model, options) {
+		return baseURL + "/images", true, nil
+	}
+	return baseURL + "/chat/completions", false, nil
+}
+
+func usesImagesEndpoint(model sigma.ImageModel, options map[string]any) bool {
+	if value, ok := stringOption(options, providerOptionImageEndpoint); ok {
+		return isImagesEndpointPath(value)
+	}
+	if value, ok := stringOption(options, providerOptionImageEndCamel); ok {
+		return isImagesEndpointPath(value)
+	}
+	if value, ok := stringOption(model.ProviderMetadata, providerOptionImageEndCamel); ok {
+		return isImagesEndpointPath(value)
+	}
+	if endpoints, ok := stringSliceOption(model.ProviderMetadata, "endpoints"); ok && len(endpoints) > 0 {
+		hasImages := false
+		hasChat := false
+		for _, ep := range endpoints {
+			if isImagesEndpointPath(ep) {
+				hasImages = true
+			}
+			if isChatCompletionsEndpointPath(ep) {
+				hasChat = true
+			}
+		}
+		return hasImages && !hasChat
+	}
+	return false
+}
+
+func isImagesEndpointPath(path string) bool {
+	trimmed := strings.TrimRight(strings.TrimSpace(path), "/")
+	return trimmed == "/images" || strings.HasSuffix(trimmed, "/images")
+}
+
+func isChatCompletionsEndpointPath(path string) bool {
+	trimmed := strings.TrimRight(strings.TrimSpace(path), "/")
+	return trimmed == "/chat/completions" || strings.HasSuffix(trimmed, "/chat/completions")
 }
 
 func (p *ImagesProvider) httpClient(opts sigma.Options) *http.Client {
@@ -458,12 +610,24 @@ func (p *ImagesProvider) httpClient(opts sigma.Options) *http.Client {
 }
 
 type chatResponse struct {
-	ID       string         `json:"id"`
-	Model    string         `json:"model"`
-	Provider string         `json:"provider"`
-	Choices  []imageChoice  `json:"choices"`
-	Usage    *openAIUsage   `json:"usage"`
-	Error    *responseError `json:"error"`
+	ID       string          `json:"id"`
+	Model    string          `json:"model"`
+	Provider string          `json:"provider"`
+	Choices  []imageChoice   `json:"choices"`
+	Usage    json.RawMessage `json:"usage"`
+	Error    *responseError  `json:"error"`
+}
+
+type imagesEndpointResponse struct {
+	Created int64                `json:"created"`
+	Data    []imagesEndpointItem `json:"data"`
+	Usage   json.RawMessage      `json:"usage"`
+	Error   *responseError       `json:"error"`
+}
+
+type imagesEndpointItem struct {
+	B64JSON   string `json:"b64_json"`
+	MediaType string `json:"media_type"`
 }
 
 type imageChoice struct {
@@ -502,8 +666,53 @@ type openAIUsage struct {
 		CacheWriteTokens int `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details"`
 	CompletionTokensDetails struct {
-		ReasoningTokens int `json:"reasoning_tokens"`
+		ReasoningTokens int  `json:"reasoning_tokens"`
+		ImageTokens     *int `json:"image_tokens"`
 	} `json:"completion_tokens_details"`
+}
+
+func decodeImagesEndpointResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages, error) {
+	var decoded imagesEndpointResponse
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
+	}
+	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
+	if decoded.Error != nil {
+		return failedGeneration(model, body, *decoded.Error, "", usagePtr, costPtr)
+	}
+	if len(decoded.Data) == 0 {
+		return failedGeneration(model, body, responseError{Message: "Provider returned no images"}, "", usagePtr, costPtr)
+	}
+	outputs := make([]sigma.ImageInput, 0, len(decoded.Data))
+	for _, item := range decoded.Data {
+		if item.B64JSON == "" {
+			continue
+		}
+		if mimeType, data, ok := parseDataURL(item.B64JSON); ok {
+			outputs = append(outputs, sigma.ImageOutputData(mimeType, data))
+			continue
+		}
+		mediaType := strings.TrimSpace(item.MediaType)
+		if mediaType == "" {
+			return failedGeneration(model, body, responseError{Message: "Provider returned an image without a media type"}, "", usagePtr, costPtr)
+		}
+		outputs = append(outputs, sigma.ImageOutputData(mediaType, item.B64JSON))
+	}
+	if len(outputs) == 0 {
+		return failedGeneration(model, body, responseError{Message: "Provider returned no inline image data"}, "", usagePtr, costPtr)
+	}
+	images := sigma.AssistantImages{
+		Images:     outputs,
+		StopReason: sigma.StopReasonEndTurn,
+		Usage:      usagePtr,
+		Cost:       costPtr,
+		Model:      model.ID,
+		Provider:   model.Provider,
+	}
+	if decoded.Created > 0 {
+		images.ProviderMetadata = map[string]any{"created": decoded.Created}
+	}
+	return images, nil
 }
 
 func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages, error) {
@@ -511,23 +720,26 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
+	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
 	// OpenRouter reports some failed generations in a 200 response.
 	if decoded.Error != nil {
-		return failedGeneration(model, body, *decoded.Error)
+		return failedGeneration(model, body, *decoded.Error, decoded.ID, usagePtr, costPtr)
 	}
 	if len(decoded.Choices) == 0 {
-		return failedGeneration(model, body, responseError{Message: "Provider returned no choices"})
+		return failedGeneration(model, body, responseError{Message: "Provider returned no choices"}, decoded.ID, usagePtr, costPtr)
 	}
 	if choice := decoded.Choices[0]; choice.Error != nil {
-		return failedGeneration(model, body, *choice.Error)
+		return failedGeneration(model, body, *choice.Error, decoded.ID, usagePtr, costPtr)
 	} else if choice.FinishReason == "error" {
-		return failedGeneration(model, body, responseError{Code: "error", Message: "Provider finish_reason: error"})
+		return failedGeneration(model, body, responseError{Code: "error", Message: "Provider finish_reason: error"}, decoded.ID, usagePtr, costPtr)
 	}
 
 	images := sigma.AssistantImages{
 		ResponseID: decoded.ID,
 		Model:      providerModel(decoded.Model, model.ID),
 		Provider:   model.Provider,
+		Usage:      usagePtr,
+		Cost:       costPtr,
 		ProviderMetadata: map[string]any{
 			"id": decoded.ID,
 		},
@@ -542,19 +754,15 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	images.StopReason = stopReason(choice.FinishReason)
 	content, err := outputContent(choice.Message.Content)
 	if err != nil {
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
+		return sigma.AssistantImages{StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 	}
 	images.Images = append(images.Images, content...)
 	for _, image := range choice.Message.Images {
 		output, err := outputImage(image)
 		if err != nil {
-			return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
+			return sigma.AssistantImages{StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 		}
 		images.Images = append(images.Images, output)
-	}
-	if decoded.Usage != nil {
-		usage := decoded.Usage.sigmaUsage()
-		images.Usage = &usage
 	}
 	if images.StopReason == "" {
 		images.StopReason = sigma.StopReasonEndTurn
@@ -573,13 +781,16 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 // response. Errors reported inside a choice, or synthesized for a missing
 // choice, are not in the top-level body fields NewProviderError reads, so
 // their code and message are set from failure.
-func failedGeneration(model sigma.ImageModel, body []byte, failure responseError) (sigma.AssistantImages, error) {
+func failedGeneration(model sigma.ImageModel, body []byte, failure responseError, responseID string, usage *sigma.Usage, cost *sigma.Cost) (sigma.AssistantImages, error) {
 	code := ""
 	if failure.Code != nil {
 		code = fmt.Sprint(failure.Code)
 	}
 	images := sigma.AssistantImages{
+		ResponseID: responseID,
 		StopReason: sigma.StopReasonError,
+		Usage:      usage,
+		Cost:       cost,
 		Errors: []sigma.ImageError{{
 			Code:    redact.String(code),
 			Message: redact.String(failure.Message),
@@ -596,6 +807,21 @@ func failedGeneration(model sigma.ImageModel, body []byte, failure responseError
 		err.ProviderMessage = redact.String(failure.Message)
 	}
 	return images, err
+}
+
+func accountImageResponseUsage(model sigma.ImageModel, raw json.RawMessage) (*sigma.Usage, *sigma.Cost) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var decoded openAIUsage
+	if err := json.Unmarshal(trimmed, &decoded); err != nil {
+		return nil, nil
+	}
+	var rawMap map[string]any
+	_ = json.Unmarshal(trimmed, &rawMap)
+	usage, cost := sigma.AccountImageUsage(model, decoded.sigmaUsage(), sigma.WithRawUsage(rawMap))
+	return &usage, &cost
 }
 
 func hasImage(outputs []sigma.ImageInput) bool {
@@ -673,6 +899,18 @@ func (p contentPart) imagePart() imagePart {
 	return out
 }
 
+func parseDataURL(value string) (string, string, bool) {
+	mimeType, data, ok := strings.Cut(value, ";base64,")
+	if !ok || !strings.HasPrefix(mimeType, "data:") || data == "" {
+		return "", "", false
+	}
+	mime := strings.TrimSpace(strings.TrimPrefix(mimeType, "data:"))
+	if mime == "" {
+		return "", "", false
+	}
+	return mime, data, true
+}
+
 func outputImage(part imagePart) (sigma.ImageInput, error) {
 	imageURL := part.ImageURL.URL
 	if imageURL == "" {
@@ -681,15 +919,14 @@ func outputImage(part imagePart) (sigma.ImageInput, error) {
 	if imageURL == "" {
 		return sigma.ImageInput{}, fmt.Errorf("openrouter images: image response is missing URL")
 	}
-	mimeType, data, ok := strings.Cut(imageURL, ";base64,")
-	if ok && strings.HasPrefix(mimeType, "data:") {
-		return sigma.ImageOutputData(strings.TrimPrefix(mimeType, "data:"), data), nil
+	if mimeType, data, ok := parseDataURL(imageURL); ok {
+		return sigma.ImageOutputData(mimeType, data), nil
 	}
 	return sigma.ImageOutputURL("", imageURL), nil
 }
 
 func (u openAIUsage) sigmaUsage() sigma.Usage {
-	return sigma.Usage{
+	usage := sigma.Usage{
 		InputTokens:           max(0, u.PromptTokens-u.PromptTokensDetails.CachedTokens-u.PromptTokensDetails.CacheWriteTokens),
 		OutputTokens:          u.CompletionTokens,
 		TotalTokens:           u.TotalTokens,
@@ -697,6 +934,11 @@ func (u openAIUsage) sigmaUsage() sigma.Usage {
 		CacheWriteInputTokens: u.PromptTokensDetails.CacheWriteTokens,
 		ThinkingTokens:        u.CompletionTokensDetails.ReasoningTokens,
 	}
+	if u.CompletionTokensDetails.ImageTokens != nil && *u.CompletionTokensDetails.ImageTokens >= 0 {
+		imageTokens := *u.CompletionTokensDetails.ImageTokens
+		usage.ImageOutputTokens = &imageTokens
+	}
+	return usage
 }
 
 func stopReason(reason string) sigma.StopReason {

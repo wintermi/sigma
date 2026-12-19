@@ -29792,7 +29792,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "black-forest-labs"
+        "routedProvider": "black-forest-labs",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -29828,7 +29831,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "black-forest-labs"
+        "routedProvider": "black-forest-labs",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -29864,7 +29870,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "black-forest-labs"
+        "routedProvider": "black-forest-labs",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -29900,7 +29909,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "black-forest-labs"
+        "routedProvider": "black-forest-labs",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -29936,7 +29948,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "bytedance-seed"
+        "routedProvider": "bytedance-seed",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -29972,7 +29987,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "bytedance-seed"
+        "routedProvider": "bytedance-seed",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30008,7 +30026,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "bytedance-seed"
+        "routedProvider": "bytedance-seed",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30032,7 +30053,8 @@
           "input": 0.3,
           "output": 2.5,
           "cacheRead": 0.03,
-          "cacheWrite": 0.08333333333333334
+          "cacheWrite": 0.08333333333333334,
+          "imageOutput": 30
         }
       },
       "headers": {
@@ -30072,7 +30094,8 @@
           "input": 2,
           "output": 12,
           "cacheRead": 0.19999999999999998,
-          "cacheWrite": 0.375
+          "cacheWrite": 0.375,
+          "imageOutput": 120
         }
       },
       "headers": {
@@ -30112,7 +30135,8 @@
           "input": 2,
           "output": 12,
           "cacheRead": 0.19999999999999998,
-          "cacheWrite": 0.375
+          "cacheWrite": 0.375,
+          "imageOutput": 120
         }
       },
       "headers": {
@@ -30150,7 +30174,8 @@
         "currency": "USD",
         "values": {
           "input": 0.5,
-          "output": 3
+          "output": 3,
+          "imageOutput": 60
         }
       },
       "headers": {
@@ -30188,7 +30213,8 @@
         "currency": "USD",
         "values": {
           "input": 0.5,
-          "output": 3
+          "output": 3,
+          "imageOutput": 60
         }
       },
       "headers": {
@@ -30278,7 +30304,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "krea"
+        "routedProvider": "krea",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30314,7 +30343,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "krea"
+        "routedProvider": "krea",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30350,7 +30382,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "krea"
+        "routedProvider": "krea",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30386,7 +30421,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "meta"
+        "routedProvider": "meta",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30463,7 +30501,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "openai"
+        "routedProvider": "openai",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30573,7 +30614,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "qwen"
+        "routedProvider": "qwen",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30609,7 +30653,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "qwen"
+        "routedProvider": "qwen",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30645,7 +30692,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30681,7 +30731,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30717,7 +30770,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30753,7 +30809,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30789,7 +30848,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30825,7 +30887,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30861,7 +30926,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30897,7 +30965,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30933,7 +31004,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -30969,7 +31043,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31005,7 +31082,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31041,7 +31121,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31077,7 +31160,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31113,7 +31199,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31149,7 +31238,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "recraft"
+        "routedProvider": "recraft",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31185,7 +31277,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "sourceful"
+        "routedProvider": "sourceful",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31221,7 +31316,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "sourceful"
+        "routedProvider": "sourceful",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31257,7 +31355,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "sourceful"
+        "routedProvider": "sourceful",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31293,7 +31394,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "sourceful"
+        "routedProvider": "sourceful",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
@@ -31329,7 +31433,10 @@
         "outputModalities": [
           "image"
         ],
-        "routedProvider": "xai"
+        "routedProvider": "xai",
+        "endpoints": [
+          "/api/v1/images"
+        ]
       }
     },
     {
