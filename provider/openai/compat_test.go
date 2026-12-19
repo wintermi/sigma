@@ -2180,4 +2180,19 @@ func TestDeepSeekMidConversationDeveloperMessages(t *testing.T) {
 			t.Fatalf("mid-conversation message = %#v, want in-place system update", messages[3])
 		}
 	})
+
+	t.Run("deepseek-v4-pro does not silently drop unsupported developer blocks", func(t *testing.T) {
+		t.Parallel()
+
+		model := sigma.Model{ID: "deepseek-v4-pro", Provider: sigma.ProviderDeepSeek, API: sigma.APIOpenAICompletions}
+		badReq := sigma.Request{
+			Messages: []sigma.Message{
+				{Role: sigma.RoleDeveloper, Content: []sigma.ContentBlock{sigma.ToolCallBlock("c1", "lookup", map[string]any{})}},
+				sigma.UserText("hi"),
+			},
+		}
+		if _, err := chatCompletionsPayload(model, badReq, sigma.Options{}, openAICompletionsCompat(model, "https://api.deepseek.com")); err == nil {
+			t.Fatal("expected error for unsupported tool-call block inside developer message")
+		}
+	})
 }

@@ -126,9 +126,6 @@ func openAICompletionsCompat(model sigma.Model, baseURL string) completionsCompa
 	if model.Provider == sigma.ProviderFireworks && model.ProviderMetadata["deferredToolsMode"] == string(deferredToolsModeKimi) {
 		compat.deferredToolsMode = deferredToolsModeKimi
 	}
-	if supported, ok := model.ProviderMetadata["supportsMidConvoSystemMessages"].(bool); ok {
-		compat.foldMidConversationDeveloperMessages = !supported
-	}
 	return compat
 }
 

@@ -286,7 +286,7 @@ func chatMessages(model sigma.Model, req sigma.Request, retention sigma.CacheRet
 		}
 		remaining := make([]sigma.Message, 0, len(req.Messages))
 		for _, message := range req.Messages {
-			if message.Role == sigma.RoleDeveloper && !hasImageContent(message.Content) && !hasDocumentContent(message.Content) {
+			if message.Role == sigma.RoleDeveloper && allTextBlocks(message.Content) {
 				if text := textContent(message.Content); text != "" {
 					folded = append(folded, text)
 				}
@@ -870,6 +870,15 @@ func textContent(blocks []sigma.ContentBlock) string {
 		}
 	}
 	return strings.Join(texts, "\n")
+}
+
+func allTextBlocks(blocks []sigma.ContentBlock) bool {
+	for _, block := range blocks {
+		if block.Type != sigma.ContentBlockText {
+			return false
+		}
+	}
+	return true
 }
 
 func hasImageContent(blocks []sigma.ContentBlock) bool {
