@@ -107,6 +107,7 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	defer func() { resultErr = redact.Error(resultErr) }()
 	ctx, cancel := sigma.ContextWithRequestTimeout(ctx, opts)
 	defer cancel()
+	model = effectiveImageModel(model, req)
 
 	var isImagesEndpoint bool
 	resp, err := sigma.DoHTTPWithRetry(
@@ -188,6 +189,7 @@ func readBoundedBody(reader io.Reader, limit int64, contentLength int64) ([]byte
 var errImageResponseTooLarge = errors.New("openrouter images: response exceeds 64 MiB limit")
 
 func (p *ImagesProvider) newRequest(ctx context.Context, model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options) (*http.Request, bool, error) {
+	model = effectiveImageModel(model, req)
 	if opts.AuthResolver == nil {
 		return nil, false, &sigma.Error{
 			Code:     sigma.ErrorUnsupported,
@@ -362,6 +364,20 @@ func payload(model sigma.ImageModel, req sigma.ImageRequest, opts sigma.Options)
 		payload[key] = value
 	}
 	return payload, nil
+}
+
+func effectiveImageModel(model sigma.ImageModel, req sigma.ImageRequest) sigma.ImageModel {
+	if req.Model == "" || req.Model == model.ID {
+		return model
+	}
+	if resolved, ok := sigma.GetImageModel(model.Provider, req.Model); ok {
+		return resolved
+	}
+	return sigma.ImageModel{
+		ID:       req.Model,
+		Provider: model.Provider,
+		API:      model.API,
+	}
 }
 
 func modelID(model sigma.ImageModel, req sigma.ImageRequest) sigma.ModelID {

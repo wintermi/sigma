@@ -370,3 +370,127 @@ func TestGenerateImagesAccountsImageOutputPricingAndReportedCost(t *testing.T) {
 		}
 	})
 }
+
+func TestGenerateImagesUsesEffectiveRequestModelForRoutingAndPricing(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Flux model overridden with Gemini routes to chat completions and uses Gemini pricing", func(t *testing.T) {
+		t.Parallel()
+
+		fluxModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "black-forest-labs/flux.2-pro")
+		if !ok {
+			t.Fatal("missing black-forest-labs/flux.2-pro in catalog")
+		}
+
+		requests := make(chan capturedRequest, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			captureRequest(t, requests, r)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-override-1",
+				"choices": [{
+					"finish_reason": "stop",
+					"message": {
+						"content": null,
+						"images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1hZ2U="}}]
+					}
+				}],
+				"usage": {
+					"prompt_tokens": 15,
+					"completion_tokens": 2290,
+					"completion_tokens_details": {"image_tokens": 1120}
+				}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(fluxModel); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			fluxModel,
+			sigma.ImageRequest{
+				Model:  "google/gemini-3-pro-image",
+				Prompt: "a lighthouse",
+			},
+			sigma.WithImageAPIKey("key"),
+		)
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		req := receiveRequest(t, requests)
+		if req.Path != "/chat/completions" {
+			t.Fatalf("request path = %q, want /chat/completions for overridden Gemini model", req.Path)
+		}
+		if result.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("result.Model = %q, want google/gemini-3-pro-image", result.Model)
+		}
+		if result.Usage == nil || result.Usage.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("usage = %#v, want usage.Model google/gemini-3-pro-image", result.Usage)
+		}
+		wantOutput := (1120*120 + 1170*12) / 1_000_000.0
+		if result.Cost == nil || math.Abs(result.Cost.OutputCost-wantOutput) > 1e-12 {
+			t.Fatalf("cost = %#v, want Gemini OutputCost %.12f", result.Cost, wantOutput)
+		}
+	})
+
+	t.Run("Gemini model overridden with Flux routes to /images without inheriting Gemini pricing", func(t *testing.T) {
+		t.Parallel()
+
+		geminiModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "google/gemini-3-pro-image")
+		if !ok {
+			t.Fatal("missing google/gemini-3-pro-image in catalog")
+		}
+
+		requests := make(chan capturedRequest, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			captureRequest(t, requests, r)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"created": 1790885807,
+				"data": [{"b64_json": "ZmFrZS1wbmc=", "media_type": "image/png"}],
+				"usage": {"prompt_tokens": 10, "completion_tokens": 1000, "total_tokens": 1010}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(geminiModel); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			geminiModel,
+			sigma.ImageRequest{
+				Model:  "black-forest-labs/flux.2-pro",
+				Prompt: "a lighthouse",
+			},
+			sigma.WithImageAPIKey("key"),
+		)
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		req := receiveRequest(t, requests)
+		if req.Path != "/images" {
+			t.Fatalf("request path = %q, want /images for overridden Flux model", req.Path)
+		}
+		if result.Model != "black-forest-labs/flux.2-pro" {
+			t.Fatalf("result.Model = %q, want black-forest-labs/flux.2-pro", result.Model)
+		}
+		if result.Cost == nil || result.Cost.TotalCost != 0 {
+			t.Fatalf("cost = %#v, want zero estimated cost for Flux instead of Gemini rates", result.Cost)
+		}
+	})
+}
