@@ -226,17 +226,19 @@ func turnThreadsOff(session string) {
 }
 
 // threadSettings serializes what a continue builds on besides messages: the
-// endpoint, model, and the fields a continue omits or must keep unchanged.
+// endpoint, model, and the fields a continue omits or must keep unchanged,
+// including cache_control markers on system and tools (which a continue omits)
+// and refusal fallbacks.
 func threadSettings(endpoint string, beta string, full map[string]any) string {
-	return string(encodeWithoutCacheControl([]any{
+	return string(encodeCanonical([]any{
 		endpoint, full["model"], full["system"], full["tools"], full["thinking"],
-		full["output_config"], full["tool_choice"], beta,
+		full["output_config"], full["tool_choice"], full["fallbacks"], beta,
 	}))
 }
 
-func encodeWithoutCacheControl(value any) []byte {
+func encodeCanonical(value any) []byte {
 	var buf bytes.Buffer
-	writeCanonicalWithoutCacheControl(&buf, value)
+	writeCanonicalJSON(&buf, value, false)
 	return buf.Bytes()
 }
 
@@ -245,7 +247,7 @@ func encodeWithoutCacheControl(value any) []byte {
 func threadPrefixHash(settings string, messages []any) string {
 	hasher := sha256.New()
 	_, _ = io.WriteString(hasher, settings)
-	writeCanonicalWithoutCacheControl(hasher, messages)
+	writeCanonicalJSON(hasher, messages, true)
 	var sum [sha256.Size]byte
 	hasher.Sum(sum[:0])
 	var encoded [sha256.Size * 2]byte
@@ -253,11 +255,10 @@ func threadPrefixHash(settings string, messages []any) string {
 	return string(encoded[:])
 }
 
-// writeCanonicalWithoutCacheControl streams the canonical JSON encoding of
-// value directly into w while omitting cache_control fields and normalizing
-// string message content into a single text block, avoiding deep-cloning the
-// conversation history.
-func writeCanonicalWithoutCacheControl(w io.Writer, value any) {
+// writeCanonicalJSON streams the canonical JSON encoding of value directly
+// into w. When stripCacheControl is true, cache_control fields are omitted
+// and string message content is normalized into a single text block.
+func writeCanonicalJSON(w io.Writer, value any, stripCacheControl bool) {
 	switch typed := value.(type) {
 	case nil:
 		_, _ = io.WriteString(w, "null")
@@ -278,7 +279,7 @@ func writeCanonicalWithoutCacheControl(w io.Writer, value any) {
 		}
 		keys := make([]string, 0, len(typed))
 		for key := range typed {
-			if key != "cache_control" {
+			if !stripCacheControl || key != "cache_control" {
 				keys = append(keys, key)
 			}
 		}
@@ -292,13 +293,15 @@ func writeCanonicalWithoutCacheControl(w io.Writer, value any) {
 			_, _ = io.WriteString(w, ":")
 			item := typed[key]
 			// A message's string content means the same as one text block.
-			if text, ok := item.(string); ok && key == "content" {
-				_, _ = io.WriteString(w, `[{"text":`)
-				writeCanonicalJSONString(w, text)
-				_, _ = io.WriteString(w, `,"type":"text"}]`)
-				continue
+			if stripCacheControl {
+				if text, ok := item.(string); ok && key == "content" {
+					_, _ = io.WriteString(w, `[{"text":`)
+					writeCanonicalJSONString(w, text)
+					_, _ = io.WriteString(w, `,"type":"text"}]`)
+					continue
+				}
 			}
-			writeCanonicalWithoutCacheControl(w, item)
+			writeCanonicalJSON(w, item, stripCacheControl)
 		}
 		_, _ = io.WriteString(w, "}")
 	case []any:
@@ -311,7 +314,7 @@ func writeCanonicalWithoutCacheControl(w io.Writer, value any) {
 			if i > 0 {
 				_, _ = io.WriteString(w, ",")
 			}
-			writeCanonicalWithoutCacheControl(w, item)
+			writeCanonicalJSON(w, item, stripCacheControl)
 		}
 		_, _ = io.WriteString(w, "]")
 	default:

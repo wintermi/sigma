@@ -169,26 +169,29 @@ func (p *Provider) run(ctx context.Context, writer sigma.StreamWriter, model sig
 		_ = writer.Error(ctx, err, final)
 		return
 	}
-	beta := anthropicBeta(model, opts, compat, len(req.Tools) > 0)
+	baseBeta := anthropicBeta(model, opts, compat, len(req.Tools) > 0)
 	session := threadSession(opts, compat)
+	threadBeta := baseBeta
 	if session != "" {
-		beta = strings.Join(appendBetas(appendBetas(nil, beta), messageThreadsBeta), ",")
+		threadBeta = strings.Join(appendBetas(appendBetas(nil, baseBeta), messageThreadsBeta), ",")
 	}
-	thread, settings, err := p.prepareThread(model, opts, session, beta, payload)
+	thread, settings, err := p.prepareThread(model, opts, session, threadBeta, payload)
 	if err != nil {
 		_ = writer.Error(ctx, err, final)
 		return
 	}
-	send := func(body map[string]any) (*http.Response, error) {
+	send := func(body map[string]any, beta string) (*http.Response, error) {
 		return p.do(ctx, model, req, opts, credential, claudeCode, body, beta)
 	}
 	body := payload
+	beta := baseBeta
 	if thread != nil {
 		body = thread.body
+		beta = threadBeta
 	}
-	resp, err := send(body)
+	resp, err := send(body, beta)
 	if err == nil && thread != nil {
-		resp, thread, err = resendRejectedThread(resp, thread, payload, send)
+		resp, thread, err = resendRejectedThread(resp, thread, payload, threadBeta, baseBeta, send)
 	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -250,7 +253,7 @@ func (p *Provider) prepareThread(model sigma.Model, opts sigma.Options, session 
 // of the thread: as a new thread when the old one cannot be continued, or
 // without a thread, turning threads off for the session, when the endpoint
 // cannot use them. Other responses, including other errors, are returned.
-func resendRejectedThread(resp *http.Response, thread *threadRequest, payload map[string]any, send func(map[string]any) (*http.Response, error)) (*http.Response, *threadRequest, error) {
+func resendRejectedThread(resp *http.Response, thread *threadRequest, payload map[string]any, threadBeta string, baseBeta string, send func(map[string]any, string) (*http.Response, error)) (*http.Response, *threadRequest, error) {
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return resp, thread, nil
 	}
@@ -260,11 +263,11 @@ func resendRejectedThread(resp *http.Response, thread *threadRequest, payload ma
 	switch {
 	case newThread:
 		thread = newThreadRequest(thread.session, thread.full)
-		resp, err := send(thread.body)
+		resp, err := send(thread.body, threadBeta)
 		return resp, thread, err
 	case withoutThread:
 		turnThreadsOff(thread.session)
-		resp, err := send(payload)
+		resp, err := send(payload, baseBeta)
 		return resp, nil, err
 	default:
 		resp.Body = io.NopCloser(bytes.NewReader(data))

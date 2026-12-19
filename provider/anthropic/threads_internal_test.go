@@ -6,6 +6,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 
@@ -26,18 +27,31 @@ func TestPrepareThreadRequestContinuesOnlyAnUnchangedPrefix(t *testing.T) {
 		return map[string]any{"role": "user", "content": []any{block}}
 	}
 	reply := map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "ok"}}}
-	request := func(system string, messages ...any) map[string]any {
-		return map[string]any{"model": "claude-test", "system": system, "messages": messages}
+	systemBlock := func(text string, ttl string) []any {
+		cc := map[string]any{"type": "ephemeral"}
+		if ttl != "" {
+			cc["ttl"] = ttl
+		}
+		return []any{map[string]any{"type": "text", "text": text, "cache_control": cc}}
 	}
-	first := request("Be brief.", user("first", true))
+	request := func(system any, fallbacks []any, messages ...any) map[string]any {
+		req := map[string]any{"model": "claude-test", "system": system, "messages": messages}
+		if len(fallbacks) > 0 {
+			req["fallbacks"] = fallbacks
+		}
+		return req
+	}
+	first := request(systemBlock("Be brief.", ""), nil, user("first", true))
 	for _, tt := range []struct {
 		name         string
 		next         map[string]any
 		wantContinue bool
 	}{
-		{name: "cache marker moved", next: request("Be brief.", user("first", false), reply, user("second", true)), wantContinue: true},
-		{name: "earlier message edited", next: request("Be brief.", user("edited", false), reply, user("second", true))},
-		{name: "system prompt changed", next: request("Be thorough.", user("first", false), reply, user("second", true))},
+		{name: "cache marker moved", next: request(systemBlock("Be brief.", ""), nil, user("first", false), reply, user("second", true)), wantContinue: true},
+		{name: "earlier message edited", next: request(systemBlock("Be brief.", ""), nil, user("edited", false), reply, user("second", true))},
+		{name: "system prompt changed", next: request(systemBlock("Be thorough.", ""), nil, user("first", false), reply, user("second", true))},
+		{name: "system cache TTL changed", next: request(systemBlock("Be brief.", "1h"), nil, user("first", false), reply, user("second", true))},
+		{name: "fallbacks changed", next: request(systemBlock("Be brief.", ""), []any{map[string]any{"model": "claude-opus-5"}}, user("first", false), reply, user("second", true))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -123,7 +137,9 @@ func TestEncodeWithoutCacheControlMatchesRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, value := range []any{payload["messages"], payload["system"], []any{"https://endpoint", payload["model"], payload["system"], nil, "beta"}} {
-		if got, want := string(encodeWithoutCacheControl(value)), string(referenceStripCacheControl(t, value)); got != want {
+		var buf bytes.Buffer
+		writeCanonicalJSON(&buf, value, true)
+		if got, want := buf.String(), string(referenceStripCacheControl(t, value)); got != want {
 			t.Fatalf("encoded = %s, want %s", got, want)
 		}
 	}

@@ -137,6 +137,9 @@ func TestMessageThreadsOffUnlessEnabled(t *testing.T) {
 				if thread := threadField(body); thread != nil {
 					t.Fatalf("request %d thread = %#v, want none", index, thread)
 				}
+				if strings.Contains(server.betas[index], "message-threads-2026-08-12") {
+					t.Fatalf("request %d anthropic-beta = %q, want no threads beta", index, server.betas[index])
+				}
 			}
 		})
 	}
@@ -172,6 +175,9 @@ func TestMessageThreadsResendRejectedRequests(t *testing.T) {
 		for index, body := range server.bodies[1:] {
 			if thread := threadField(body); thread != nil {
 				t.Fatalf("request %d after rejection thread = %#v, want none", index+1, thread)
+			}
+			if strings.Contains(server.betas[index+1], "message-threads-2026-08-12") {
+				t.Fatalf("request %d after rejection anthropic-beta = %q, want no threads beta", index+1, server.betas[index+1])
 			}
 		}
 	})
