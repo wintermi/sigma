@@ -56,7 +56,7 @@ type responsesReplay struct {
 // responsesPayloadWithReplay builds a Responses payload and returns the
 // history it replays.
 func responsesPayloadWithReplay(model sigma.Model, req sigma.Request, opts sigma.Options, defaultStore bool) (map[string]any, responsesReplay, error) {
-	if err := validateReasoningLevel(model, opts, completionsCompat{}); err != nil {
+	if err := validateReasoningLevel(model, opts); err != nil {
 		return nil, responsesReplay{}, err
 	}
 	cleaned := transform.DropUnansweredToolCalls(transform.ReplaceUnsupportedImages(model, dropFailedResponsesTurns(transform.PrepareReplay(model, req))))

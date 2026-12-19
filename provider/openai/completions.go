@@ -124,12 +124,20 @@ func (p *Provider) run(ctx context.Context, writer sigma.StreamWriter, model sig
 		Provider: model.Provider,
 	}
 
+	resolvedOpts := opts
+	resolvedCompat := openAICompletionsCompat(model, p.baseURLForModel(model, opts))
 	resp, err := sigma.DoHTTPWithRetry(
 		ctx,
 		p.httpClient(opts),
 		opts,
 		func(ctx context.Context) (*http.Request, error) {
-			return p.newRequest(ctx, model, req, opts)
+			httpReq, attemptOpts, attemptCompat, err := p.newRequest(ctx, model, req, opts)
+			if err != nil {
+				return nil, err
+			}
+			resolvedOpts = attemptOpts
+			resolvedCompat = attemptCompat
+			return httpReq, nil
 		},
 		func(resp *http.Response) *sigma.ProviderError {
 			return responseError(resp, model)
@@ -157,14 +165,13 @@ func (p *Provider) run(ctx context.Context, writer sigma.StreamWriter, model sig
 		return
 	}
 
-	compat := openAICompletionsCompat(model, p.baseURLForModel(model, opts))
-	grammarTools, err := chatGrammarToolInputProperties(req, opts, compat)
+	grammarTools, err := chatGrammarToolInputProperties(req, resolvedOpts, resolvedCompat)
 	if err != nil {
 		final.StopReason = sigma.StopReasonError
 		_ = writer.Error(ctx, err, final)
 		return
 	}
-	final, err = parseCompletionsStream(ctx, body, writer, model, grammarTools, compat)
+	final, err = parseCompletionsStream(ctx, body, writer, model, grammarTools, resolvedCompat)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			final.StopReason = sigma.StopReasonAborted
@@ -178,29 +185,29 @@ func (p *Provider) run(ctx context.Context, writer sigma.StreamWriter, model sig
 	_ = writer.Done(ctx, final)
 }
 
-func (p *Provider) newRequest(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (*http.Request, error) {
+func (p *Provider) newRequest(ctx context.Context, model sigma.Model, req sigma.Request, opts sigma.Options) (*http.Request, sigma.Options, completionsCompat, error) {
 	opts, credential, err := p.resolveAuth(ctx, model, opts)
 	if err != nil {
-		return nil, err
+		return nil, sigma.Options{}, completionsCompat{}, err
 	}
 	baseURL := p.baseURLForModel(model, opts)
 	compat := openAICompletionsCompat(model, baseURL)
 	payload, err := chatCompletionsPayload(model, req, opts, compat)
 	if err != nil {
-		return nil, err
+		return nil, sigma.Options{}, completionsCompat{}, err
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("openai completions: encode request: %w", err)
+		return nil, sigma.Options{}, completionsCompat{}, fmt.Errorf("openai completions: encode request: %w", err)
 	}
 
 	endpoint, err := p.endpoint(model, opts)
 	if err != nil {
-		return nil, err
+		return nil, sigma.Options{}, completionsCompat{}, err
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, sigma.Options{}, completionsCompat{}, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
@@ -218,9 +225,9 @@ func (p *Provider) newRequest(ctx context.Context, model sigma.Model, req sigma.
 	p.addAuthCredentialHeader(httpReq, model, credential)
 	sigma.ApplySuppressedHeaders(httpReq.Header, opts)
 	if err := sigma.RunTextPayloadDebugHooks(ctx, opts, model.Provider, sigma.APIOpenAICompletions, model.ID, body, httpReq.Header); err != nil {
-		return nil, err
+		return nil, sigma.Options{}, completionsCompat{}, err
 	}
-	return httpReq, nil
+	return httpReq, opts, compat, nil
 }
 
 func (p *Provider) resolveAuth(ctx context.Context, model sigma.Model, opts sigma.Options) (sigma.Options, sigma.Credential, error) {

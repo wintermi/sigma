@@ -1017,13 +1017,14 @@ func TestOpenAICompletionsCompatDetectsAntLingEndpoint(t *testing.T) {
 	if got, want := payload["max_tokens"], 99; got != want {
 		t.Fatalf("max_tokens = %v, want %v", got, want)
 	}
-	reasoning, ok := payload["reasoning"].(map[string]any)
+	thinking, ok := payload["thinking"].(map[string]any)
 	if !ok {
-		t.Fatalf("reasoning = %#v, want object", payload["reasoning"])
+		t.Fatalf("thinking = %#v, want object", payload["thinking"])
 	}
-	if got, want := reasoning["effort"], "high"; got != want {
-		t.Fatalf("reasoning effort = %v, want %v", got, want)
+	if got, want := thinking["type"], "enabled"; got != want {
+		t.Fatalf("thinking type = %v, want %v", got, want)
 	}
+	goldentest.AssertNoJSONPath(t, payload, "reasoning")
 	goldentest.AssertNoJSONPath(t, payload, "max_completion_tokens")
 	goldentest.AssertNoJSONPath(t, payload, "reasoning_effort")
 	goldentest.AssertNoJSONPath(t, payload, "store")
@@ -2041,4 +2042,142 @@ func TestOpenAICompletionsCompatStreamingUsageDefaultsByEndpoint(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOpenAICompletionsCompatThinkingTokenBudgetDerivesFromReasoningLevel(t *testing.T) {
+	t.Parallel()
+
+	model := sigma.Model{
+		ID:               "qwen3.7-max",
+		Provider:         sigma.ProviderQwenTokenPlan,
+		API:              sigma.APIOpenAICompletions,
+		SupportsThinking: true,
+		MaxOutputTokens:  32768,
+		OpenAICompletionsCompat: &sigma.OpenAICompletionsCompat{
+			ReasoningFormat:          sigma.OpenAICompletionsReasoningQwen,
+			SupportsReasoningEffort:  sigma.OpenAICompatUnsupported,
+			ThinkingTokenBudgetField: sigma.OpenAICompletionsThinkingBudget,
+		},
+	}
+
+	tests := []struct {
+		name      string
+		level     sigma.ThinkingLevel
+		maxTokens *int
+		want      int
+	}{
+		{name: "minimal", level: sigma.ThinkingLevelMinimal, want: 1024},
+		{name: "low", level: sigma.ThinkingLevelLow, want: 2048},
+		{name: "medium", level: sigma.ThinkingLevelMedium, want: 8192},
+		{name: "high", level: sigma.ThinkingLevelHigh, want: 16384},
+		{name: "clamped to answer reserve", level: sigma.ThinkingLevelHigh, maxTokens: compatIntPtr(4096), want: 3072},
+		{name: "off omits budget", level: sigma.ThinkingLevelOff, want: 0},
+	}
+
+	compat := openAICompletionsCompat(model, "https://coding-intl.dashscope.aliyuncs.com/v1")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			payload, err := chatCompletionsPayload(model, sigma.Request{
+				Messages: []sigma.Message{sigma.UserText("solve")},
+			}, sigma.Options{
+				ReasoningLevel: tt.level,
+				MaxTokens:      tt.maxTokens,
+			}, compat)
+			if err != nil {
+				t.Fatalf("chatCompletionsPayload returned error: %v", err)
+			}
+			got, ok := payload["thinking_budget"]
+			if tt.want == 0 {
+				if ok {
+					t.Fatalf("thinking_budget = %v, want absent", got)
+				}
+				return
+			}
+			if !ok || got != tt.want {
+				t.Fatalf("thinking_budget = %v (present=%v), want %d", got, ok, tt.want)
+			}
+		})
+	}
+}
+
+func TestOpenAICompletionsCompatAntLingRejectsUnsupportedThinkingLevel(t *testing.T) {
+	t.Parallel()
+
+	model := sigma.Model{
+		ID:                        "Ling-3.1-flash",
+		Provider:                  sigma.ProviderAntLing,
+		API:                       sigma.APIOpenAICompletions,
+		SupportsThinking:          true,
+		UnsupportedThinkingLevels: []sigma.ThinkingLevel{sigma.ThinkingLevelMedium},
+		OpenAICompletionsCompat: &sigma.OpenAICompletionsCompat{
+			ReasoningFormat: sigma.OpenAICompletionsReasoningAntLing,
+		},
+	}
+	_, err := chatCompletionsPayload(
+		model,
+		sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}},
+		sigma.Options{ReasoningLevel: sigma.ThinkingLevelMedium},
+		openAICompletionsCompat(model, "https://api.ant-ling.com/v1"),
+	)
+	if err == nil {
+		t.Fatal("expected unsupported thinking level error for Ant Ling")
+	}
+}
+
+func TestDeepSeekMidConversationDeveloperMessages(t *testing.T) {
+	t.Parallel()
+
+	req := sigma.Request{
+		SystemPrompt: "initial system",
+		Messages: []sigma.Message{
+			sigma.UserText("turn 1"),
+			{Role: sigma.RoleAssistant, Content: []sigma.ContentBlock{sigma.Text("reply 1")}},
+			{Role: sigma.RoleDeveloper, Content: []sigma.ContentBlock{sigma.Text("mid-convo update")}},
+			sigma.UserText("turn 2"),
+		},
+	}
+
+	t.Run("deepseek-v4-pro folds developer updates into leading system prompt", func(t *testing.T) {
+		t.Parallel()
+
+		model := sigma.Model{ID: "deepseek-v4-pro", Provider: sigma.ProviderDeepSeek, API: sigma.APIOpenAICompletions}
+		payload, err := chatCompletionsPayload(model, req, sigma.Options{}, openAICompletionsCompat(model, "https://api.deepseek.com"))
+		if err != nil {
+			t.Fatalf("chatCompletionsPayload returned error: %v", err)
+		}
+		messages := payload["messages"].([]map[string]any)
+		if len(messages) != 4 {
+			t.Fatalf("messages len = %d, want 4 (%#v)", len(messages), messages)
+		}
+		if messages[0]["role"] != "system" || messages[0]["content"] != "initial system\n\nmid-convo update" {
+			t.Fatalf("leading system message = %#v, want folded update", messages[0])
+		}
+		for i := 1; i < len(messages); i++ {
+			if messages[i]["role"] == "system" || messages[i]["role"] == "developer" {
+				t.Fatalf("unexpected mid-conversation instruction at index %d: %#v", i, messages[i])
+			}
+		}
+	})
+
+	t.Run("deepseek-flash keeps mid-conversation developer message in place", func(t *testing.T) {
+		t.Parallel()
+
+		model := sigma.Model{ID: "deepseek-flash", Provider: sigma.ProviderDeepSeek, API: sigma.APIOpenAICompletions}
+		payload, err := chatCompletionsPayload(model, req, sigma.Options{}, openAICompletionsCompat(model, "https://api.deepseek.com"))
+		if err != nil {
+			t.Fatalf("chatCompletionsPayload returned error: %v", err)
+		}
+		messages := payload["messages"].([]map[string]any)
+		if len(messages) != 5 {
+			t.Fatalf("messages len = %d, want 5 (%#v)", len(messages), messages)
+		}
+		if messages[0]["content"] != "initial system" {
+			t.Fatalf("leading system message = %#v, want initial system only", messages[0])
+		}
+		if messages[3]["role"] != "system" || messages[3]["content"] != "mid-convo update" {
+			t.Fatalf("mid-conversation message = %#v, want in-place system update", messages[3])
+		}
+	})
 }

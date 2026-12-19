@@ -43,7 +43,7 @@ func TestValidateReasoningLevelChecksTheSentLevel(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := validateReasoningLevel(model, tt.opts, completionsCompat{})
+			err := validateReasoningLevel(model, tt.opts)
 			if got := errors.Is(err, sigma.ErrInvalidOptions); got != tt.wantErr {
 				t.Fatalf("error = %v, want invalid options %v", err, tt.wantErr)
 			}

@@ -39,6 +39,7 @@ type completionsCompat struct {
 	requiresAssistantContent                    bool
 	supportsPromptCacheKey                      bool
 	requiresReasoningContentOnAssistantMessages bool
+	foldMidConversationDeveloperMessages        bool
 	openRouterRouting                           *sigma.OpenRouterRoutingPreference
 	vercelAIGatewayRouting                      *sigma.VercelAIGatewayRoutingPreference
 	deferredToolsMode                           deferredToolsMode
@@ -93,6 +94,9 @@ func openAICompletionsCompat(model sigma.Model, baseURL string) completionsCompa
 	compat.supportsPromptCacheKey = supportOverride(compat.supportsPromptCacheKey, override.SupportsPromptCacheKey)
 	if override.ReasoningFormat != sigma.OpenAICompletionsReasoningDefault {
 		compat.reasoningFormat = override.ReasoningFormat
+		if compat.reasoningFormat == sigma.OpenAICompletionsReasoningAntLing {
+			compat.reasoningFormat = sigma.OpenAICompletionsReasoningDeepSeek
+		}
 	}
 	if compat.reasoningFormat == sigma.OpenAICompletionsReasoningZAI {
 		compat.requiresReasoningContentOnAssistantMessages = true
@@ -121,6 +125,9 @@ func openAICompletionsCompat(model sigma.Model, baseURL string) completionsCompa
 	}
 	if model.Provider == sigma.ProviderFireworks && model.ProviderMetadata["deferredToolsMode"] == string(deferredToolsModeKimi) {
 		compat.deferredToolsMode = deferredToolsModeKimi
+	}
+	if supported, ok := model.ProviderMetadata["supportsMidConvoSystemMessages"].(bool); ok {
+		compat.foldMidConversationDeveloperMessages = !supported
 	}
 	return compat
 }
@@ -165,6 +172,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningUnsupported
 		compat.supportsStreamingUsage = true
 		compat.supportsStrictTools = true
+		compat.foldMidConversationDeveloperMessages = !strings.Contains(strings.ToLower(string(model.ID)), "flash")
 	case provider == sigma.ProviderFireworks || strings.Contains(host, "fireworks.ai"):
 		compat.reasoningFormat = sigma.OpenAICompletionsReasoningFireworks
 		compat.supportsStreamingUsage = true
@@ -204,7 +212,7 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		compat.supportsRequiredToolChoice = true
 		compat.maxTokensField = sigma.OpenAICompletionsMaxCompletionTokens
 	case provider == sigma.ProviderAntLing || host == "api.ant-ling.com":
-		compat.reasoningFormat = sigma.OpenAICompletionsReasoningAntLing
+		compat.reasoningFormat = sigma.OpenAICompletionsReasoningDeepSeek
 		compat.supportsReasoningEffort = false
 		compat.supportsStreamingUsage = true
 		compat.supportsStrictTools = true
@@ -245,6 +253,9 @@ func detectedCompletionsCompat(model sigma.Model, baseURL string) completionsCom
 		// Unknown custom endpoints default to requesting streaming usage;
 		// known providers keep their explicit per-branch settings.
 		compat.supportsStreamingUsage = true
+	}
+	if supported, ok := model.ProviderMetadata["supportsMidConvoSystemMessages"].(bool); ok {
+		compat.foldMidConversationDeveloperMessages = !supported
 	}
 	return compat
 }

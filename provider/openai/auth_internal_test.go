@@ -113,7 +113,7 @@ func TestRequestAuthResolutionAcrossBuilders(t *testing.T) {
 				var err error
 				switch surface {
 				case "chat":
-					req, err = NewProvider(providerOpts...).newRequest(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("test")}}, opts)
+					req, _, _, err = NewProvider(providerOpts...).newRequest(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("test")}}, opts)
 				case "codex SSE":
 					model.API = sigma.APIOpenAICodexResponses
 					req, err = NewCodexResponsesProvider(providerOpts...).newRequest(context.Background(), model, sigma.Request{Messages: []sigma.Message{sigma.UserText("test")}}, opts)

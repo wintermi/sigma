@@ -49,7 +49,7 @@ func chatCompletionsPayload(model sigma.Model, req sigma.Request, opts sigma.Opt
 	if err != nil {
 		return nil, err
 	}
-	if err := validateReasoningLevel(model, opts, compat); err != nil {
+	if err := validateReasoningLevel(model, opts); err != nil {
 		return nil, err
 	}
 	hasImmediateTools := len(deferredTools.Immediate) > 0
@@ -178,12 +178,9 @@ func openAIToolChoiceRequired(value any) bool {
 
 // validateReasoningLevel checks the level that is sent, which a typed
 // OpenAIOptions.ReasoningEffort overrides.
-func validateReasoningLevel(model sigma.Model, opts sigma.Options, compat completionsCompat) error {
+func validateReasoningLevel(model sigma.Model, opts sigma.Options) error {
 	level := requestedReasoningLevel(opts)
 	if level == "" {
-		return nil
-	}
-	if compat.reasoningFormat == sigma.OpenAICompletionsReasoningAntLing {
 		return nil
 	}
 	if model.SupportsThinkingLevel(level) {
@@ -280,21 +277,41 @@ func chatResponseFormat(value any, compat completionsCompat) any {
 
 func chatMessages(model sigma.Model, req sigma.Request, retention sigma.CacheRetention, compat completionsCompat, deferredTools map[string]sigma.Tool, grammarToolInputProperties map[string]string) ([]map[string]any, error) {
 	req.Messages = mapChatToolCallIDs(req.Messages)
-	messages := make([]map[string]any, 0, len(req.Messages)+1)
-	if req.SystemPrompt != "" {
+	systemPrompt := req.SystemPrompt
+	inputMessages := req.Messages
+	if compat.foldMidConversationDeveloperMessages {
+		var folded []string
+		if systemPrompt != "" {
+			folded = append(folded, providerText(systemPrompt))
+		}
+		remaining := make([]sigma.Message, 0, len(req.Messages))
+		for _, message := range req.Messages {
+			if message.Role == sigma.RoleDeveloper && !hasImageContent(message.Content) && !hasDocumentContent(message.Content) {
+				if text := textContent(message.Content); text != "" {
+					folded = append(folded, text)
+				}
+				continue
+			}
+			remaining = append(remaining, message)
+		}
+		systemPrompt = strings.Join(folded, "\n\n")
+		inputMessages = remaining
+	}
+	messages := make([]map[string]any, 0, len(inputMessages)+1)
+	if systemPrompt != "" {
 		message := map[string]any{
 			"role":    "system",
-			"content": providerText(req.SystemPrompt),
+			"content": providerText(systemPrompt),
 		}
 		addCacheControl(message, retention, compat)
 		messages = append(messages, message)
 	}
 	toolNames := make(map[string]string)
 	loadedDeferredToolNames := make(map[string]struct{})
-	for index := 0; index < len(req.Messages); index++ {
-		message := req.Messages[index]
+	for index := 0; index < len(inputMessages); index++ {
+		message := inputMessages[index]
 		if message.Role == sigma.RoleTool {
-			nextIndex, err := appendToolRunMessages(&messages, req.Messages, index, model, retention, compat, toolNames, deferredTools, loadedDeferredToolNames, grammarToolInputProperties)
+			nextIndex, err := appendToolRunMessages(&messages, inputMessages, index, model, retention, compat, toolNames, deferredTools, loadedDeferredToolNames, grammarToolInputProperties)
 			if err != nil {
 				return nil, err
 			}
@@ -1102,7 +1119,7 @@ func addReasoning(payload map[string]any, model sigma.Model, opts sigma.Options,
 		return
 	}
 	if compat.reasoningFormat == sigma.OpenAICompletionsReasoningAntLing {
-		addAntLingReasoning(payload, model, opts)
+		addDeepSeekReasoning(payload, model, opts, compat)
 		return
 	}
 
@@ -1147,20 +1164,47 @@ func objectReasoningOffEffort(model sigma.Model, opts sigma.Options) string {
 
 func addThinkingTokenBudget(payload map[string]any, model sigma.Model, opts sigma.Options, compat completionsCompat) {
 	if compat.thinkingTokenBudgetField == sigma.OpenAICompletionsThinkingTokenBudgetDefault ||
-		!model.SupportsReasoning() || opts.ThinkingBudgetTokens == nil || *opts.ThinkingBudgetTokens <= 0 {
+		!model.SupportsReasoning() {
 		return
 	}
 	level := requestedReasoningLevel(opts)
 	if level == "" || level == sigma.ThinkingLevelOff {
 		return
 	}
+	requestedBudget := 0
+	if opts.ThinkingBudgetTokens != nil {
+		if *opts.ThinkingBudgetTokens <= 0 {
+			return
+		}
+		requestedBudget = *opts.ThinkingBudgetTokens
+	} else {
+		requestedBudget = defaultOpenAICompletionsThinkingBudget(level)
+	}
+	if requestedBudget <= 0 {
+		return
+	}
 	ceiling := model.MaxOutputTokens
 	if opts.MaxTokens != nil {
 		ceiling = *opts.MaxTokens
 	}
-	budget := min(*opts.ThinkingBudgetTokens, ceiling-openAICompletionsAnswerReserve)
+	budget := min(requestedBudget, ceiling-openAICompletionsAnswerReserve)
 	if budget > 0 {
 		payload[string(compat.thinkingTokenBudgetField)] = budget
+	}
+}
+
+func defaultOpenAICompletionsThinkingBudget(level sigma.ThinkingLevel) int {
+	switch level {
+	case sigma.ThinkingLevelMinimal:
+		return 1024
+	case sigma.ThinkingLevelLow:
+		return 2048
+	case sigma.ThinkingLevelMedium:
+		return 8192
+	case sigma.ThinkingLevelHigh, sigma.ThinkingLevelXHigh, sigma.ThinkingLevelMax:
+		return 16384
+	default:
+		return 0
 	}
 }
 
@@ -1224,16 +1268,6 @@ func addZAIReasoning(payload map[string]any, model sigma.Model, opts sigma.Optio
 	payload["thinking"] = thinking
 	if effort := reasoningEffort(model, opts); state == "enabled" && compat.supportsReasoningEffort && effort != "" {
 		payload["reasoning_effort"] = effort
-	}
-}
-
-func addAntLingReasoning(payload map[string]any, model sigma.Model, opts sigma.Options) {
-	level := requestedReasoningLevel(opts)
-	if level == "" || level == sigma.ThinkingLevelOff || len(model.ThinkingLevelMap) == 0 {
-		return
-	}
-	if effort, ok := model.ThinkingLevelMap[level]; ok && effort != "" {
-		payload["reasoning"] = map[string]any{"effort": effort}
 	}
 }
 

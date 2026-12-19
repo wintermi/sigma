@@ -3855,14 +3855,17 @@ func TestChatCompletionsProviderReasoningFormats(t *testing.T) {
 			thinking: map[sigma.ThinkingLevel]string{sigma.ThinkingLevelLow: "low"},
 		},
 		{
-			name:   "ant ling sends mapped explicit effort",
+			name:   "ant ling sends deepseek thinking object",
 			format: sigma.OpenAICompletionsReasoningAntLing,
 			level:  sigma.ThinkingLevelXHigh,
 			assert: func(t *testing.T, body map[string]any) {
 				t.Helper()
-				reasoning, ok := body["reasoning"].(map[string]any)
-				if !ok || reasoning["effort"] != "xhigh" {
-					t.Fatalf("reasoning = %#v, want xhigh effort", body["reasoning"])
+				thinking, ok := body["thinking"].(map[string]any)
+				if !ok || thinking["type"] != "enabled" {
+					t.Fatalf("thinking = %#v, want enabled thinking object", body["thinking"])
+				}
+				if _, hasReasoning := body["reasoning"]; hasReasoning {
+					t.Fatalf("reasoning = %#v, want absent", body["reasoning"])
 				}
 			},
 			thinking: map[sigma.ThinkingLevel]string{sigma.ThinkingLevelXHigh: "xhigh"},
@@ -4361,5 +4364,75 @@ func TestChatReplayRejectsMalformedDataAfterControlFrames(t *testing.T) {
 		if _, err := captureReplay(t, []sigma.Message{sigma.UserText("hi")}, prefix); err == nil {
 			t.Fatal("malformed JSON-bearing event accepted")
 		}
+	}
+}
+
+type postAuthBaseURLResolver struct {
+	baseURL string
+}
+
+func (r postAuthBaseURLResolver) Resolve(context.Context, sigma.Model, sigma.Options) (sigma.Credential, error) {
+	return sigma.Credential{Type: sigma.CredentialTypeAPIKey, Value: "resolved-key"}, nil
+}
+
+func (r postAuthBaseURLResolver) ResolveAuthResolution(context.Context, sigma.Model, sigma.Options) (sigma.AuthResolution, error) {
+	return sigma.AuthResolution{
+		Credential: sigma.Credential{Type: sigma.CredentialTypeAPIKey, Value: "resolved-key"},
+		BaseURL:    r.baseURL,
+	}, nil
+}
+
+type completionsRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f completionsRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestStreamUsesPostAuthResolvedBaseURLForStreamCompat(t *testing.T) {
+	t.Parallel()
+
+	sseBody := "data: {\"id\":\"chatcmpl_or\",\"model\":\"custom-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\",\"native_finish_reason\":\"MALFORMED_FUNCTION_CALL\"}]}\n\ndata: [DONE]\n\n"
+	httpClient := &http.Client{
+		Transport: completionsRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if got, want := r.URL.String(), "https://openrouter.ai/api/v1/chat/completions"; got != want {
+				t.Fatalf("request URL = %q, want %q", got, want)
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(sseBody)),
+				Request:    r,
+			}, nil
+		}),
+	}
+
+	model := sigma.Model{
+		ID:       "custom-model",
+		Provider: sigma.ProviderCustom,
+		API:      sigma.APIOpenAICompletions,
+	}
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterTextProvider(sigma.ProviderCustom, openai.NewProvider(
+		openai.WithBaseURL("https://custom.example/v1"),
+		openai.WithHTTPClient(httpClient),
+	)); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterModel(model); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(
+		sigma.WithRegistry(registry),
+		sigma.WithAuthResolver(postAuthBaseURLResolver{baseURL: "https://openrouter.ai/api/v1"}),
+	)
+
+	final, err := client.Complete(context.Background(), model, sigma.Request{
+		Messages: []sigma.Message{sigma.UserText("hi")},
+	})
+	if err == nil {
+		t.Fatalf("Complete succeeded with %#v, want OpenRouter empty-stop provider error from post-auth BaseURL", final)
+	}
+	if !strings.Contains(err.Error(), "MALFORMED_FUNCTION_CALL") {
+		t.Fatalf("error = %v, want MALFORMED_FUNCTION_CALL diagnostic", err)
 	}
 }
