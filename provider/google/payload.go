@@ -471,15 +471,32 @@ func googleTools(model sigma.Model, tools []sigma.Tool, opts sigma.Options) ([]m
 
 // googleSupportsStrictTools reports whether model checks function calls
 // against their declarations in the VALIDATED mode, as Gemini 3 and later do.
-// A boolean supportsStrictTools in the model's provider metadata overrides
-// the version check, as for a Gemini model served under an ID without its
-// version.
+// A boolean supportsStrictTools (or supportsStrictMode) in the model's
+// provider metadata overrides the version check, as for a Gemini model served
+// under an ID without its version.
 func googleSupportsStrictTools(model sigma.Model) bool {
 	if value, ok := model.ProviderMetadata["supportsStrictTools"].(bool); ok {
 		return value
 	}
+	if value, ok := model.ProviderMetadata["supportsStrictMode"].(bool); ok {
+		return value
+	}
 	major, ok := geminiMajorVersion(model.ID)
 	return ok && major >= 3
+}
+
+// usesGoogleThinkingLevel reports an explicit catalog/metadata thinking format
+// override ("level" vs "budget") when declared on model.
+func usesGoogleThinkingLevel(model sigma.Model) (bool, bool) {
+	format, _ := model.ProviderMetadata["thinkingConfig"].(string)
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "level":
+		return true, true
+	case "budget":
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 func googleUseLegacyToolParameters(provider sigma.ProviderID, opts sigma.Options) (bool, error) {
@@ -610,6 +627,9 @@ func googleThinkingConfig(model sigma.Model, opts sigma.Options) (map[string]any
 // model before Gemini 3 without its own level mapping. Those models take
 // thinkingBudget and reject thinkingLevel; unknown ones get -1, dynamic.
 func legacyGeminiThinkingBudget(model sigma.Model, level sigma.ThinkingLevel) (int, bool) {
+	if usesLevel, ok := usesGoogleThinkingLevel(model); ok && usesLevel {
+		return 0, false
+	}
 	if _, mapped := model.ThinkingLevelMap[level]; mapped {
 		return 0, false
 	}
@@ -646,6 +666,9 @@ func googleThinkingDisabled(opts sigma.Options) bool {
 }
 
 func googleDisabledThinkingConfig(model sigma.Model) map[string]any {
+	if usesLevel, ok := usesGoogleThinkingLevel(model); ok && !usesLevel {
+		return map[string]any{"thinkingBudget": 0}
+	}
 	if !model.SupportsThinkingLevel(sigma.ThinkingLevelOff) {
 		// The model cannot turn thinking off, so request its lowest supported level.
 		for _, level := range []sigma.ThinkingLevel{sigma.ThinkingLevelMinimal, sigma.ThinkingLevelLow, sigma.ThinkingLevelMedium, sigma.ThinkingLevelHigh} {
@@ -972,6 +995,9 @@ func googleSafeToolCallID(id string) string {
 }
 
 func requiresGoogleToolCallID(model sigma.Model) bool {
+	if value, ok := model.ProviderMetadata["requiresToolCallId"].(bool); ok {
+		return value
+	}
 	id := strings.ToLower(string(model.ID))
 	if strings.HasPrefix(id, "claude-") || strings.HasPrefix(id, "gpt-oss-") {
 		return true

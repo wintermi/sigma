@@ -8638,11 +8638,22 @@
       "defaultTransport": "sse",
       "providerMetadata": {
         "modelFamily": "gemini",
-        "vertexPublisher": "google"
+        "vertexPublisher": "google",
+        "requiresToolCallId": true,
+        "supportsStrictTools": true,
+        "thinkingConfig": "level"
       },
       "unsupportedThinkingLevels": [
-        "off"
-      ]
+        "off",
+        "xhigh",
+        "max"
+      ],
+      "thinkingLevelMap": {
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     },
     {
       "id": "gemini-3.5-flash-lite",
@@ -9712,7 +9723,10 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "gemini"
+        "modelFamily": "gemini",
+        "requiresToolCallId": true,
+        "supportsStrictTools": true,
+        "thinkingConfig": "level"
       },
       "thinkingLevelMap": {
         "minimal": "minimal",
@@ -9753,7 +9767,10 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "gemini"
+        "modelFamily": "gemini",
+        "requiresToolCallId": true,
+        "supportsStrictTools": true,
+        "thinkingConfig": "level"
       }
     },
     {
@@ -9783,7 +9800,10 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "gemini"
+        "modelFamily": "gemini",
+        "requiresToolCallId": true,
+        "supportsStrictTools": true,
+        "thinkingConfig": "level"
       }
     },
     {
@@ -22475,12 +22495,12 @@
       "thinkingLevelMap": {
         "low": "low",
         "medium": "medium",
-        "high": "high"
+        "high": "high",
+        "xhigh": "xhigh"
       },
       "unsupportedThinkingLevels": [
         "off",
         "minimal",
-        "xhigh",
         "max"
       ]
     },
@@ -22516,12 +22536,12 @@
       "thinkingLevelMap": {
         "low": "low",
         "medium": "medium",
-        "high": "high"
+        "high": "high",
+        "xhigh": "xhigh"
       },
       "unsupportedThinkingLevels": [
         "off",
         "minimal",
-        "xhigh",
         "max"
       ]
     },
@@ -22557,12 +22577,12 @@
       "thinkingLevelMap": {
         "low": "low",
         "medium": "medium",
-        "high": "high"
+        "high": "high",
+        "xhigh": "xhigh"
       },
       "unsupportedThinkingLevels": [
         "off",
         "minimal",
-        "xhigh",
         "max"
       ]
     },
@@ -22598,12 +22618,12 @@
       "thinkingLevelMap": {
         "low": "low",
         "medium": "medium",
-        "high": "high"
+        "high": "high",
+        "xhigh": "xhigh"
       },
       "unsupportedThinkingLevels": [
         "off",
         "minimal",
-        "xhigh",
         "max"
       ]
     },
@@ -22642,7 +22662,10 @@
       ],
       "defaultTransport": "sse",
       "providerMetadata": {
-        "modelFamily": "gemini"
+        "modelFamily": "gemini",
+        "requiresToolCallId": true,
+        "supportsStrictTools": true,
+        "thinkingConfig": "level"
       },
       "thinkingLevelMap": {
         "low": "LOW",

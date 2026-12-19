@@ -74,3 +74,74 @@ func TestGeminiVersionDetectedInPrefixedIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestUnversionedGeminiCatalogFlagsAndVertexXHigh(t *testing.T) {
+	t.Parallel()
+
+	for _, ref := range []struct {
+		provider sigma.ProviderID
+		id       sigma.ModelID
+	}{
+		{sigma.ProviderGoogle, "gemini-pro-latest"},
+		{sigma.ProviderGoogle, "gemini-flash-latest"},
+		{sigma.ProviderGoogle, "gemini-flash-lite-latest"},
+		{sigma.ProviderGoogle, "gemini-robotics-er-2-preview"},
+		{sigma.ProviderGoogleVertex, "gemini-robotics-er-2-preview"},
+	} {
+		model, ok := sigma.GetModel(ref.provider, ref.id)
+		if !ok {
+			t.Fatalf("missing generated model %s/%s", ref.provider, ref.id)
+		}
+		if !requiresGoogleToolCallID(model) {
+			t.Errorf("%s/%s: requiresGoogleToolCallID = false, want true", ref.provider, ref.id)
+		}
+		if !newGoogleToolCallIDNormalizer(model).emit {
+			t.Errorf("%s/%s: tool call IDs would not be emitted", ref.provider, ref.id)
+		}
+		if !googleSupportsStrictTools(model) {
+			t.Errorf("%s/%s: googleSupportsStrictTools = false, want true", ref.provider, ref.id)
+		}
+	}
+
+	// Vertex gemini-robotics-er-2-preview cannot disable thinking and falls back to MINIMAL.
+	roboticsVertex, ok := sigma.GetModel(sigma.ProviderGoogleVertex, "gemini-robotics-er-2-preview")
+	if !ok {
+		t.Fatal("missing google-vertex/gemini-robotics-er-2-preview")
+	}
+	if got := googleDisabledThinkingConfig(roboticsVertex); got["thinkingLevel"] != "MINIMAL" {
+		t.Fatalf("vertex robotics disabled thinking = %#v, want thinkingLevel MINIMAL", got)
+	}
+
+	// Explicit thinkingConfig: "level" overrides legacy version detection on unversioned custom IDs.
+	customLevel := sigma.Model{
+		ID:               "gemini-2-custom-alias",
+		Provider:         sigma.ProviderGoogle,
+		API:              sigma.APIGoogleGenerativeAI,
+		SupportsThinking: true,
+		ProviderMetadata: map[string]any{"thinkingConfig": "level"},
+	}
+	thinking, err := googleThinkingConfig(customLevel, sigma.Options{ReasoningLevel: sigma.ThinkingLevelHigh})
+	if err != nil {
+		t.Fatalf("custom level model: %v", err)
+	}
+	if thinking["thinkingLevel"] != "HIGH" {
+		t.Fatalf("custom level thinking = %#v, want thinkingLevel HIGH", thinking)
+	}
+
+	// Gemini 4 Hydrogen and Neon accept xhigh on both Google and Vertex.
+	for _, provider := range []sigma.ProviderID{sigma.ProviderGoogle, sigma.ProviderGoogleVertex} {
+		for _, id := range []sigma.ModelID{"gemini-4-hydrogen", "gemini-4-neon"} {
+			model, ok := sigma.GetModel(provider, id)
+			if !ok {
+				t.Fatalf("missing generated model %s/%s", provider, id)
+			}
+			cfg, err := googleThinkingConfig(model, sigma.Options{ReasoningLevel: sigma.ThinkingLevelXHigh})
+			if err != nil {
+				t.Fatalf("%s/%s xhigh: %v", provider, id, err)
+			}
+			if cfg["thinkingLevel"] != "XHIGH" {
+				t.Fatalf("%s/%s xhigh config = %#v, want thinkingLevel XHIGH", provider, id, cfg)
+			}
+		}
+	}
+}
