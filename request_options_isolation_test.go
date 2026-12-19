@@ -56,3 +56,70 @@ func TestRequestOptionWritesDoNotReachClientDefaults(t *testing.T) {
 		t.Fatal("a write to the first request's provider options reached the second request")
 	}
 }
+
+type openAIFauxProvider struct {
+	*sigmatest.FauxProvider
+}
+
+func (openAIFauxProvider) API() sigma.API {
+	return sigma.APIOpenAICompletions
+}
+
+func TestOpenAIOptionsIsolateToolChoiceAndResponseFormat(t *testing.T) {
+	t.Parallel()
+
+	provider := sigmatest.NewFauxProvider(
+		sigmatest.Script{Final: sigma.AssistantMessage{Content: []sigma.ContentBlock{sigma.Text("one")}}},
+		sigmatest.Script{Final: sigma.AssistantMessage{Content: []sigma.ContentBlock{sigma.Text("two")}}},
+	)
+	model := sigmatest.TextModel()
+	model.API = sigma.APIOpenAICompletions
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterTextProvider(model.Provider, openAIFauxProvider{provider}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterModel(model); err != nil {
+		t.Fatal(err)
+	}
+	toolChoice := map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}
+	responseFormat := map[string]any{"type": "json_object"}
+	client := sigma.NewClient(sigma.WithRegistry(registry), sigma.WithDefaultOptions(
+		sigma.WithOpenAIOptions(sigma.OpenAIOptions{
+			ToolChoice:     toolChoice,
+			ResponseFormat: responseFormat,
+		}),
+	))
+
+	// Mutating caller-owned maps after configuring client defaults must not leak.
+	toolChoice["function"].(map[string]any)["name"] = "mutated"
+	responseFormat["type"] = "mutated"
+
+	req := sigma.Request{Messages: []sigma.Message{sigma.UserText("hi")}}
+	if _, err := client.Complete(context.Background(), model, req, func(options *sigma.Options) {
+		options.OpenAIOptions.ToolChoice.(map[string]any)["leaked"] = true
+		options.OpenAIOptions.ResponseFormat.(map[string]any)["leaked"] = true
+	}); err != nil {
+		t.Fatalf("first Complete returned error: %v", err)
+	}
+	if _, err := client.Complete(context.Background(), model, req); err != nil {
+		t.Fatalf("second Complete returned error: %v", err)
+	}
+	second, ok := provider.LastRequest()
+	if !ok {
+		t.Fatal("provider recorded no request")
+	}
+	gotChoice := second.Options.OpenAIOptions.ToolChoice.(map[string]any)
+	if gotChoice["function"].(map[string]any)["name"] != "lookup" {
+		t.Fatalf("ToolChoice mutated: %#v", gotChoice)
+	}
+	if _, leaked := gotChoice["leaked"]; leaked {
+		t.Fatalf("ToolChoice leaked from first request: %#v", gotChoice)
+	}
+	gotFormat := second.Options.OpenAIOptions.ResponseFormat.(map[string]any)
+	if gotFormat["type"] != "json_object" {
+		t.Fatalf("ResponseFormat mutated: %#v", gotFormat)
+	}
+	if _, leaked := gotFormat["leaked"]; leaked {
+		t.Fatalf("ResponseFormat leaked from first request: %#v", gotFormat)
+	}
+}
