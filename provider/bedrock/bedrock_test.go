@@ -260,7 +260,7 @@ func TestConverseReplaySanitizesInvalidUTF8AndRejectsUnsupportedBlocks(t *testin
 		t.Fatalf("invalid UTF-8 user text = %q, want placeholder %q", got, want)
 	}
 
-	assistantContent, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), []sigma.ContentBlock{sigma.Text(invalidUTF8)})
+	assistantContent, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), true, []sigma.ContentBlock{sigma.Text(invalidUTF8)})
 	if err != nil {
 		t.Fatalf("converseAssistantContent returned error: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestConverseReplaySanitizesInvalidUTF8AndRejectsUnsupportedBlocks(t *testin
 		{
 			name: "assistant",
 			convert: func(blocks []sigma.ContentBlock) error {
-				_, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), blocks)
+				_, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), true, blocks)
 				return err
 			},
 			want: "unsupported assistant content block",
@@ -2203,7 +2203,7 @@ func TestAWSContentBlocksReplayRedactedReasoningBeforeToolUse(t *testing.T) {
 	redacted.ProviderSignature = want
 	model := bedrockTestModel(sigma.ProviderAmazonBedrock)
 	model.Name = "Claude Sonnet 4.5"
-	content, err := converseAssistantContent(isClaudeBedrockModel(model), []sigma.ContentBlock{
+	content, err := converseAssistantContent(isClaudeBedrockModel(model), true, []sigma.ContentBlock{
 		redacted,
 		sigma.ToolCallBlock("tool-1", "read", map[string]any{"path": "/tmp/a.txt"}),
 	})
@@ -2243,7 +2243,7 @@ func TestConverseAssistantContentDropsInvalidRedactedReasoning(t *testing.T) {
 			redacted := sigma.Thinking("", "")
 			redacted.Redacted = true
 			redacted.ProviderSignature = tt.signature
-			content, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), []sigma.ContentBlock{redacted, sigma.Text("answer")})
+			content, err := converseAssistantContent(isClaudeBedrockModel(bedrockTestModel(sigma.ProviderAmazonBedrock)), true, []sigma.ContentBlock{redacted, sigma.Text("answer")})
 			if err != nil {
 				t.Fatalf("converseAssistantContent returned error: %v", err)
 			}

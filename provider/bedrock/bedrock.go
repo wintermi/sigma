@@ -703,6 +703,9 @@ func awsTools(tools []ConverseTool) []map[string]any {
 		if tool.Description != "" {
 			spec["description"] = tool.Description
 		}
+		if tool.Strict {
+			spec["strict"] = true
+		}
 		converted = append(converted, map[string]any{"toolSpec": spec})
 	}
 	return converted

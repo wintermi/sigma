@@ -18,6 +18,7 @@ import (
 	"github.com/wintermi/sigma/internal/base64data"
 	"github.com/wintermi/sigma/internal/jsonutil"
 	"github.com/wintermi/sigma/internal/providertext"
+	"github.com/wintermi/sigma/internal/toolschema"
 	"github.com/wintermi/sigma/internal/transform"
 )
 
@@ -147,6 +148,7 @@ type ConverseTool struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	InputSchema any    `json:"inputSchema,omitempty"`
+	Strict      bool   `json:"strict,omitempty"`
 }
 
 func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, config Config) (ConverseRequest, error) {
@@ -173,7 +175,7 @@ func conversePayload(model sigma.Model, req sigma.Request, opts sigma.Options, c
 
 	transformed.Messages = transform.GroupToolResults(transformed.Messages)
 	isClaude := isClaudeBedrockModel(model)
-	messages, err := converseMessages(isClaude, transformed)
+	messages, err := converseMessages(isClaude, supportsBedrockReasoningReplay(model), transformed)
 	if err != nil {
 		return ConverseRequest{}, err
 	}
@@ -462,7 +464,7 @@ func unsupportedError(model sigma.Model, message string) error {
 	}
 }
 
-func converseMessages(isClaude bool, req sigma.Request) ([]ConverseMessage, error) {
+func converseMessages(isClaude bool, supportsReplay bool, req sigma.Request) ([]ConverseMessage, error) {
 	messages := make([]ConverseMessage, 0, len(req.Messages))
 	for index := 0; index < len(req.Messages); index++ {
 		message := req.Messages[index]
@@ -475,7 +477,7 @@ func converseMessages(isClaude bool, req sigma.Request) ([]ConverseMessage, erro
 			index = next - 1
 			continue
 		}
-		converted, err := converseMessage(isClaude, message)
+		converted, err := converseMessage(isClaude, supportsReplay, message)
 		if err != nil {
 			return nil, err
 		}
@@ -517,13 +519,13 @@ func appendConverseMessage(messages []ConverseMessage, message ConverseMessage) 
 	return messages
 }
 
-func converseMessage(isClaude bool, message sigma.Message) (ConverseMessage, error) {
+func converseMessage(isClaude bool, supportsReplay bool, message sigma.Message) (ConverseMessage, error) {
 	switch message.Role {
 	case sigma.RoleUser, sigma.RoleDeveloper:
 		content, err := converseInputContent(message.Content)
 		return ConverseMessage{Role: "user", Content: content}, err
 	case sigma.RoleAssistant:
-		content, err := converseAssistantContent(isClaude, message.Content)
+		content, err := converseAssistantContent(isClaude, supportsReplay, message.Content)
 		return ConverseMessage{Role: "assistant", Content: content}, err
 	case sigma.RoleTool:
 		converted, _, err := converseToolResults(isClaude, []sigma.Message{message}, 0)
@@ -638,7 +640,7 @@ func converseInputContent(blocks []sigma.ContentBlock) ([]ConverseContentBlock, 
 	return content, nil
 }
 
-func converseAssistantContent(isClaude bool, blocks []sigma.ContentBlock) ([]ConverseContentBlock, error) {
+func converseAssistantContent(isClaude bool, supportsReplay bool, blocks []sigma.ContentBlock) ([]ConverseContentBlock, error) {
 	content := make([]ConverseContentBlock, 0, len(blocks))
 	for _, block := range blocks {
 		switch block.Type {
@@ -650,6 +652,9 @@ func converseAssistantContent(isClaude bool, blocks []sigma.ContentBlock) ([]Con
 			}
 			content = append(content, ConverseContentBlock{Type: converseBlockText, Text: text})
 		case sigma.ContentBlockThinking:
+			if !supportsReplay {
+				continue
+			}
 			thinkingText := providertext.Clean(block.ThinkingText)
 			// Claude streams signed thinking without text when its display is
 			// omitted, and requires the signed block back before the tool use
@@ -756,25 +761,93 @@ func decodeBedrockBlob(value string) ([]byte, error) {
 }
 
 func converseTools(model sigma.Model, tools []sigma.Tool) ([]ConverseTool, error) {
+	supportsStrict := bedrockSupportsStrictTools(model)
+	isClaude := isClaudeBedrockModel(model)
 	converted := make([]ConverseTool, 0, len(tools))
 	for _, tool := range tools {
 		if tool.ProviderDefinedType != "" {
 			return nil, unsupportedError(model, fmt.Sprintf("provider-defined tool %q is not supported by bedrock converse stream", tool.ProviderDefinedType))
 		}
-		schema, err := jsonValue(tool.InputSchema)
+		strict := supportsStrict && toolschema.Enabled(tool.ProviderMetadata)
+		schema, err := converseToolSchema(tool, strict, isClaude)
 		if err != nil {
-			return nil, fmt.Errorf("bedrock converse stream: tool %q schema: %w", tool.Name, err)
-		}
-		if schema == nil {
-			schema = map[string]any{"type": "object"}
+			return nil, err
 		}
 		converted = append(converted, ConverseTool{
 			Name:        tool.Name,
 			Description: tool.Description,
 			InputSchema: schema,
+			Strict:      strict,
 		})
 	}
 	return converted, nil
+}
+
+func converseToolSchema(tool sigma.Tool, strict bool, isClaude bool) (any, error) {
+	if strict {
+		var unsupported toolschema.UnsupportedKeyword
+		if isClaude {
+			unsupported = bedrockClaudeStrictUnsupportedKeyword
+		}
+		schema, err := toolschema.MakeStrictWith(tool.InputSchema, unsupported)
+		if err != nil {
+			return nil, fmt.Errorf("bedrock converse stream: tool %q strict schema: %w", tool.Name, err)
+		}
+		return schema, nil
+	}
+	schema, err := jsonValue(tool.InputSchema)
+	if err != nil {
+		return nil, fmt.Errorf("bedrock converse stream: tool %q schema: %w", tool.Name, err)
+	}
+	if schema == nil {
+		return map[string]any{"type": "object"}, nil
+	}
+	return schema, nil
+}
+
+func supportsBedrockReasoningReplay(model sigma.Model) bool {
+	if value, ok := model.ProviderMetadata["supportsReasoningReplay"].(bool); ok {
+		return value
+	}
+	return true
+}
+
+func bedrockSupportsStrictTools(model sigma.Model) bool {
+	if value, ok := model.ProviderMetadata["supportsStrictTools"].(bool); ok {
+		return value
+	}
+	if value, ok := model.ProviderMetadata["supportsStrictMode"].(bool); ok {
+		return value
+	}
+	if compat := model.AnthropicMessagesCompat; compat != nil && compat.SupportsStrictTools != sigma.AnthropicCompatDefault {
+		return compat.SupportsStrictTools == sigma.AnthropicCompatSupported
+	}
+	id, ok := directClaudeModelID(model.ID)
+	if !ok {
+		return false
+	}
+	direct, ok := sigma.GetModel(sigma.ProviderAnthropic, id)
+	return ok && direct.AnthropicMessagesCompat != nil &&
+		direct.AnthropicMessagesCompat.SupportsStrictTools == sigma.AnthropicCompatSupported
+}
+
+func bedrockClaudeStrictUnsupportedKeyword(key string, value any) bool {
+	switch key {
+	case "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+		"maxItems", "uniqueItems", "minContains", "maxContains", "minProperties", "maxProperties":
+		return true
+	case "minItems":
+		number, ok := value.(json.Number)
+		return !ok || (number.String() != "0" && number.String() != "1")
+	case "format":
+		format, _ := value.(string)
+		switch format {
+		case "date-time", "time", "date", "duration", "email", "hostname", "uri", "ipv4", "ipv6", "uuid":
+			return false
+		}
+		return true
+	}
+	return false
 }
 
 func replayToolSpecs(messages []sigma.Message) []ConverseTool {
@@ -959,6 +1032,27 @@ func mapToolChoice(values map[string]any) *sigma.BedrockToolChoice {
 }
 
 func bedrockThinkingFields(model sigma.Model, opts sigma.Options, config Config, payload *ConverseRequest) map[string]any {
+	if !model.SupportsThinking {
+		return nil
+	}
+	if !isClaudeBedrockModel(model) && !isNova2LiteBedrockModel(model) && !isOpenAIGPTBedrockModel(model) {
+		if opts.ThinkingBudgetTokens != nil {
+			return map[string]any{
+				"thinking": map[string]any{
+					"type":          "enabled",
+					"budget_tokens": *opts.ThinkingBudgetTokens,
+				},
+			}
+		}
+		level := opts.ReasoningLevel
+		if level == "" {
+			level = sigma.ThinkingLevelOff
+		}
+		if effort := model.ThinkingLevelMap[level]; effort != "" {
+			return map[string]any{"reasoning_effort": effort}
+		}
+		return nil
+	}
 	if opts.ThinkingBudgetTokens == nil && (opts.ReasoningLevel == "" || opts.ReasoningLevel == sigma.ThinkingLevelOff) {
 		return nil
 	}
@@ -973,17 +1067,6 @@ func bedrockThinkingFields(model sigma.Model, opts sigma.Options, config Config,
 	}
 	if fields, ok := bedrockOpenAIReasoningFields(model, opts.ReasoningLevel); ok {
 		return fields
-	}
-	if !isClaudeBedrockModel(model) {
-		if opts.ThinkingBudgetTokens == nil {
-			return nil
-		}
-		return map[string]any{
-			"thinking": map[string]any{
-				"type":          "enabled",
-				"budget_tokens": *opts.ThinkingBudgetTokens,
-			},
-		}
 	}
 
 	display := bedrockThinkingDisplay(model, opts, config)
@@ -1043,6 +1126,15 @@ func bedrockThinkingFields(model sigma.Model, opts sigma.Options, config Config,
 		fields["anthropic_beta"] = []string{"interleaved-thinking-2025-05-14"}
 	}
 	return fields
+}
+
+func isOpenAIGPTBedrockModel(model sigma.Model) bool {
+	for _, candidate := range modelMatchCandidates(model) {
+		if strings.Contains(candidate, "gpt-") {
+			return true
+		}
+	}
+	return false
 }
 
 // bedrockOpenAIReasoningFields maps a thinking level for OpenAI models, which
