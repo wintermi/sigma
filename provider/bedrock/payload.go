@@ -1048,6 +1048,9 @@ func bedrockThinkingFields(model sigma.Model, opts sigma.Options, config Config,
 		if level == "" {
 			level = sigma.ThinkingLevelOff
 		}
+		if !model.SupportsThinkingLevel(level) {
+			return nil
+		}
 		if effort := model.ThinkingLevelMap[level]; effort != "" {
 			return map[string]any{"reasoning_effort": effort}
 		}

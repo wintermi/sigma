@@ -314,6 +314,42 @@ func TestNonClaudeBedrockReasoningEffortFromThinkingLevelMap(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("UnsupportedThinkingLevels takes precedence over ThinkingLevelMap", func(t *testing.T) {
+		t.Parallel()
+
+		restricted := model
+		restricted.UnsupportedThinkingLevels = []sigma.ThinkingLevel{
+			sigma.ThinkingLevelOff,
+			sigma.ThinkingLevelLow,
+		}
+
+		for _, tt := range []struct {
+			name       string
+			level      sigma.ThinkingLevel
+			wantEffort string
+		}{
+			{name: "unset skips excluded off mapping", level: "", wantEffort: ""},
+			{name: "explicit off skips excluded mapping", level: sigma.ThinkingLevelOff, wantEffort: ""},
+			{name: "excluded low skips mapping", level: sigma.ThinkingLevelLow, wantEffort: ""},
+			{name: "supported medium still maps", level: sigma.ThinkingLevelMedium, wantEffort: "medium"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
+				payload, err := conversePayload(restricted, sigma.Request{
+					Messages: []sigma.Message{sigma.UserText("solve")},
+				}, sigma.Options{ReasoningLevel: tt.level}, Config{})
+				if err != nil {
+					t.Fatalf("conversePayload returned error: %v", err)
+				}
+				got, _ := payload.AdditionalModelRequestFields["reasoning_effort"].(string)
+				if got != tt.wantEffort {
+					t.Fatalf("reasoning_effort = %q, want %q (fields = %#v)", got, tt.wantEffort, payload.AdditionalModelRequestFields)
+				}
+			})
+		}
+	})
 }
 
 func TestBedrockSupportsReasoningReplayOptOut(t *testing.T) {
