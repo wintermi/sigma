@@ -348,7 +348,7 @@ func (provider *Provider) newRequest(ctx context.Context, model sigma.Model, req
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
 	httpReq.Header.Set("User-Agent", "sigma/radius-messages")
-	if err := addAuthHeader(ctx, httpReq, model, opts); err != nil {
+	if err := addAuthHeader(ctx, httpReq, model, opts, baseURL); err != nil {
 		return nil, err
 	}
 	for key, value := range provider.config.headers {
@@ -400,6 +400,9 @@ func (config *config) catalogKey(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if err := checkRadiusCredentialGateway(metadataGateway(credential.Metadata), config.gatewayURL); err != nil {
+			return "", err
+		}
 		if credential.Value != "" {
 			return credential.Value, nil
 		}
@@ -443,7 +446,7 @@ func validBaseURL(value string) (string, error) {
 	return baseURL, nil
 }
 
-func addAuthHeader(ctx context.Context, req *http.Request, model sigma.Model, opts sigma.Options) error {
+func addAuthHeader(ctx context.Context, req *http.Request, model sigma.Model, opts sigma.Options, targetBaseURL string) error {
 	if opts.AuthResolver == nil {
 		return &sigma.Error{
 			Code:     sigma.ErrorUnsupported,
@@ -454,6 +457,9 @@ func addAuthHeader(ctx context.Context, req *http.Request, model sigma.Model, op
 	}
 	credential, err := opts.AuthResolver.Resolve(ctx, model, opts)
 	if err != nil {
+		return err
+	}
+	if err := checkRadiusCredentialGateway(metadataGateway(credential.Metadata), targetBaseURL); err != nil {
 		return err
 	}
 	if credential.Value != "" {

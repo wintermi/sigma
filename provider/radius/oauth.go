@@ -36,6 +36,7 @@ const (
 	radiusOAuthDefaultRefreshBefore = 5 * time.Minute
 	radiusOAuthMaxBodyBytes         = 1 << 20
 	radiusOAuthDeviceCodeGrantType  = "urn:ietf:params:oauth:grant-type:device_code"
+	radiusOAuthMetadataGateway      = "gateway"
 )
 
 // RadiusOAuthClientConfig identifies a caller-owned Radius OAuth client.
@@ -50,10 +51,14 @@ type RadiusOAuthClientConfig struct {
 
 // RadiusOAuthCredentials carries Radius OAuth tokens. Callers own persistence;
 // Sigma never stores these credentials itself.
+//
+// Gateway records the issuing gateway origin (scheme, host, and non-default
+// port) so credentials are not sent to or refreshed against another gateway.
 type RadiusOAuthCredentials struct {
 	AccessToken  string
 	RefreshToken string
 	Expiry       time.Time
+	Gateway      string
 }
 
 // String returns a redacted credential description.
@@ -132,6 +137,9 @@ func ProviderAuth(opts RadiusOAuthTokenProviderOptions) sigma.ProviderAuth {
 			Name:          "Radius OAuth",
 			RefreshBefore: opts.RefreshBefore,
 			Refresh: func(ctx context.Context, stored sigma.StoredCredential) (sigma.StoredCredential, error) {
+				if err := checkRadiusCredentialGateway(storedRadiusGateway(stored), opts.Client.GatewayURL); err != nil {
+					return sigma.StoredCredential{}, err
+				}
 				refreshed, err := RefreshRadiusToken(ctx, stored.RefreshToken, opts)
 				if err != nil {
 					return sigma.StoredCredential{}, err
@@ -141,6 +149,9 @@ func ProviderAuth(opts RadiusOAuthTokenProviderOptions) sigma.ProviderAuth {
 			Credential: func(_ context.Context, _ sigma.Model, _ sigma.Options, stored sigma.StoredCredential) (sigma.Credential, error) {
 				if stored.Value == "" {
 					return sigma.Credential{}, &sigma.CredentialUnavailableError{Sources: []string{"radius-oauth"}}
+				}
+				if err := checkRadiusCredentialGateway(storedRadiusGateway(stored), opts.Client.GatewayURL); err != nil {
+					return sigma.Credential{}, err
 				}
 				source := stored.Source
 				if source == "" {
@@ -296,14 +307,24 @@ func (p *RadiusOAuthTokenProvider) Token(ctx context.Context, model sigma.Model,
 	if p.credentials.AccessToken == "" {
 		return sigma.Credential{}, &sigma.CredentialUnavailableError{Provider: model.Provider, Model: model.ID, Sources: []string{"radius-oauth"}}
 	}
+	if p.client.GatewayURL != "" {
+		if err := checkRadiusCredentialGateway(p.credentials.Gateway, p.client.GatewayURL); err != nil {
+			return sigma.Credential{}, err
+		}
+	}
 	if err := p.refreshIfNeeded(ctx, model, opts); err != nil {
 		return sigma.Credential{}, err
 	}
+	var metadata map[string]any
+	if p.credentials.Gateway != "" {
+		metadata = map[string]any{radiusOAuthMetadataGateway: p.credentials.Gateway}
+	}
 	return sigma.Credential{
-		Type:   sigma.CredentialTypeOAuthToken,
-		Value:  p.credentials.AccessToken,
-		Expiry: p.credentials.Expiry,
-		Source: "radius-oauth",
+		Type:     sigma.CredentialTypeOAuthToken,
+		Value:    p.credentials.AccessToken,
+		Expiry:   p.credentials.Expiry,
+		Source:   "radius-oauth",
+		Metadata: metadata,
 	}, nil
 }
 
@@ -524,10 +545,15 @@ func requestRadiusOAuthToken(ctx context.Context, httpClient *http.Client, clien
 	if decoded.AccessToken == "" || !ok || (requireRefresh && refreshToken == "") {
 		return RadiusOAuthCredentials{}, errors.New("radius oauth: token response missing fields")
 	}
+	gatewayOrigin, err := canonicalGatewayOrigin(client.GatewayURL)
+	if err != nil {
+		return RadiusOAuthCredentials{}, fmt.Errorf("radius oauth: gateway origin: %w", err)
+	}
 	return RadiusOAuthCredentials{
 		AccessToken:  decoded.AccessToken,
 		RefreshToken: refreshToken,
 		Expiry:       time.Now().Add(expiresIn),
+		Gateway:      gatewayOrigin,
 	}, nil
 }
 
@@ -893,6 +919,13 @@ func storedRadiusOAuthCredential(credentials RadiusOAuthCredentials, previous si
 	if source == "" {
 		source = "credential-store:" + string(sigma.ProviderRadius)
 	}
+	metadata := copyRadiusOAuthMetadata(previous.Metadata)
+	if credentials.Gateway != "" {
+		if metadata == nil {
+			metadata = make(map[string]any, 1)
+		}
+		metadata[radiusOAuthMetadataGateway] = credentials.Gateway
+	}
 	return sigma.StoredCredential{
 		Type:         sigma.CredentialTypeOAuthToken,
 		Value:        credentials.AccessToken,
@@ -900,8 +933,61 @@ func storedRadiusOAuthCredential(credentials RadiusOAuthCredentials, previous si
 		Expiry:       credentials.Expiry,
 		Source:       source,
 		ProviderEnv:  copyRadiusOAuthStringMap(previous.ProviderEnv),
-		Metadata:     copyRadiusOAuthMetadata(previous.Metadata),
+		Metadata:     metadata,
 	}
+}
+
+func storedRadiusGateway(stored sigma.StoredCredential) string {
+	return metadataGateway(stored.Metadata)
+}
+
+func metadataGateway(metadata map[string]any) string {
+	value, _ := metadata[radiusOAuthMetadataGateway].(string)
+	return strings.TrimSpace(value)
+}
+
+func canonicalGatewayOrigin(raw string) (string, error) {
+	baseURL, err := validBaseURL(raw)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return "", fmt.Errorf("parse gateway URL: %w", err)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	host := strings.ToLower(parsed.Hostname())
+	port := parsed.Port()
+	defaultPort := (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
+	if port != "" && !defaultPort {
+		host = net.JoinHostPort(host, port)
+	} else if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return scheme + "://" + host, nil
+}
+
+// checkRadiusCredentialGateway rejects credentials issued by a different
+// gateway origin so changing gateways never sends one gateway's bearer or
+// refresh token to another. Legacy credentials without a recorded gateway are
+// accepted and gain their origin on the next refresh.
+func checkRadiusCredentialGateway(credentialGateway string, targetGatewayURL string) error {
+	if credentialGateway == "" {
+		return nil
+	}
+	recorded, err := url.Parse(credentialGateway)
+	if err != nil || recorded.Scheme == "" || recorded.Host == "" {
+		return fmt.Errorf("radius oauth: stored credential has invalid gateway origin; sign in to Radius again: %w", sigma.ErrCredentialUnavailable)
+	}
+	targetBase, err := validBaseURL(targetGatewayURL)
+	if err != nil {
+		return fmt.Errorf("radius oauth: gateway URL: %w", err)
+	}
+	target, err := url.Parse(targetBase)
+	if err != nil || !safehttp.SameOrigin(recorded, target) {
+		return fmt.Errorf("radius oauth: stored credential was issued for another gateway; sign in to Radius again: %w", sigma.ErrCredentialUnavailable)
+	}
+	return nil
 }
 
 func copyRadiusOAuthStringMap(values map[string]string) map[string]string {
