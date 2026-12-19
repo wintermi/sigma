@@ -493,6 +493,52 @@ func TestGenerateImagesUsesEffectiveRequestModelForRoutingAndPricing(t *testing.
 			t.Fatalf("cost = %#v, want zero estimated cost for Flux instead of Gemini rates", result.Cost)
 		}
 	})
+
+	t.Run("failed generation on overridden model stamps effective model ID", func(t *testing.T) {
+		t.Parallel()
+
+		fluxModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "black-forest-labs/flux.2-pro")
+		if !ok {
+			t.Fatal("missing black-forest-labs/flux.2-pro in catalog")
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-override-err",
+				"error": {"code": 400, "message": "Content blocked"},
+				"usage": {"prompt_tokens": 10, "completion_tokens": 0, "cost": 0}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(fluxModel); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			fluxModel,
+			sigma.ImageRequest{
+				Model:  "google/gemini-3-pro-image",
+				Prompt: "a lighthouse",
+			},
+			sigma.WithImageAPIKey("key"),
+		)
+		if !errors.Is(err, sigma.ErrProviderResponse) {
+			t.Fatalf("error = %v, want ErrProviderResponse", err)
+		}
+		if result.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("result.Model = %q, want effective google/gemini-3-pro-image", result.Model)
+		}
+		if result.Usage == nil || result.Usage.Model != "google/gemini-3-pro-image" {
+			t.Fatalf("usage = %#v, want effective google/gemini-3-pro-image", result.Usage)
+		}
+	})
 }
 
 func TestGenerateImagesEndpointForwardsCountAndQuality(t *testing.T) {

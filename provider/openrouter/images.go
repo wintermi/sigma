@@ -130,24 +130,24 @@ func (p *ImagesProvider) Generate(ctx context.Context, model sigma.ImageModel, r
 	)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-			return sigma.AssistantImages{StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
+			return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
 		}
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, err
 	}
 	defer resp.Body.Close()
 
 	respBody, err := readImageResponse(resp)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-			return sigma.AssistantImages{StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
+			return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonAborted}, contextError(ctx, err)
 		}
 		if errors.Is(err, errImageResponseTooLarge) {
 			err = providerError(resp, model, nil, err)
 		}
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, err
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, err
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, providerError(resp, model, respBody, nil)
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, providerError(resp, model, respBody, nil)
 	}
 
 	if isImagesEndpoint {
@@ -733,7 +733,7 @@ type openAIUsage struct {
 func decodeImagesEndpointResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages, error) {
 	var decoded imagesEndpointResponse
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
 	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
 	if decoded.Error != nil {
@@ -777,7 +777,7 @@ func decodeImagesEndpointResponse(body []byte, model sigma.ImageModel) (sigma.As
 func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages, error) {
 	var decoded chatResponse
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
+		return sigma.AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: sigma.StopReasonError}, fmt.Errorf("openrouter images: decode response: %w", err)
 	}
 	usagePtr, costPtr := accountImageResponseUsage(model, decoded.Usage)
 	// OpenRouter reports some failed generations in a 200 response.
@@ -813,13 +813,13 @@ func decodeResponse(body []byte, model sigma.ImageModel) (sigma.AssistantImages,
 	images.StopReason = stopReason(choice.FinishReason)
 	content, err := outputContent(choice.Message.Content)
 	if err != nil {
-		return sigma.AssistantImages{StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
+		return sigma.AssistantImages{Model: images.Model, Provider: model.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 	}
 	images.Images = append(images.Images, content...)
 	for _, image := range choice.Message.Images {
 		output, err := outputImage(image)
 		if err != nil {
-			return sigma.AssistantImages{StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
+			return sigma.AssistantImages{Model: images.Model, Provider: model.Provider, StopReason: sigma.StopReasonError, Usage: usagePtr, Cost: costPtr}, err
 		}
 		images.Images = append(images.Images, output)
 	}
@@ -847,6 +847,8 @@ func failedGeneration(model sigma.ImageModel, body []byte, failure responseError
 	}
 	images := sigma.AssistantImages{
 		ResponseID: responseID,
+		Model:      model.ID,
+		Provider:   model.Provider,
 		StopReason: sigma.StopReasonError,
 		Usage:      usage,
 		Cost:       cost,
