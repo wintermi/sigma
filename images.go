@@ -151,12 +151,9 @@ func (c *Client) GenerateImages(ctx context.Context, model ImageModel, req Image
 		return AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: StopReasonError}, err
 	}
 
-	registered, ok := c.GetImageModel(model.Provider, model.ID)
-	if !ok {
-		return AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: StopReasonError}, modelNotFoundError(model.Provider, model.ID)
-	}
-	if model.API == "" {
-		model = registered
+	model, err := c.resolveImageModel(model, req)
+	if err != nil {
+		return AssistantImages{Model: model.ID, Provider: model.Provider, StopReason: StopReasonError}, err
 	}
 
 	provider, ok := c.registry.ImageProvider(model.Provider)
@@ -198,12 +195,9 @@ func (c *Client) StreamImages(ctx context.Context, model ImageModel, req ImageRe
 		return errorImageStream(ctx, err, AssistantImages{Model: model.ID, Provider: model.Provider})
 	}
 
-	registered, ok := c.GetImageModel(model.Provider, model.ID)
-	if !ok {
-		return errorImageStream(ctx, modelNotFoundError(model.Provider, model.ID), AssistantImages{Model: model.ID, Provider: model.Provider})
-	}
-	if model.API == "" {
-		model = registered
+	model, err := c.resolveImageModel(model, req)
+	if err != nil {
+		return errorImageStream(ctx, err, AssistantImages{Model: model.ID, Provider: model.Provider})
 	}
 
 	provider, ok := c.registry.ImageProvider(model.Provider)
@@ -226,6 +220,22 @@ func (c *Client) StreamImages(ctx context.Context, model ImageModel, req ImageRe
 		return streaming.StreamImages(ctx, model, req, options)
 	}
 	return c.generateImagesAsStream(ctx, model, req, provider, options)
+}
+
+func (c *Client) resolveImageModel(model ImageModel, req ImageRequest) (ImageModel, error) {
+	registered, ok := c.GetImageModel(model.Provider, model.ID)
+	if !ok {
+		return model, modelNotFoundError(model.Provider, model.ID)
+	}
+	if model.API == "" {
+		model = registered
+	}
+	if req.Model != "" && req.Model != model.ID {
+		if override, ok := c.GetImageModel(model.Provider, req.Model); ok {
+			model = override
+		}
+	}
+	return model, nil
 }
 
 func (c *Client) generateImagesAsStream(ctx context.Context, model ImageModel, req ImageRequest, provider ImageProvider, options Options) *ImageStream {

@@ -650,3 +650,151 @@ func TestGenerateImagesEndpointForwardsCountAndQuality(t *testing.T) {
 		}
 	})
 }
+
+func TestGenerateAndStreamImagesResolveClientRegistryOverrides(t *testing.T) {
+	t.Parallel()
+
+	t.Run("custom /images model in client registry routes to /images and uses custom pricing", func(t *testing.T) {
+		t.Parallel()
+
+		for _, streamMode := range []bool{false, true} {
+			name := "generate"
+			if streamMode {
+				name = "stream"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				requests := make(chan capturedRequest, 1)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					captureRequest(t, requests, r)
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{
+						"created": 1790885807,
+						"data": [{"b64_json": "ZmFrZS1wbmc=", "media_type": "image/png"}],
+						"usage": {"prompt_tokens": 1000, "completion_tokens": 2000, "total_tokens": 3000}
+					}`)
+				}))
+				t.Cleanup(server.Close)
+
+				baseModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "google/gemini-3-pro-image")
+				if !ok {
+					t.Fatal("missing google/gemini-3-pro-image in catalog")
+				}
+				baseModel.ProviderMetadata = cloneMetadataWithoutBaseURL(baseModel.ProviderMetadata)
+
+				customModel := openRouterImageModel()
+				customModel.ID = "custom/images-only-model"
+				customModel.InputCostPerMillion = 10
+				customModel.OutputCostPerMillion = 50
+				customModel.ProviderMetadata = map[string]any{
+					"endpoints": []string{"/api/v1/images"},
+				}
+
+				registry := sigma.NewRegistry()
+				if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+					t.Fatal(err)
+				}
+				if err := registry.RegisterImageModel(baseModel); err != nil {
+					t.Fatal(err)
+				}
+				if err := registry.RegisterImageModel(customModel); err != nil {
+					t.Fatal(err)
+				}
+				client := sigma.NewClient(sigma.WithRegistry(registry))
+				req := sigma.ImageRequest{Model: customModel.ID, Prompt: "a lantern"}
+
+				var (
+					result sigma.AssistantImages
+					err    error
+				)
+				if streamMode {
+					result, err = sigma.CollectImages(context.Background(), client.StreamImages(context.Background(), baseModel, req, sigma.WithImageAPIKey("key")))
+				} else {
+					result, err = client.GenerateImages(context.Background(), baseModel, req, sigma.WithImageAPIKey("key"))
+				}
+				if err != nil {
+					t.Fatalf("call returned error: %v", err)
+				}
+				if got := receiveRequest(t, requests).Path; got != "/images" {
+					t.Fatalf("request path = %q, want /images", got)
+				}
+				if result.Model != customModel.ID {
+					t.Fatalf("result.Model = %q, want %q", result.Model, customModel.ID)
+				}
+				if result.Usage == nil || result.Usage.Model != customModel.ID {
+					t.Fatalf("usage = %#v, want model %q", result.Usage, customModel.ID)
+				}
+				wantTotal := 0.01 + 0.10 // 1000 * $10/M + 2000 * $50/M
+				if result.Cost == nil || math.Abs(result.Cost.TotalCost-wantTotal) > 1e-12 {
+					t.Fatalf("cost = %#v, want total %.6f", result.Cost, wantTotal)
+				}
+			})
+		}
+	})
+
+	t.Run("built-in model rate override in client registry takes precedence over catalog", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{
+				"id": "gen-override-rate",
+				"model": "google/gemini-3-pro-image",
+				"choices": [{
+					"finish_reason": "stop",
+					"message": {
+						"content": null,
+						"images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1hZ2U="}}]
+					}
+				}],
+				"usage": {
+					"prompt_tokens": 1000,
+					"completion_tokens": 1000,
+					"total_tokens": 2000,
+					"completion_tokens_details": {"image_tokens": 1000}
+				}
+			}`)
+		}))
+		t.Cleanup(server.Close)
+
+		fluxModel, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "black-forest-labs/flux.2-pro")
+		if !ok {
+			t.Fatal("missing black-forest-labs/flux.2-pro in catalog")
+		}
+		geminiOverride, ok := sigma.GetImageModel(sigma.ProviderOpenRouter, "google/gemini-3-pro-image")
+		if !ok {
+			t.Fatal("missing google/gemini-3-pro-image in catalog")
+		}
+		geminiOverride.ProviderMetadata = cloneMetadataWithoutBaseURL(geminiOverride.ProviderMetadata)
+		geminiOverride.InputCostPerMillion = 5
+		geminiOverride.ImageOutputCostPerMillion = 200
+
+		registry := sigma.NewRegistry()
+		if err := registry.RegisterImageProvider(sigma.ProviderOpenRouter, openrouter.NewImagesProvider(openrouter.WithImagesBaseURL(server.URL))); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(fluxModel); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.RegisterImageModel(geminiOverride); err != nil {
+			t.Fatal(err)
+		}
+		client := sigma.NewClient(sigma.WithRegistry(registry))
+
+		result, err := client.GenerateImages(
+			context.Background(),
+			fluxModel,
+			sigma.ImageRequest{Model: geminiOverride.ID, Prompt: "a mountain"},
+			sigma.WithImageAPIKey("key"),
+		)
+		if err != nil {
+			t.Fatalf("GenerateImages returned error: %v", err)
+		}
+		// 1000 * $5/M + 1000 * $200/M = 0.005 + 0.200 = 0.205 (catalog would be 0.002 + 0.120 = 0.122).
+		wantTotal := 0.205
+		if result.Cost == nil || math.Abs(result.Cost.TotalCost-wantTotal) > 1e-12 {
+			t.Fatalf("cost = %#v, want client override total %.6f", result.Cost, wantTotal)
+		}
+	})
+}

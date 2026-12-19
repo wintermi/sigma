@@ -546,3 +546,91 @@ func TestImageStreamFallbackCancellation(t *testing.T) {
 		})
 	}
 }
+
+type recordingStreamingImageProvider struct {
+	models []sigma.ImageModel
+}
+
+func (*recordingStreamingImageProvider) API() sigma.ImageAPI { return sigmatest.ImageAPI }
+
+func (p *recordingStreamingImageProvider) Generate(_ context.Context, model sigma.ImageModel, _ sigma.ImageRequest, _ sigma.Options) (sigma.AssistantImages, error) {
+	p.models = append(p.models, model)
+	return sigma.AssistantImages{
+		Images:     []sigma.ImageInput{sigma.ImageOutputData("image/png", "aW1hZ2U=")},
+		StopReason: sigma.StopReasonEndTurn,
+		Model:      model.ID,
+		Provider:   model.Provider,
+	}, nil
+}
+
+func (p *recordingStreamingImageProvider) StreamImages(ctx context.Context, model sigma.ImageModel, _ sigma.ImageRequest, _ sigma.Options) *sigma.ImageStream {
+	p.models = append(p.models, model)
+	stream, writer := sigma.NewImageStream(ctx)
+	go func() {
+		_ = writer.Done(ctx, sigma.AssistantImages{
+			Images:     []sigma.ImageInput{sigma.ImageOutputData("image/png", "aW1hZ2U=")},
+			StopReason: sigma.StopReasonEndTurn,
+			Model:      model.ID,
+			Provider:   model.Provider,
+		})
+	}()
+	return stream
+}
+
+func TestClientResolvesImageRequestModelOverrideFromClientRegistry(t *testing.T) {
+	t.Parallel()
+
+	base := sigmatest.ImageModel()
+	override := base
+	override.ID = "custom-image-override"
+	override.OutputCostPerMillion = 77
+	override.ProviderMetadata = map[string]any{"custom": true}
+
+	provider := &recordingStreamingImageProvider{}
+	registry := sigma.NewRegistry()
+	if err := registry.RegisterImageProvider(base.Provider, provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterImageModel(base); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RegisterImageModel(override); err != nil {
+		t.Fatal(err)
+	}
+	client := sigma.NewClient(sigma.WithRegistry(registry))
+
+	req := sigma.ImageRequest{Model: override.ID, Prompt: "draw a square"}
+	genResult, err := client.GenerateImages(context.Background(), base, req)
+	if err != nil {
+		t.Fatalf("GenerateImages returned error: %v", err)
+	}
+	if genResult.Model != override.ID {
+		t.Fatalf("GenerateImages model = %q, want %q", genResult.Model, override.ID)
+	}
+
+	streamResult, err := sigma.CollectImages(context.Background(), client.StreamImages(context.Background(), base, req))
+	if err != nil {
+		t.Fatalf("StreamImages returned error: %v", err)
+	}
+	if streamResult.Model != override.ID {
+		t.Fatalf("StreamImages model = %q, want %q", streamResult.Model, override.ID)
+	}
+
+	// Unregistered override IDs leave the base model intact for provider fallback.
+	if _, err := client.GenerateImages(context.Background(), base, sigma.ImageRequest{Model: "unregistered-override", Prompt: "draw"}); err != nil {
+		t.Fatalf("GenerateImages unregistered override returned error: %v", err)
+	}
+
+	if len(provider.models) != 3 {
+		t.Fatalf("recorded models = %d, want 3", len(provider.models))
+	}
+	for i, label := range []string{"GenerateImages", "StreamImages"} {
+		got := provider.models[i]
+		if got.ID != override.ID || got.OutputCostPerMillion != 77 || got.ProviderMetadata["custom"] != true {
+			t.Fatalf("%s received model = %#v, want registered override %#v", label, got, override)
+		}
+	}
+	if provider.models[2].ID != base.ID {
+		t.Fatalf("unregistered override received model ID = %q, want base %q", provider.models[2].ID, base.ID)
+	}
+}
