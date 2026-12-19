@@ -627,7 +627,12 @@ func legacyGeminiThinkingBudget(model sigma.Model, level sigma.ThinkingLevel) (i
 	case strings.Contains(id, "2.5-flash"):
 		budgets = map[sigma.ThinkingLevel]int{sigma.ThinkingLevelMinimal: 128, sigma.ThinkingLevelLow: 2048, sigma.ThinkingLevelMedium: 8192, sigma.ThinkingLevelHigh: 24576}
 	}
-	if budget, ok := budgets[level]; ok {
+	budgetLevel := level
+	if budgetLevel == sigma.ThinkingLevelXHigh || budgetLevel == sigma.ThinkingLevelMax {
+		// Token budgets top out at high, so extended levels clamp to high.
+		budgetLevel = sigma.ThinkingLevelHigh
+	}
+	if budget, ok := budgets[budgetLevel]; ok {
 		return budget, true
 	}
 	return -1, true

@@ -882,8 +882,8 @@ func thinkingBudget(model sigma.Model, opts sigma.Options) int {
 		return 2048
 	case sigma.ThinkingLevelMedium:
 		return 8192
-	case sigma.ThinkingLevelHigh, sigma.ThinkingLevelXHigh:
-		// Budget thinking has no level above high, so xhigh uses its budget.
+	case sigma.ThinkingLevelHigh, sigma.ThinkingLevelXHigh, sigma.ThinkingLevelMax:
+		// Budget thinking has no level above high, so extended levels use its budget.
 		return 16384
 	default:
 		return 0

@@ -1143,7 +1143,7 @@ func bedrockThinkingBudget(opts sigma.Options) int {
 		return 2048
 	case sigma.ThinkingLevelMedium:
 		return 8192
-	case sigma.ThinkingLevelHigh, sigma.ThinkingLevelXHigh:
+	case sigma.ThinkingLevelHigh, sigma.ThinkingLevelXHigh, sigma.ThinkingLevelMax:
 		return 16384
 	default:
 		return 1024

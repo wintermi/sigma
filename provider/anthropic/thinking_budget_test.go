@@ -21,6 +21,7 @@ func TestDefaultThinkingBudgets(t *testing.T) {
 		sigma.ThinkingLevelMedium:  8192,
 		sigma.ThinkingLevelHigh:    16384,
 		sigma.ThinkingLevelXHigh:   16384,
+		sigma.ThinkingLevelMax:     16384,
 	} {
 		if got := thinkingBudget(model, sigma.Options{ReasoningLevel: level}); got != want {
 			t.Fatalf("thinkingBudget(%s) = %d, want %d", level, got, want)

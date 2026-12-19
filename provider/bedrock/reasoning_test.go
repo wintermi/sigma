@@ -258,3 +258,19 @@ func TestManualThinkingUsesContextAdjustedCap(t *testing.T) {
 		t.Fatalf("budget = %v, want %d", got, wantCap-1024)
 	}
 }
+
+func TestBedrockThinkingBudgetClampsExtendedLevelsToHigh(t *testing.T) {
+	t.Parallel()
+	for level, want := range map[sigma.ThinkingLevel]int{
+		sigma.ThinkingLevelMinimal: 1024,
+		sigma.ThinkingLevelLow:     2048,
+		sigma.ThinkingLevelMedium:  8192,
+		sigma.ThinkingLevelHigh:    16384,
+		sigma.ThinkingLevelXHigh:   16384,
+		sigma.ThinkingLevelMax:     16384,
+	} {
+		if got := bedrockThinkingBudget(sigma.Options{ReasoningLevel: level}); got != want {
+			t.Fatalf("bedrockThinkingBudget(%s) = %d, want %d", level, got, want)
+		}
+	}
+}

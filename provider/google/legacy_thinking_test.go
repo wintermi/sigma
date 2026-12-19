@@ -35,6 +35,24 @@ func TestThinkingConfigForModelsWithoutLevelMapping(t *testing.T) {
 			t.Errorf("%s: thinking = %#v, want budget %v level %v", tt.id, thinking, tt.wantBudget, tt.wantLevel)
 		}
 	}
+
+	// Extended thinking levels clamp to the high budget on pre-Gemini-3 models.
+	for _, level := range []sigma.ThinkingLevel{sigma.ThinkingLevelXHigh, sigma.ThinkingLevelMax} {
+		model := sigma.Model{
+			ID:               "gemini-2.5-pro-custom",
+			Provider:         sigma.ProviderGoogle,
+			API:              sigma.APIGoogleGenerativeAI,
+			SupportsThinking: true,
+			ThinkingLevels:   []sigma.ThinkingLevel{sigma.ThinkingLevelLow, sigma.ThinkingLevelHigh, level},
+		}
+		thinking, err := googleThinkingConfig(model, sigma.Options{ReasoningLevel: level})
+		if err != nil {
+			t.Fatalf("level %s: %v", level, err)
+		}
+		if thinking["thinkingBudget"] != 32768 {
+			t.Fatalf("level %s: thinking = %#v, want budget 32768", level, thinking)
+		}
+	}
 }
 
 // Some hosts prefix Gemini IDs; the version still decides tool call IDs.
